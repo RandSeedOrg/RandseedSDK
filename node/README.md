@@ -202,11 +202,12 @@ routing is enabled.
 When diagnosing a private game, inspect the host-to-container request for each
 route and compare its `players` value with trusted active membership at that
 transition. Do not substitute assigned seats, seat capacity, or an arbitrary
-`state.players` property. A Node SDK `400 WRONG_ROSTER` on a private lifecycle
-request means the request was rejected before its callback ran; it does not
-identify a callback fallback to implement. For adapters that source membership
-from game-specific data, independently validate join, leave, reconnect,
-restart/hydration, final-empty-roster, and recipient-privacy behavior.
+`state.players` property. An omitted required roster is rejected with
+`400 WRONG_ROSTER` before the callback runs. Other `400 WRONG_ROSTER` responses
+can have different causes; inspect the diagnostics rather than inferring that
+the callback did not run. For adapters that source membership from game-specific
+data, independently validate join, leave, reconnect, restart/hydration,
+final-empty-roster, and recipient-privacy behavior.
 
 `RUNTIME_TICK_FAILED` is a general initial-advance failure, not proof that the
 active roster was omitted. Check the actual SDK and host/runtime versions and
