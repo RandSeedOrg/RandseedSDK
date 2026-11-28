@@ -6,7 +6,8 @@
 **Design:** [Room-host protocol](../../../protocol/room-host-v1.md), unversioned
 documentation snapshot at `820ed83adc99f5f04348109a69f493afd5b98913`.
 **Base / target:** RandSeedSDK `origin/main` at that commit / `main`.
-**Status:** Local implementation and review complete; publication pending.
+**Status:** Published in [RandSeedSDK PR #27](https://github.com/RandSeedOrg/RandseedSDK/pull/27);
+remote review and checks pending.
 
 ## Design card
 
@@ -39,7 +40,8 @@ documentation snapshot at `820ed83adc99f5f04348109a69f493afd5b98913`.
 
 ## SDK-DOC-01 - Clarifying private roster and readiness guidance
 
-- **Dependencies:** None. **Status:** locally complete; PR publication pending.
+- **Dependencies:** None. **Status:** locally complete and published; remote
+  review and checks pending.
 - **Owner:** One SDK documentation coder; coordinator owns this tracker.
 - **Owned files:** `node/README.md` (473 -> approximately 525 lines) and
   `protocol/room-host-v1.md` (788 -> approximately 835 lines).
