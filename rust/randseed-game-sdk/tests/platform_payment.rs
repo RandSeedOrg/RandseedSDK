@@ -1,0 +1,219 @@
+use axum::{routing::post, Json, Router};
+use randseed_game_sdk::{InGamePurchaseRequest, InGamePurchaseResponse, PlatformClient, SdkError};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::Arc;
+use tokio::net::TcpListener;
+
+const REQUEST_ID: &str = "9d04c330-532d-4c44-92f8-07e5f426aa70";
+
+fn request(currency: &str, item_id: &str, amount_atomic: &str) -> InGamePurchaseRequest {
+    request_with_id(REQUEST_ID, currency, item_id, amount_atomic)
+}
+
+fn request_with_id(
+    request_id: &str,
+    currency: &str,
+    item_id: &str,
+    amount_atomic: &str,
+) -> InGamePurchaseRequest {
+    InGamePurchaseRequest {
+        request_id: request_id.into(),
+        player_id: "player-123".into(),
+        item_id: item_id.into(),
+        name: "Health Potion".into(),
+        currency: currency.into(),
+        amount_atomic: amount_atomic.into(),
+    }
+}
+
+async fn client_for(app: Router) -> PlatformClient {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base_url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    PlatformClient::with_vhost_map(HashMap::from([("platform.payments".into(), base_url)]))
+}
+
+async fn client_for_response(body: Value) -> PlatformClient {
+    let body = Arc::new(body);
+    let app = Router::new().route(
+        "/purchase",
+        post(move || {
+            let body = body.clone();
+            async move { Json((*body).clone()) }
+        }),
+    );
+    client_for(app).await
+}
+
+fn purchase_app() -> Router {
+    Router::new().route(
+        "/purchase",
+        post(|Json(payload): Json<Value>| async move {
+            assert_eq!(payload.as_object().unwrap().len(), 6);
+            assert_eq!(payload["playerId"], "player-123");
+            let item_id = payload["itemId"].as_str().unwrap();
+            let status = if item_id.starts_with("posted-") {
+                "POSTED"
+            } else {
+                "PROCESSING"
+            };
+            let mut data = json!({ "requestId": payload["requestId"], "status": status });
+            if status == "POSTED" {
+                data["gameId"] = json!("game-1");
+                data["transactionId"] = json!("42");
+                data["currency"] = payload["currency"].clone();
+                data["grossAtomic"] = payload["amountAtomic"].clone();
+                data["feeAtomic"] = json!("12500");
+                data["netAtomic"] = json!("237500");
+                data["createdAtMs"] = json!(2000);
+            }
+            Json(json!({ "success": true, "data": data }))
+        }),
+    )
+}
+
+#[tokio::test]
+async fn purchase_sends_room_scoped_request_for_both_currencies_and_statuses() {
+    let client = client_for(purchase_app()).await;
+    let cases = [
+        (
+            "gcoin",
+            "processing",
+            "9d04c330-532d-4c44-92f8-07e5f426aa70",
+        ),
+        ("gcoin", "posted", "75d958f8-8931-47d7-ab6d-27e6a9c6293f"),
+        (
+            "bonus",
+            "processing",
+            "e7c110d1-e736-45c4-a6ca-0bb5d7b02f51",
+        ),
+        ("bonus", "posted", "ad9b7bf4-5683-48ae-b195-36a586b5b633"),
+    ];
+    for (currency, status, request_id) in cases {
+        let amount = if currency == "bonus" && status == "processing" {
+            "18446744073709551615"
+        } else {
+            "250000"
+        };
+        let result = client
+            .purchase(request_with_id(
+                request_id,
+                currency,
+                &format!("{status}-{currency}"),
+                amount,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(result.request_id, request_id);
+        assert_eq!(result.status, status.to_ascii_uppercase());
+        if status == "posted" {
+            assert_eq!(result.game_id.as_deref(), Some("game-1"));
+            assert_eq!(result.currency.as_deref(), Some(currency));
+            assert_eq!(result.transaction_id.as_deref(), Some("42"));
+            assert_eq!(result.gross_atomic.as_deref(), Some(amount));
+        }
+    }
+}
+
+#[tokio::test]
+async fn purchase_accepts_same_id_timed_out_receipt_with_null_condition() {
+    let client = client_for_response(json!({
+        "success": true,
+        "data": {
+            "requestId": REQUEST_ID,
+            "status": "TIMED_OUT",
+            "condition": null
+        }
+    }))
+    .await;
+
+    let result = client
+        .purchase(request("gcoin", "health-potion", "250000"))
+        .await
+        .unwrap();
+    assert_eq!(result.request_id, REQUEST_ID);
+    assert_eq!(result.status, "TIMED_OUT");
+    assert_eq!(result.condition, None);
+}
+
+#[tokio::test]
+async fn purchase_rejects_invalid_request_values_before_network_dispatch() {
+    let client = PlatformClient::new();
+    let mut invalid = vec![
+        request("gcoin", "health-potion", "0"),
+        request("gcoin", "health-potion", "0250000"),
+        request("gcoin", "health-potion", "18446744073709551616"),
+        request("USD", "health-potion", "250000"),
+        request("gcoin", "bad item", "250000"),
+    ];
+    let mut invalid_id = request("gcoin", "health-potion", "250000");
+    invalid_id.request_id = "not-a-uuid".into();
+    invalid.push(invalid_id);
+    let mut invalid_name = request("gcoin", "health-potion", "250000");
+    invalid_name.name = " ".into();
+    invalid.push(invalid_name);
+    let mut invalid_name = request("gcoin", "health-potion", "250000");
+    invalid_name.name = "x".repeat(161);
+    invalid.push(invalid_name);
+    let mut invalid_player = request("gcoin", "health-potion", "250000");
+    invalid_player.player_id = " ".into();
+    invalid.push(invalid_player);
+    let mut invalid_player = request("gcoin", "health-potion", "250000");
+    invalid_player.player_id = "p".repeat(129);
+    invalid.push(invalid_player);
+
+    for purchase in invalid {
+        assert!(matches!(
+            client.purchase(purchase).await,
+            Err(SdkError::Validation(_))
+        ));
+    }
+}
+
+#[test]
+fn purchase_wire_types_reject_caller_identity_and_principal_fields() {
+    let original = serde_json::to_value(request("gcoin", "health-potion", "250000")).unwrap();
+    for field in ["gameId", "roomId", "ownerId", "payerPrincipal"] {
+        let mut request_json = original.clone();
+        request_json[field] = json!("private");
+        assert!(serde_json::from_value::<InGamePurchaseRequest>(request_json).is_err());
+    }
+
+    let response: Value = json!({
+        "requestId": REQUEST_ID,
+        "status": "PROCESSING",
+        "payerPrincipal": "private",
+    });
+    assert!(serde_json::from_value::<InGamePurchaseResponse>(response).is_err());
+}
+
+#[tokio::test]
+async fn purchase_rejects_mismatched_response_ids_and_private_fields() {
+    let request = request("gcoin", "health-potion", "250000");
+    let invalid_responses = [
+        json!({
+            "success": true,
+            "data": { "requestId": "75d958f8-8931-47d7-ab6d-27e6a9c6293f", "status": "PROCESSING" }
+        }),
+        json!({
+            "success": true,
+            "data": { "requestId": REQUEST_ID, "status": "PROCESSING", "payerPrincipal": "private" }
+        }),
+        json!({
+            "success": true,
+            "data": { "requestId": REQUEST_ID, "status": "PROCESSING" },
+            "principalId": "private"
+        }),
+    ];
+
+    for body in invalid_responses {
+        let client = client_for_response(body).await;
+        assert!(matches!(
+            client.purchase(request.clone()).await,
+            Err(SdkError::Serialization(_))
+        ));
+    }
+}

@@ -449,6 +449,9 @@ project's `package.json`, or use an `.mjs` entry point.
 
 ## Additional APIs
 
+For the in-game purchase request, receipt, and fulfillment boundary, see the
+[in-game purchases guide](./payment.md).
+
 - `PlatformClient` calls the documented room platform virtual hosts.
   `getPlayers()` returns connected players’ game-scoped opaque `playerId` and
   `joinedAt`, plus the optional display-only `displayName`, `avatarUrl`, and
@@ -472,8 +475,10 @@ project's `package.json`, or use an `.mjs` entry point.
 
 See the [protocol contract](../protocol/room-host-v1.md) and shared
 [compatibility fixture](../protocol/fixtures/room-host-v1.json) for the exact
-wire format. The SDK does not provide payment APIs or a direct VRF canister
-client (the trusted room host injects `options.randomSeed` at match init).
+wire format. The Node SDK supports in-game purchases through
+`PlatformClient.purchase`; see the [in-game purchases guide](./payment.md).
+It does not expose a direct VRF canister client (the trusted room host injects
+`options.randomSeed` at match init).
 
 For an existing browser game migration, see the paired
 [Node/Rust migration guide](../protocol/ai-multiplayer-migration.md) and
