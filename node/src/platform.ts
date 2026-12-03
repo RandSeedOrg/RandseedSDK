@@ -140,11 +140,11 @@ export class PlatformClient {
    * The room host verifies the player and derives game and creator identities.
    */
   async purchase(input: InGamePurchaseRequest): Promise<InGamePurchaseResponse> {
-     const request = validatePurchaseRequest(input);
+    const request = validatePurchaseRequest(input);
     const response = await this.customFetch(this.resolveUrl("platform.payments", "/purchase"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-       body: JSON.stringify(request),
+      body: JSON.stringify(request),
     });
     if (!response.ok) {
       throw new Error(`In-game purchase request failed: HTTP ${response.status}`);
