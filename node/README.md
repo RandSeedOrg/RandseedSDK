@@ -15,9 +15,9 @@ This installs the backend SDK from GitHub; it is not an npm-registry release.
 The browser SDK is separate and is installed from npm as
 `@randseed/game-sdk`.
 Pin a reviewed tag or commit instead of `main` for reproducible builds. The
-private-view changes described below are pending review and are not present in
-the current `main` until merged; this command alone does not install that
-unreleased implementation.
+private-view contract below describes SDK behavior, not the SDK version already
+installed in a game or the capabilities of its deployed host. Verify both
+versions before enabling private routing.
 The package requires Node.js 20 or later and supports ESM imports. JavaScript
 and TypeScript use the same SDK; TypeScript declarations are included.
 
@@ -146,16 +146,27 @@ Optional explicit-v1 form:
 }
 ```
 
-The `init` callback uses `config.players`. Private `/tick` and `/onCommand`
-requests require the active `players` roster. Join and leave requests include
-the resulting roster; it includes the joining player and excludes the leaving
-player. The SDK supplies this optional third callback argument to `tick`,
+The `init` callback uses `config.players`, the host-supplied active roster.
+Active players are not the same as assigned seats or `maxPlayers`: a reserved
+seat may be empty or disconnected, and must not be added to the active roster
+or a private view just because it is assigned.
+
+For private HTTP lifecycle requests, `/tick`, `/onPlayerJoin`,
+`/onPlayerLeave`, and `/onCommand` must include the host's current active roster
+in `players`. Join and leave requests carry the post-event roster: it includes
+the joining player and excludes the leaving player. The Node SDK validates this
+roster before invoking the game callback, so a callback-side fallback cannot
+repair an omitted roster. A missing roster is rejected with `400 WRONG_ROSTER`;
+`null` is invalid, not an empty roster. After the final leave, send an explicit
+`players: []` where the empty roster is valid.
+
+The SDK supplies the roster as an optional third callback argument to `tick`,
 `onCommand`, `onPlayerJoin`, and `onPlayerLeave` so existing two-argument
 callbacks remain source-compatible. Return one `playerViews[playerId]` JSON
-value for every active seat from `init`, `tick`, `onPlayerJoin`, `onPlayerLeave`,
-and `onCommand`. The SDK rejects missing, malformed, missing-key, extra-key,
-or oversized views; each serialized view is at most 64 KiB and the entire JSON
-map is at most 1 MiB.
+value for every active player from `init`, `tick`, `onPlayerJoin`,
+`onPlayerLeave`, and `onCommand`. The SDK rejects missing, malformed,
+missing-key, extra-key, or oversized views; each serialized view is at most
+64 KiB and the entire JSON map is at most 1 MiB.
 
 The returned `state` remains canonical and is for the trusted room host only.
 Each per-player view must exclude opponent-private data, hidden random state,
@@ -163,6 +174,12 @@ and all other non-recipient secrets. The host must deliver only the map entry
 for the authenticated recipient; missing views never fall back to canonical
 state. These SDK checks cannot determine whether a game callback classified
 every field correctly. Do not have a browser call the lifecycle endpoints.
+
+Stream hydration also requires an explicit active `players` roster; the SDK
+does not infer authoritative membership from `state.players`. For a private
+checkpoint after the final leave, send `players: []` and `playerViews: {}`.
+See [Session Stream v1](../protocol/session-stream-v1.md#hydration-and-recovery)
+for the complete hydrate and replay contract.
 
 For deployment, `RANDSEED_GAME_ID` must be the actual platform-assigned RandSeed
 Game ID matching `^[A-Za-z0-9_-]{1,64}$`; do not use a repository slug, guessed
@@ -180,10 +197,23 @@ curl --fail http://127.0.0.1:8080/manifest
 process does not by itself prove the manifest is valid or that platform private
 routing is enabled.
 
-As of 2026-11-17, this cross-SDK alignment is pending independent review and is
-not a published Node package release. Gamecreator PR #340 remains open and is
-not deployed. Verify the SDK version and target host rollout before enabling
-private routing.
+### Private roster readiness troubleshooting
+
+When diagnosing a private game, inspect the host-to-container request for each
+route and compare its `players` value with trusted active membership at that
+transition. Do not substitute assigned seats, seat capacity, or an arbitrary
+`state.players` property. An omitted required roster is rejected with
+`400 WRONG_ROSTER` before the callback runs. Other `400 WRONG_ROSTER` responses
+can have different causes; inspect the diagnostics rather than inferring that
+the callback did not run. For adapters that source membership from game-specific
+data, independently validate join, leave, reconnect, restart/hydration,
+final-empty-roster, and recipient-privacy behavior.
+
+`RUNTIME_TICK_FAILED` is a general initial-advance failure, not proof that the
+active roster was omitted. Check the actual SDK and host/runtime versions and
+diagnostic response before attributing a failure to roster readiness. A
+successful health check, a public-mode test, or one reported deployment does
+not establish that every host or game satisfies the private-view contract.
 
 ## Data continuity across releases
 

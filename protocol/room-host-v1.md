@@ -147,6 +147,8 @@ be the JSON number `1` when `playerViewMode` is `"private"`. An explicit
 `null`, unsupported value, or schema version without private mode is invalid.
 The canonical vectors are
 [`room-host-private-v1.json`](./fixtures/room-host-private-v1.json).
+The implementation and readiness notes for this clarification are tracked in
+the [private-roster readiness brief](../docs/architecture/room-host/private-roster-readiness-todos.md).
 
 Public wire manifest (both private fields omitted):
 
@@ -203,8 +205,12 @@ valid after a final leave and requires the explicit `players: []` roster and
 invalid wherever the active roster is required. Invalid, missing, or extra
 view entries fail closed. For public HTTP transitions, an explicitly supplied
 empty `players` array likewise means an empty active roster; `null` is invalid.
-The stream hydration roster is required and may be empty when hydrating a
-checkpoint after the final leave.
+The active roster comes from trusted host membership, not assigned seats,
+manifest capacity, or an arbitrary property in game `state`. The stream
+hydration roster is required and may be empty when hydrating a checkpoint after
+the final leave; in private mode, that checkpoint uses `players: []` and
+`playerViews: {}`. See [Session Stream v1](./session-stream-v1.md#hydration-and-recovery)
+for hydration and replay requirements.
 Each serialized view is limited to 64 KiB; the complete UTF-8 JSON serialization of the view map, including player ID keys and JSON
 syntax, is limited to 1 MiB. No view map is required for `/isGameOver`, which
 does not return a state transition.
@@ -237,16 +243,21 @@ coverage and resource limits; it cannot judge whether a game author classified
 the data correctly. Do not expose `/manifest` or lifecycle endpoints as a
 browser player API.
 
-Node.js, Rust, and Go implement these HTTP lifecycle checks. Go support here is
-limited to the HTTP room lifecycle; this does not add Go `/stream`, Agent, or
-other capabilities. Rust retains existing public `GameManifest` struct literal
-compatibility and emits the optional explicit `playerViewSchemaVersion: 1`
-when a private manifest is serialized.
+Node.js, Rust, and Go implement these HTTP lifecycle checks. In the Node SDK,
+private HTTP roster validation happens before the game callback; callback code
+cannot repair a missing request roster. Go support here is limited to the HTTP
+room lifecycle; this does not add Go `/stream`, Agent, or other capabilities.
+Rust retains existing public `GameManifest` struct literal compatibility and
+emits the optional explicit `playerViewSchemaVersion: 1` when a private
+manifest is serialized.
 
-Rollout status recorded 2026-11-17: Gamecreator PR #340 is open and not
-deployed, and this cross-SDK source change is pending independent review; no
-released SDK or platform rollout is implied. Confirm both the installed SDK
-release and target host environment before enabling private player routing.
+Private-view readiness depends on the deployed SDK and host versions and on the
+game's adapter. Repository source or a successful health check does not prove
+that a particular deployment sends the required active roster or routes views
+privately. Verify the complete lifecycle and recovery path, including join,
+leave, restart/hydration, an empty roster where applicable, and recipient-only
+privacy. A generic host error such as `RUNTIME_TICK_FAILED` does not by itself
+identify a missing roster as the cause.
 
 ### Match configuration
 
