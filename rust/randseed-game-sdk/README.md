@@ -303,6 +303,57 @@ the response. A `PROCESSING` response acknowledges submission; an immediate
 separate durable fulfillment event and acknowledgment flow is the grant
 boundary.
 
+Purchase responses may carry a stable platform `code` and a platform-authored
+`user_message`. Failed HTTP requests return `SdkError::PlatformPurchase` with
+the HTTP status and any safe code/message; raw platform `error` text is not
+forwarded. If a valid platform message is absent, the SDK fills
+`user_message` from the shared
+[in-game purchase message mapping](../../protocol/in-game-purchase-messages-v1.md).
+Game servers can relay only `request_id`, status, code, and `user_message` to
+the purchasing player through `PlatformClient::send`, then display the message
+or localize by code in the iframe. Never turn a transport error or unresolved
+status into a claim that the player was not charged.
+`SdkError::PlatformPurchase` exposes `http_status`, `code`, and
+`user_message`; its `retryable()` helper applies only to retries with the same
+request ID and identical product fields. No Shell confirmation or wallet-
+balance synchronization is part of this flow.
+
+```rust
+use randseed_game_sdk::{InGamePurchaseRequest, PlatformClient, SdkError};
+use serde_json::json;
+
+async fn relay_purchase_feedback(
+    platform: &PlatformClient,
+    player_id: &str,
+    request: InGamePurchaseRequest,
+) -> Result<(), SdkError> {
+    let request_id = request.request_id.clone();
+    let feedback = match platform.purchase(request).await {
+        Ok(result) => json!({
+            "type": "purchase.feedback",
+            "requestId": request_id,
+            "status": result.status,
+            "code": result.code,
+            "userMessage": result.user_message,
+        }),
+        Err(SdkError::PlatformPurchase { code, user_message, .. }) => json!({
+            "type": "purchase.feedback",
+            "requestId": request_id,
+            "code": code,
+            "userMessage": user_message,
+        }),
+        Err(error) => return Err(error),
+    };
+    platform.send(player_id, feedback).await?;
+    Ok(())
+}
+```
+
+`purchase.feedback` is game-owned messaging, not a platform wire event. Send
+it privately to the purchasing player; the iframe may show the safe message as
+a toast and use the code for localized copy. A transport error still needs an
+uncertainty message and same-ID reconciliation.
+
 ## Result Units
 
 Declare a versioned `GameResultDefinition` in `GameManifest`, then return

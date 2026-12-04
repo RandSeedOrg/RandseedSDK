@@ -1,4 +1,8 @@
 import { PlatformDataClient } from './game-data.js';
+import {
+  defaultPurchaseErrorMessage,
+  defaultPurchaseResultMessage,
+} from "./platform-purchase-messages.js";
 import type {
   PlatformSqlResponse,
   PlatformBroadcastResponse,
@@ -27,6 +31,7 @@ export interface InGamePurchaseResponse {
   requestId: string;
   status: string;
   code?: string;
+  userMessage?: string;
   gameId?: string;
   transactionId?: string;
   currency?: "gcoin" | "bonus";
@@ -41,16 +46,35 @@ export interface InGamePurchaseResponse {
 
 const PURCHASE_REQUEST_FIELDS = new Set(["requestId", "playerId", "itemId", "name", "currency", "amountAtomic"]);
 const PURCHASE_RESPONSE_FIELDS = new Set([
-  "requestId", "status", "code", "gameId", "transactionId", "currency", "grossAtomic",
+  "requestId", "status", "code", "userMessage", "gameId", "transactionId", "currency", "grossAtomic",
   "feeAtomic", "netAtomic", "createdAtMs", "businessState", "condition", "handoffState",
 ]);
 const PURCHASE_RESPONSE_STRING_FIELDS = [
-  "code", "gameId", "transactionId", "grossAtomic", "feeAtomic",
+  "code", "userMessage", "gameId", "transactionId", "grossAtomic", "feeAtomic",
   "netAtomic", "businessState", "condition", "handoffState",
 ];
 const MAX_ATOMIC_AMOUNT = 18_446_744_073_709_551_615n;
+const PURCHASE_ERROR_CODE_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
+const MAX_PURCHASE_USER_MESSAGE_LENGTH = 500;
 const PURCHASE_TEXT_ENCODER = new TextEncoder();
 const CONTROL_CHARACTERS = /\p{Cc}/u;
+
+export class PlatformPurchaseError extends Error {
+  readonly httpStatus: number;
+  readonly code?: string;
+  readonly userMessage: string;
+  readonly retryable: boolean;
+
+  constructor(httpStatus: number, code?: string, userMessage?: string) {
+    const message = userMessage ?? defaultPurchaseErrorMessage(code, httpStatus);
+    super(message);
+    this.name = "PlatformPurchaseError";
+    this.httpStatus = httpStatus;
+    this.code = code;
+    this.userMessage = message;
+    this.retryable = httpStatus === 429 || (httpStatus >= 500 && httpStatus < 507);
+  }
+}
 
 export class PlatformClient {
   readonly data: PlatformDataClient;
@@ -147,10 +171,16 @@ export class PlatformClient {
       body: JSON.stringify(request),
     });
     if (!response.ok) {
-      throw new Error(`In-game purchase request failed: HTTP ${response.status}`);
+      const details = parsePurchaseErrorBody(await response.text());
+      throw new PlatformPurchaseError(response.status, details?.code, details?.userMessage);
     }
 
-    return parsePurchaseResponse(await response.json(), request.requestId);
+    const envelope: unknown = await response.json();
+    const details = readPurchaseErrorDetails(envelope);
+    if (details) {
+      throw new PlatformPurchaseError(response.status, details.code, details.userMessage);
+    }
+    return parsePurchaseResponse(envelope, request.requestId);
   }
 
   async getPlayers(): Promise<PlatformPlayerInfo[]> {
@@ -332,6 +362,8 @@ function parsePurchaseResponse(envelope: unknown, requestId: string): InGamePurc
     || PURCHASE_RESPONSE_STRING_FIELDS.some(
       (field) => data[field] !== undefined && data[field] !== null && typeof data[field] !== "string",
     )
+    || (data.code !== undefined && data.code !== null && !isPurchaseErrorCode(data.code))
+    || (data.userMessage !== undefined && data.userMessage !== null && !isSafePurchaseUserMessage(data.userMessage))
     || (data.currency !== undefined && data.currency !== null && data.currency !== "gcoin" && data.currency !== "bonus")
     || (data.createdAtMs !== undefined
       && (typeof data.createdAtMs !== "number" || !Number.isSafeInteger(data.createdAtMs) || data.createdAtMs < 0))
@@ -343,9 +375,47 @@ function parsePurchaseResponse(envelope: unknown, requestId: string): InGamePurc
   for (const field of PURCHASE_RESPONSE_STRING_FIELDS) {
     if (typeof data[field] === "string") result[field] = data[field];
   }
+  result.userMessage = typeof data.userMessage === "string"
+    ? data.userMessage
+    : defaultPurchaseResultMessage(data.status, typeof data.code === "string" ? data.code : undefined);
   if (data.currency === "gcoin" || data.currency === "bonus") result.currency = data.currency;
   if (typeof data.createdAtMs === "number") result.createdAtMs = data.createdAtMs;
   return result as unknown as InGamePurchaseResponse;
+}
+
+function parsePurchaseErrorBody(body: string): { code?: string; userMessage?: string } | undefined {
+  let envelope: unknown;
+  try {
+    envelope = JSON.parse(body);
+  } catch (error) {
+    if (error instanceof SyntaxError) return undefined;
+    throw error;
+  }
+  return readPurchaseErrorDetails(envelope);
+}
+
+function readPurchaseErrorDetails(
+  envelope: unknown,
+): { code?: string; userMessage?: string } | undefined {
+  if (!isRecord(envelope) || envelope.success !== false) return undefined;
+  const code = isPurchaseErrorCode(envelope.code) ? envelope.code : undefined;
+  const userMessage = isSafePurchaseUserMessage(envelope.userMessage)
+    ? envelope.userMessage
+    : isSafePurchaseUserMessage(envelope.message)
+      ? envelope.message
+      : undefined;
+  return { code, userMessage };
+}
+
+function isPurchaseErrorCode(value: unknown): value is string {
+  return typeof value === "string" && PURCHASE_ERROR_CODE_PATTERN.test(value);
+}
+
+function isSafePurchaseUserMessage(value: unknown): value is string {
+  return typeof value === "string"
+    && value.trim().length > 0
+    && [...value].length <= MAX_PURCHASE_USER_MESSAGE_LENGTH
+    && !CONTROL_CHARACTERS.test(value);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

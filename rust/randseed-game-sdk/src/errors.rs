@@ -136,6 +136,17 @@ pub enum SdkError {
     #[error("Platform request failed (HTTP {0}): {1}")]
     PlatformHttp(u16, String),
 
+    /// An in-game purchase request failed with safe platform error details.
+    #[error("In-game purchase request failed (HTTP {http_status}).")]
+    PlatformPurchase {
+        /// HTTP status returned by the room host.
+        http_status: u16,
+        /// Stable platform error code, when supplied.
+        code: Option<String>,
+        /// Platform-authored message safe for player display, when supplied.
+        user_message: Option<String>,
+    },
+
     /// A game-owned data request failed with a sanitized stable service code.
     #[error("Game data request failed (HTTP {status}, {code}).")]
     PlatformData {
@@ -185,6 +196,7 @@ impl SdkError {
             Self::Serialization(_)
             | Self::Network(_)
             | Self::PlatformHttp(_, _)
+            | Self::PlatformPurchase { .. }
             | Self::PlatformData { .. }
             | Self::Internal(_) => SdkErrorCode::InternalError,
         }
@@ -195,6 +207,9 @@ impl SdkError {
         match self {
             Self::PlatformData { status, code } => {
                 *status == 429 || (*status >= 500 && *status < 507 && code != "GAME_DATA_DISABLED")
+            }
+            Self::PlatformPurchase { http_status, .. } => {
+                *http_status == 429 || (*http_status >= 500 && *http_status < 507)
             }
             _ => self.code().retryable(),
         }

@@ -1,4 +1,4 @@
-use axum::{routing::post, Json, Router};
+use axum::{http::StatusCode, routing::post, Json, Router};
 use randseed_game_sdk::{InGamePurchaseRequest, InGamePurchaseResponse, PlatformClient, SdkError};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -6,6 +6,10 @@ use std::sync::Arc;
 use tokio::net::TcpListener;
 
 const REQUEST_ID: &str = "9d04c330-532d-4c44-92f8-07e5f426aa70";
+
+fn purchase_message_fixture() -> Value {
+    serde_json::from_str(include_str!("fixtures/in-game-purchase-messages-v1.json")).unwrap()
+}
 
 fn request(currency: &str, item_id: &str, amount_atomic: &str) -> InGamePurchaseRequest {
     request_with_id(REQUEST_ID, currency, item_id, amount_atomic)
@@ -37,12 +41,16 @@ async fn client_for(app: Router) -> PlatformClient {
 }
 
 async fn client_for_response(body: Value) -> PlatformClient {
+    client_for_status_response(StatusCode::OK, body).await
+}
+
+async fn client_for_status_response(status: StatusCode, body: Value) -> PlatformClient {
     let body = Arc::new(body);
     let app = Router::new().route(
         "/purchase",
         post(move || {
             let body = body.clone();
-            async move { Json((*body).clone()) }
+            async move { (status, Json((*body).clone())) }
         }),
     );
     client_for(app).await
@@ -137,6 +145,189 @@ async fn purchase_accepts_same_id_timed_out_receipt_with_null_condition() {
     assert_eq!(result.request_id, REQUEST_ID);
     assert_eq!(result.status, "TIMED_OUT");
     assert_eq!(result.condition, None);
+    assert_eq!(
+        result.user_message.as_deref(),
+        purchase_message_fixture()["resultMessages"]["TIMED_OUT"].as_str()
+    );
+}
+
+#[tokio::test]
+async fn purchase_preserves_safe_result_codes_and_player_messages() {
+    let user_message = "Your wallet balance is below the amount required for this purchase.";
+    let client = client_for_response(json!({
+        "success": true,
+        "data": {
+            "requestId": REQUEST_ID,
+            "status": "DECLINED_NO_DEBIT",
+            "code": "INSUFFICIENT_BALANCE",
+            "userMessage": user_message
+        }
+    }))
+    .await;
+
+    let result = client
+        .purchase(request("gcoin", "health-potion", "250000"))
+        .await
+        .unwrap();
+    assert_eq!(result.status, "DECLINED_NO_DEBIT");
+    assert_eq!(result.code.as_deref(), Some("INSUFFICIENT_BALANCE"));
+    assert_eq!(result.user_message.as_deref(), Some(user_message));
+}
+
+#[tokio::test]
+async fn purchase_uses_status_and_code_defaults_when_no_message_is_supplied() {
+    let fixture = purchase_message_fixture();
+    let client = client_for_response(json!({
+        "success": true,
+        "message": "操作成功",
+        "data": {
+            "requestId": REQUEST_ID,
+            "status": "DECLINED_NO_DEBIT",
+            "code": "INSUFFICIENT_BALANCE"
+        }
+    }))
+    .await;
+
+    let result = client
+        .purchase(request("gcoin", "health-potion", "250000"))
+        .await
+        .unwrap();
+    assert_eq!(
+        result.user_message.as_deref(),
+        fixture["declinedMessages"]["INSUFFICIENT_BALANCE"].as_str()
+    );
+}
+
+#[tokio::test]
+async fn purchase_errors_preserve_safe_platform_details_without_raw_error_text() {
+    let user_message = "The player is not authorized to purchase.";
+    let client = client_for_status_response(
+        StatusCode::FORBIDDEN,
+        json!({
+            "success": false,
+            "code": "PLAYER_NOT_AUTHORIZED",
+            "message": user_message,
+            "error": "internal account response and trace"
+        }),
+    )
+    .await;
+
+    let error = client
+        .purchase(request("gcoin", "health-potion", "250000"))
+        .await
+        .unwrap_err();
+    assert!(!error.retryable());
+    match error {
+        SdkError::PlatformPurchase {
+            http_status,
+            code,
+            user_message: error_message,
+        } => {
+            assert_eq!(http_status, 403);
+            assert_eq!(code.as_deref(), Some("PLAYER_NOT_AUTHORIZED"));
+            assert_eq!(error_message.as_deref(), Some(user_message));
+        }
+        error => panic!("expected structured purchase error, got {error:?}"),
+    }
+}
+
+#[tokio::test]
+async fn purchase_preserves_application_errors_returned_with_success_http_status() {
+    let user_message = "The purchase request conflicts with an existing order.";
+    let client = client_for_response(json!({
+        "success": false,
+        "code": "ORDER_CONFLICT",
+        "message": user_message,
+        "error": "internal order details"
+    }))
+    .await;
+
+    let error = client
+        .purchase(request("gcoin", "health-potion", "250000"))
+        .await
+        .unwrap_err();
+    assert!(!error.retryable());
+    match error {
+        SdkError::PlatformPurchase {
+            http_status,
+            code,
+            user_message: error_message,
+        } => {
+            assert_eq!(http_status, 200);
+            assert_eq!(code.as_deref(), Some("ORDER_CONFLICT"));
+            assert_eq!(error_message.as_deref(), Some(user_message));
+        }
+        error => panic!("expected structured purchase error, got {error:?}"),
+    }
+}
+
+#[tokio::test]
+async fn purchase_error_drops_malformed_display_details() {
+    let client = client_for_status_response(
+        StatusCode::SERVICE_UNAVAILABLE,
+        json!({
+            "success": false,
+            "code": "private account error",
+            "message": "Internal failure\ntrace",
+            "error": "do not expose"
+        }),
+    )
+    .await;
+
+    let error = client
+        .purchase(request("gcoin", "health-potion", "250000"))
+        .await
+        .unwrap_err();
+    assert!(error.retryable());
+    match error {
+        SdkError::PlatformPurchase {
+            http_status,
+            code,
+            user_message,
+        } => {
+            assert_eq!(http_status, 503);
+            assert_eq!(code, None);
+            assert_eq!(
+                user_message.as_deref(),
+                Some(
+                    purchase_message_fixture()["fallbackMessages"]["uncertainHttpError"]
+                        .as_str()
+                        .unwrap()
+                )
+            );
+        }
+        error => panic!("expected structured purchase error, got {error:?}"),
+    }
+}
+
+#[tokio::test]
+async fn purchase_keeps_a_safe_code_when_the_platform_message_is_unsafe() {
+    let client = client_for_status_response(
+        StatusCode::FORBIDDEN,
+        json!({
+            "success": false,
+            "code": "PLAYER_NOT_AUTHORIZED",
+            "message": "Internal failure\ntrace"
+        }),
+    )
+    .await;
+
+    match client
+        .purchase(request("gcoin", "health-potion", "250000"))
+        .await
+        .unwrap_err()
+    {
+        SdkError::PlatformPurchase {
+            code, user_message, ..
+        } => {
+            assert_eq!(code.as_deref(), Some("PLAYER_NOT_AUTHORIZED"));
+            assert_eq!(
+                user_message.as_deref(),
+                purchase_message_fixture()["errorMessages"]["PLAYER_NOT_AUTHORIZED"].as_str()
+            );
+        }
+        error => panic!("expected structured purchase error, got {error:?}"),
+    }
 }
 
 #[tokio::test]
@@ -211,6 +402,15 @@ async fn purchase_rejects_mismatched_response_ids_and_private_fields() {
         json!({
             "success": true,
             "data": { "requestId": REQUEST_ID, "status": "PROCESSING", "currency": "USD" }
+        }),
+        json!({
+            "success": true,
+            "data": {
+                "requestId": REQUEST_ID,
+                "status": "DECLINED_NO_DEBIT",
+                "code": "private error",
+                "userMessage": "Internal failure\ntrace"
+            }
         }),
         json!({
             "success": true,

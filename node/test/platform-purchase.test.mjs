@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { PlatformClient } from "../dist/index.js";
+import { PlatformClient, PlatformPurchaseError } from "../dist/index.js";
 
 const requestId = "9d04c330-532d-4c44-92f8-07e5f426aa70";
+const messageFixture = JSON.parse(readFileSync(
+  new URL("../../protocol/fixtures/in-game-purchase-messages-v1.json", import.meta.url),
+  "utf8",
+));
+const rustMessageFixture = JSON.parse(readFileSync(
+  new URL("../../rust/randseed-game-sdk/tests/fixtures/in-game-purchase-messages-v1.json", import.meta.url),
+  "utf8",
+));
 
 function purchaseRequest(overrides = {}) {
   return {
@@ -19,6 +28,21 @@ function purchaseRequest(overrides = {}) {
 function response(data, extra = {}) {
   return { success: true, data, ...extra };
 }
+
+function clientForEnvelope(envelope, { ok = true, status = 200 } = {}) {
+  return new PlatformClient({
+    fetch: async () => ({
+      ok,
+      status,
+      json: async () => envelope,
+      text: async () => JSON.stringify(envelope),
+    }),
+  });
+}
+
+test("Rust and Node purchase message fixtures stay aligned", () => {
+  assert.deepEqual(rustMessageFixture, messageFixture);
+});
 
 test("purchase sends the exact room-scoped contract for both currencies and receipt states", async () => {
   const purchaseIds = [
@@ -79,6 +103,167 @@ test("purchase sends the exact room-scoped contract for both currencies and rece
       }
     }
   }
+});
+
+test("purchase preserves safe result codes and player-facing messages", async () => {
+  const userMessage = "Your wallet balance is below the amount required for this purchase.";
+  const client = new PlatformClient({
+    fetch: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => response({
+        requestId,
+        status: "DECLINED_NO_DEBIT",
+        code: "INSUFFICIENT_BALANCE",
+        userMessage,
+      }),
+    }),
+  });
+
+  const result = await client.purchase(purchaseRequest());
+  assert.equal(result.status, "DECLINED_NO_DEBIT");
+  assert.equal(result.code, "INSUFFICIENT_BALANCE");
+  assert.equal(result.userMessage, userMessage);
+});
+
+test("purchase supplies shared SDK defaults for result statuses and declined reasons", async () => {
+  for (const [status, userMessage] of Object.entries(messageFixture.resultMessages)) {
+    const client = clientForEnvelope(
+      response({ requestId, status }, { message: "操作成功" }),
+    );
+    const result = await client.purchase(purchaseRequest());
+    assert.equal(result.status, status);
+    assert.equal(result.userMessage, userMessage);
+  }
+
+  for (const [code, userMessage] of Object.entries(messageFixture.declinedMessages)) {
+    const client = clientForEnvelope(response({
+      requestId,
+      status: "DECLINED_NO_DEBIT",
+      code,
+    }));
+    const result = await client.purchase(purchaseRequest());
+    assert.equal(result.userMessage, userMessage);
+  }
+
+  const unknownStatus = await clientForEnvelope(response({
+    requestId,
+    status: "FUTURE_STATUS",
+  })).purchase(purchaseRequest());
+  assert.equal(unknownStatus.userMessage, messageFixture.fallbackMessages.unknownStatus);
+});
+
+test("purchase errors retain the platform code and safe message, not raw error text", async () => {
+  const userMessage = "The player is not authorized to purchase.";
+  const client = new PlatformClient({
+    fetch: async () => ({
+      ok: false,
+      status: 403,
+      text: async () => JSON.stringify({
+        success: false,
+        code: "PLAYER_NOT_AUTHORIZED",
+        message: userMessage,
+        error: "internal account response and trace",
+      }),
+    }),
+  });
+
+  await assert.rejects(client.purchase(purchaseRequest()), (error) => {
+    assert.ok(error instanceof PlatformPurchaseError);
+    assert.equal(error.httpStatus, 403);
+    assert.equal(error.code, "PLAYER_NOT_AUTHORIZED");
+    assert.equal(error.userMessage, userMessage);
+    assert.equal(error.message, userMessage);
+    assert.equal(error.message.includes("internal account"), false);
+    assert.equal(error.retryable, false);
+    return true;
+  });
+});
+
+test("purchase errors supply shared SDK defaults for platform codes", async () => {
+  for (const [code, userMessage] of Object.entries(messageFixture.errorMessages)) {
+    const client = clientForEnvelope(
+      { success: false, code },
+      { ok: false, status: 403 },
+    );
+    await assert.rejects(client.purchase(purchaseRequest()), (error) => {
+      assert.ok(error instanceof PlatformPurchaseError);
+      assert.equal(error.code, code);
+      assert.equal(error.userMessage, userMessage);
+      return true;
+    });
+  }
+});
+
+test("purchase preserves a structured application error in a successful HTTP response", async () => {
+  const userMessage = "The purchase request conflicts with an existing order.";
+  const client = new PlatformClient({
+    fetch: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: false,
+        code: "ORDER_CONFLICT",
+        message: userMessage,
+        error: "internal order details",
+      }),
+    }),
+  });
+
+  await assert.rejects(client.purchase(purchaseRequest()), (error) => {
+    assert.ok(error instanceof PlatformPurchaseError);
+    assert.equal(error.httpStatus, 200);
+    assert.equal(error.code, "ORDER_CONFLICT");
+    assert.equal(error.userMessage, userMessage);
+    assert.equal(error.retryable, false);
+    return true;
+  });
+});
+
+test("purchase error omits malformed display fields and still reports the HTTP failure", async () => {
+  const client = new PlatformClient({
+    fetch: async () => ({
+      ok: false,
+      status: 503,
+      text: async () => JSON.stringify({
+        success: false,
+        code: "private account error",
+        message: "Internal failure\ntrace",
+        error: "do not expose",
+      }),
+    }),
+  });
+
+  await assert.rejects(client.purchase(purchaseRequest()), (error) => {
+    assert.ok(error instanceof PlatformPurchaseError);
+    assert.equal(error.httpStatus, 503);
+    assert.equal(error.code, undefined);
+    assert.equal(error.userMessage, messageFixture.fallbackMessages.uncertainHttpError);
+    assert.equal(error.message.includes("do not expose"), false);
+    assert.equal(error.retryable, true);
+    return true;
+  });
+});
+
+test("purchase keeps a safe code when the platform message is unsafe", async () => {
+  const client = new PlatformClient({
+    fetch: async () => ({
+      ok: false,
+      status: 403,
+      text: async () => JSON.stringify({
+        success: false,
+        code: "PLAYER_NOT_AUTHORIZED",
+        message: "Internal failure\ntrace",
+      }),
+    }),
+  });
+
+  await assert.rejects(client.purchase(purchaseRequest()), (error) => {
+    assert.ok(error instanceof PlatformPurchaseError);
+    assert.equal(error.code, "PLAYER_NOT_AUTHORIZED");
+    assert.equal(error.userMessage, messageFixture.errorMessages.PLAYER_NOT_AUTHORIZED);
+    return true;
+  });
 });
 
 test("purchase snapshots getter-valued fields once before validating and sending", async () => {
@@ -188,6 +373,8 @@ test("purchase rejects mismatched IDs and Principal data in the response", async
   for (const result of [
     response({ requestId: "75d958f8-8931-47d7-ab6d-27e6a9c6293f", status: "PROCESSING" }),
     response({ requestId, status: "PROCESSING", payerPrincipal: "private" }),
+    response({ requestId, status: "DECLINED_NO_DEBIT", userMessage: "Internal failure\ntrace" }),
+    response({ requestId, status: "DECLINED_NO_DEBIT", code: "private error" }),
     response({ requestId, status: "PROCESSING" }, { principalId: "private" }),
   ]) {
     const client = new PlatformClient({
