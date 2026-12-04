@@ -8,6 +8,10 @@ const messageFixture = JSON.parse(readFileSync(
   new URL("../../protocol/fixtures/in-game-purchase-messages-v1.json", import.meta.url),
   "utf8",
 ));
+const rustMessageFixture = JSON.parse(readFileSync(
+  new URL("../../rust/randseed-game-sdk/tests/fixtures/in-game-purchase-messages-v1.json", import.meta.url),
+  "utf8",
+));
 
 function purchaseRequest(overrides = {}) {
   return {
@@ -35,6 +39,10 @@ function clientForEnvelope(envelope, { ok = true, status = 200 } = {}) {
     }),
   });
 }
+
+test("Rust and Node purchase message fixtures stay aligned", () => {
+  assert.deepEqual(rustMessageFixture, messageFixture);
+});
 
 test("purchase sends the exact room-scoped contract for both currencies and receipt states", async () => {
   const purchaseIds = [

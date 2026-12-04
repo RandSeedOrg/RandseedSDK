@@ -86,68 +86,83 @@ impl PlatformClient {
     ) -> Result<InGamePurchaseResponse, SdkError> {
         validate_in_game_purchase(&request)?;
 
-        let url = self.resolve_url("platform.payments", "/purchase");
-        let response = self.client.post(&url).json(&request).send().await?;
-        let status = response.status().as_u16();
-        let is_success = response.status().is_success();
-        let body = response.bytes().await?;
+        let (status, is_success, body) = send_purchase_request(self, &request).await?;
         if !is_success {
             return Err(purchase_error_from_body(status, &body));
         }
 
-        let envelope: InGamePurchaseEnvelope = serde_json::from_slice(&body)?;
-        if envelope
-            .extra_fields
-            .keys()
-            .any(|field| field.to_ascii_lowercase().contains("principal"))
-        {
-            return Err(SdkError::Serialization("Principal field".into()));
-        }
-        if !envelope.success {
-            return Err(platform_purchase_error(
-                status,
-                envelope.code.as_deref(),
-                envelope
-                    .user_message
-                    .as_deref()
-                    .or(envelope.message.as_deref()),
-            ));
-        }
-        let Some(mut result) = envelope.data else {
-            return Err(SdkError::Serialization("Missing purchase data".into()));
-        };
-        if result.request_id != request.request_id || result.status.trim().is_empty() {
-            return Err(SdkError::Serialization("Purchase response mismatch".into()));
-        }
-        if result
-            .currency
-            .as_deref()
-            .is_some_and(|currency| !matches!(currency, "gcoin" | "bonus"))
-        {
-            return Err(SdkError::Serialization(
-                "Purchase response currency is invalid".into(),
-            ));
-        }
-        if result
-            .code
-            .as_deref()
-            .is_some_and(|code| !is_safe_purchase_error_code(code))
-            || result
+        parse_success_purchase_response(status, &body, &request.request_id)
+    }
+}
+
+async fn send_purchase_request(
+    client: &PlatformClient,
+    request: &InGamePurchaseRequest,
+) -> Result<(u16, bool, Vec<u8>), SdkError> {
+    let url = client.resolve_url("platform.payments", "/purchase");
+    let response = client.client.post(&url).json(request).send().await?;
+    let status = response.status().as_u16();
+    let is_success = response.status().is_success();
+    let body = response.bytes().await?.to_vec();
+    Ok((status, is_success, body))
+}
+
+fn parse_success_purchase_response(
+    status: u16,
+    body: &[u8],
+    request_id: &str,
+) -> Result<InGamePurchaseResponse, SdkError> {
+    let envelope: InGamePurchaseEnvelope = serde_json::from_slice(body)?;
+    if envelope
+        .extra_fields
+        .keys()
+        .any(|field| field.to_ascii_lowercase().contains("principal"))
+    {
+        return Err(SdkError::Serialization("Principal field".into()));
+    }
+    if !envelope.success {
+        return Err(platform_purchase_error(
+            status,
+            envelope.code.as_deref(),
+            envelope
                 .user_message
                 .as_deref()
-                .is_some_and(|message| !is_safe_purchase_user_message(message))
-        {
-            return Err(SdkError::Serialization(
-                "Purchase response error details are invalid".into(),
-            ));
-        }
-        if result.user_message.is_none() {
-            result.user_message = Some(
-                default_purchase_result_message(&result.status, result.code.as_deref()).into(),
-            );
-        }
-        Ok(result)
+                .or(envelope.message.as_deref()),
+        ));
     }
+    let Some(mut result) = envelope.data else {
+        return Err(SdkError::Serialization("Missing purchase data".into()));
+    };
+    if result.request_id != request_id || result.status.trim().is_empty() {
+        return Err(SdkError::Serialization("Purchase response mismatch".into()));
+    }
+    if result
+        .currency
+        .as_deref()
+        .is_some_and(|currency| !matches!(currency, "gcoin" | "bonus"))
+    {
+        return Err(SdkError::Serialization(
+            "Purchase response currency is invalid".into(),
+        ));
+    }
+    if result
+        .code
+        .as_deref()
+        .is_some_and(|code| !is_safe_purchase_error_code(code))
+        || result
+            .user_message
+            .as_deref()
+            .is_some_and(|message| !is_safe_purchase_user_message(message))
+    {
+        return Err(SdkError::Serialization(
+            "Purchase response error details are invalid".into(),
+        ));
+    }
+    if result.user_message.is_none() {
+        result.user_message =
+            Some(default_purchase_result_message(&result.status, result.code.as_deref()).into());
+    }
+    Ok(result)
 }
 
 fn validate_in_game_purchase(request: &InGamePurchaseRequest) -> Result<(), SdkError> {
@@ -324,7 +339,7 @@ mod tests {
     #[test]
     fn default_messages_match_the_shared_fixture() {
         let fixture: Value = serde_json::from_str(include_str!(
-            "../../../../protocol/fixtures/in-game-purchase-messages-v1.json"
+            "../../tests/fixtures/in-game-purchase-messages-v1.json"
         ))
         .unwrap();
 

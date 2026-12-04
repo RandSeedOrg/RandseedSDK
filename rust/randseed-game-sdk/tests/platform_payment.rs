@@ -8,10 +8,7 @@ use tokio::net::TcpListener;
 const REQUEST_ID: &str = "9d04c330-532d-4c44-92f8-07e5f426aa70";
 
 fn purchase_message_fixture() -> Value {
-    serde_json::from_str(include_str!(
-        "../../../protocol/fixtures/in-game-purchase-messages-v1.json"
-    ))
-    .unwrap()
+    serde_json::from_str(include_str!("fixtures/in-game-purchase-messages-v1.json")).unwrap()
 }
 
 fn request(currency: &str, item_id: &str, amount_atomic: &str) -> InGamePurchaseRequest {
