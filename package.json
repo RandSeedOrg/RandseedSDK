@@ -9,6 +9,7 @@
   },
   "files": [
     "node/README.md",
+    "node/payment.md",
     "node/dist",
     "protocol"
   ],

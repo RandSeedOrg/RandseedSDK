@@ -14,6 +14,44 @@ export interface PlatformClientOptions {
   vhostMap?: Record<string, string>;
 }
 
+export interface InGamePurchaseRequest {
+  requestId: string;
+  playerId: string;
+  itemId: string;
+  name: string;
+  currency: "gcoin" | "bonus";
+  amountAtomic: string;
+}
+
+export interface InGamePurchaseResponse {
+  requestId: string;
+  status: string;
+  code?: string;
+  gameId?: string;
+  transactionId?: string;
+  currency?: "gcoin" | "bonus";
+  grossAtomic?: string;
+  feeAtomic?: string;
+  netAtomic?: string;
+  createdAtMs?: number;
+  businessState?: string;
+  condition?: string;
+  handoffState?: string;
+}
+
+const PURCHASE_REQUEST_FIELDS = new Set(["requestId", "playerId", "itemId", "name", "currency", "amountAtomic"]);
+const PURCHASE_RESPONSE_FIELDS = new Set([
+  "requestId", "status", "code", "gameId", "transactionId", "currency", "grossAtomic",
+  "feeAtomic", "netAtomic", "createdAtMs", "businessState", "condition", "handoffState",
+]);
+const PURCHASE_RESPONSE_STRING_FIELDS = [
+  "code", "gameId", "transactionId", "grossAtomic", "feeAtomic",
+  "netAtomic", "businessState", "condition", "handoffState",
+];
+const MAX_ATOMIC_AMOUNT = 18_446_744_073_709_551_615n;
+const PURCHASE_TEXT_ENCODER = new TextEncoder();
+const CONTROL_CHARACTERS = /\p{Cc}/u;
+
 export class PlatformClient {
   readonly data: PlatformDataClient;
   private readonly customFetch: typeof fetch;
@@ -95,6 +133,24 @@ export class PlatformClient {
       success: Boolean(data.success),
       delivered: Boolean(data.delivered),
     };
+  }
+
+  /**
+   * Submit a server-authored purchase for a player in the current room.
+   * The room host verifies the player and derives game and creator identities.
+   */
+  async purchase(input: InGamePurchaseRequest): Promise<InGamePurchaseResponse> {
+    const request = validatePurchaseRequest(input);
+    const response = await this.customFetch(this.resolveUrl("platform.payments", "/purchase"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+    });
+    if (!response.ok) {
+      throw new Error(`In-game purchase request failed: HTTP ${response.status}`);
+    }
+
+    return parsePurchaseResponse(await response.json(), request.requestId);
   }
 
   async getPlayers(): Promise<PlatformPlayerInfo[]> {
@@ -201,5 +257,116 @@ export class PlatformClient {
 
     const data = (await response.json()) as PlatformKvMutationResponse;
     return Boolean(data.success);
+  }
+}
+
+function validatePurchaseRequest(input: unknown): InGamePurchaseRequest {
+  if (!isRecord(input)) {
+    throw new Error("In-game purchase request must be an object");
+  }
+  if (Object.keys(input).some((field) => !PURCHASE_REQUEST_FIELDS.has(field))) {
+    throw new Error("In-game purchase request contains unsupported fields");
+  }
+
+  const snapshot: Record<string, unknown> = {
+    requestId: input.requestId,
+    playerId: input.playerId,
+    itemId: input.itemId,
+    name: input.name,
+    currency: input.currency,
+    amountAtomic: input.amountAtomic,
+  };
+  validatePurchaseSnapshot(snapshot);
+  return snapshot;
+}
+
+function validatePurchaseSnapshot(
+  request: Record<string, unknown>,
+): asserts request is Record<string, unknown> & InGamePurchaseRequest {
+  if (!isUuid(request.requestId)) {
+    throw new Error("In-game purchase requestId must be a UUID");
+  }
+  if (
+    typeof request.playerId !== "string"
+    || request.playerId.trim().length === 0
+    || PURCHASE_TEXT_ENCODER.encode(request.playerId).byteLength > 128
+    || CONTROL_CHARACTERS.test(request.playerId)
+  ) {
+    throw new Error("In-game purchase playerId is invalid");
+  }
+  if (!isItemId(request.itemId)) {
+    throw new Error("In-game purchase itemId is invalid");
+  }
+  if (
+    typeof request.name !== "string"
+    || request.name.trim().length === 0
+    || [...request.name].length > 160
+    || CONTROL_CHARACTERS.test(request.name)
+  ) {
+    throw new Error("In-game purchase name is invalid");
+  }
+  if (request.currency !== "gcoin" && request.currency !== "bonus") {
+    throw new Error("In-game purchase currency is invalid");
+  }
+  if (!isAtomicAmount(request.amountAtomic)) {
+    throw new Error("In-game purchase amountAtomic must be a positive canonical integer");
+  }
+}
+
+function parsePurchaseResponse(envelope: unknown, requestId: string): InGamePurchaseResponse {
+  if (
+    !isRecord(envelope)
+    || Object.keys(envelope).some((field) => /principal/iu.test(field))
+    || envelope.success !== true
+    || !isRecord(envelope.data)
+  ) {
+    throw new Error("In-game purchase response is invalid");
+  }
+
+  const data = envelope.data;
+  if (
+    Object.keys(data).some((field) => !PURCHASE_RESPONSE_FIELDS.has(field))
+    || data.requestId !== requestId
+    || typeof data.status !== "string"
+    || data.status.trim().length === 0
+    || PURCHASE_RESPONSE_STRING_FIELDS.some(
+      (field) => data[field] !== undefined && data[field] !== null && typeof data[field] !== "string",
+    )
+    || (data.currency !== undefined && data.currency !== null && data.currency !== "gcoin" && data.currency !== "bonus")
+    || (data.createdAtMs !== undefined
+      && (typeof data.createdAtMs !== "number" || !Number.isSafeInteger(data.createdAtMs) || data.createdAtMs < 0))
+  ) {
+    throw new Error("In-game purchase response is invalid");
+  }
+
+  const result: Record<string, unknown> = { requestId: data.requestId, status: data.status };
+  for (const field of PURCHASE_RESPONSE_STRING_FIELDS) {
+    if (typeof data[field] === "string") result[field] = data[field];
+  }
+  if (data.currency === "gcoin" || data.currency === "bonus") result.currency = data.currency;
+  if (typeof data.createdAtMs === "number") result.createdAtMs = data.createdAtMs;
+  return result as unknown as InGamePurchaseResponse;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isUuid(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(value);
+}
+
+function isItemId(value: unknown): value is string {
+  return typeof value === "string" && value.length <= 128 && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value);
+}
+
+function isAtomicAmount(value: unknown): value is string {
+  if (typeof value !== "string" || !/^[1-9][0-9]*$/u.test(value)) {
+    return false;
+  }
+  try {
+    return BigInt(value) <= MAX_ATOMIC_AMOUNT;
+  } catch {
+    return false;
   }
 }

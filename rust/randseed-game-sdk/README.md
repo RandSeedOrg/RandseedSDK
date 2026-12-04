@@ -264,6 +264,45 @@ indexes and 16,384 normalized index entries. Each scope retains at most 4,096
 receipts for 30 days and 4,096 cursors for 15 minutes; room rate is 120 requests
 per minute and tracked rooms are capped at 10,000 per scope.
 
+## In-game purchases
+
+`PlatformClient.purchase` sends a typed, camelCase purchase request through
+the current room's `platform.payments` host. Game code supplies only a stable
+UUID request ID, room-scoped player ID, product ID and name, `gcoin` or
+`bonus`, and a positive canonical uint64 `amount_atomic` string.
+
+```rust
+use randseed_game_sdk::{
+    InGamePurchaseRequest, InGamePurchaseResponse, PlatformClient, SdkError,
+};
+
+async fn buy_item(
+    platform: &PlatformClient,
+    player_id: &str,
+) -> Result<InGamePurchaseResponse, SdkError> {
+    platform.purchase(InGamePurchaseRequest {
+        request_id: "9d04c330-532d-4c44-92f8-07e5f426aa70".into(),
+        player_id: player_id.into(),
+        item_id: "health-potion".into(),
+        name: "Health Potion".into(),
+        currency: "gcoin".into(),
+        amount_atomic: "250000".into(),
+    }).await
+}
+```
+
+One currency unit contains six decimal places, so `"250000"` is 0.25 units.
+Keep the amount as a string, without leading zeroes, and reuse the same
+`request_id` and product fields for every retry of the same purchase.
+
+The request forbids caller-supplied game or room IDs, owner identity, and any
+Principal; the room/Creator path verifies and derives that identity. A
+`POSTED` receipt may include a public `gameId`, but no Principal is exposed in
+the response. A `PROCESSING` response acknowledges submission; an immediate
+`POSTED` receipt confirms payment only. It does not grant the item: the
+separate durable fulfillment event and acknowledgment flow is the grant
+boundary.
+
 ## Result Units
 
 Declare a versioned `GameResultDefinition` in `GameManifest`, then return
