@@ -113,7 +113,7 @@ impl PlatformClient {
                     .or(envelope.message.as_deref()),
             ));
         }
-        let Some(result) = envelope.data else {
+        let Some(mut result) = envelope.data else {
             return Err(SdkError::Serialization("Missing purchase data".into()));
         };
         if result.request_id != request.request_id || result.status.trim().is_empty() {
@@ -140,6 +140,11 @@ impl PlatformClient {
             return Err(SdkError::Serialization(
                 "Purchase response error details are invalid".into(),
             ));
+        }
+        if result.user_message.is_none() {
+            result.user_message = Some(
+                default_purchase_result_message(&result.status, result.code.as_deref()).into(),
+            );
         }
         Ok(result)
     }
@@ -203,14 +208,71 @@ fn platform_purchase_error(
     code: Option<&str>,
     user_message: Option<&str>,
 ) -> SdkError {
+    let code = code
+        .filter(|value| is_safe_purchase_error_code(value))
+        .map(str::to_owned);
+    let user_message = user_message
+        .filter(|value| is_safe_purchase_user_message(value))
+        .map(str::to_owned)
+        .unwrap_or_else(|| {
+            default_purchase_error_message(code.as_deref(), http_status).to_string()
+        });
     SdkError::PlatformPurchase {
         http_status,
-        code: code
-            .filter(|value| is_safe_purchase_error_code(value))
-            .map(str::to_owned),
-        user_message: user_message
-            .filter(|value| is_safe_purchase_user_message(value))
-            .map(str::to_owned),
+        code,
+        user_message: Some(user_message),
+    }
+}
+
+fn default_purchase_result_message(status: &str, code: Option<&str>) -> &'static str {
+    match (status, code) {
+        ("DECLINED_NO_DEBIT", Some("INSUFFICIENT_BALANCE")) => {
+            "Your balance is too low to complete this purchase."
+        }
+        ("PROCESSING", _) => "Purchase submitted. Payment is being confirmed.",
+        ("POSTED", _) => "Payment confirmed. Your item is being delivered.",
+        ("DECLINED_NO_DEBIT", _) => "Payment was not completed. You were not charged.",
+        ("TIMED_OUT", _) => "Payment confirmation timed out. Your payment may still have been charged. Check this order before trying again.",
+        ("PAYMENT_RESULT_UNRESOLVED", _) => "We couldn't confirm your payment yet. Check this order before trying again.",
+        ("ACCOUNT_ASSOCIATION_CONFLICT", _) => "We couldn't verify this payment. Contact support before trying again.",
+        _ => "Purchase status is unavailable. Check this order before trying again.",
+    }
+}
+
+fn default_purchase_error_message(code: Option<&str>, http_status: u16) -> &'static str {
+    match code {
+        Some("INVALID_INPUT" | "INVALID_REQUEST_ID" | "INVALID_PLAYER_ID" | "INVALID_ITEM_ID" | "INVALID_ITEM_NAME" | "INVALID_CURRENCY" | "INVALID_AMOUNT" | "UNSUPPORTED_MEDIA_TYPE") => {
+            "This purchase request is invalid. Check the purchase details and try again."
+        }
+        Some("METHOD_NOT_ALLOWED") => "This purchase request could not be completed.",
+        Some("PAYLOAD_TOO_LARGE") => "This purchase request is too large.",
+        Some("PLAYER_NOT_IN_ROOM") => "Join the room before making this purchase.",
+        Some("PLAYER_NOT_AUTHENTICATED") => {
+            "An authenticated room player is required for purchases."
+        }
+        Some("PLAYER_IDENTITY_AMBIGUOUS" | "ROOM_PLAYER_ATTACHMENT_UNAVAILABLE") => {
+            "We couldn't verify your room player. Reconnect and try again."
+        }
+        Some("CREATOR_ORDER_REJECTED") => {
+            "Purchase details were rejected. Check the purchase details and try again."
+        }
+        Some("PLAYER_NOT_AUTHORIZED") => "The player is not authorized to purchase.",
+        Some("GAME_NOT_FOUND") => "This game is not available for purchases.",
+        Some("ORDER_CONFLICT") => {
+            "This purchase request conflicts with an existing order. Check the original order before trying again."
+        }
+        Some("CREATOR_API_UNAVAILABLE" | "CREATOR_API_INVALID_RESPONSE") => {
+            "We couldn't confirm your payment. Check this order before trying again."
+        }
+        Some("CREATOR_API_NOT_CONFIGURED") => {
+            "Purchases are temporarily unavailable. Please try again later."
+        }
+        _ if http_status == 429 || http_status >= 500 => {
+            "We couldn't confirm your payment. Check this order before trying again."
+        }
+        _ => {
+            "This purchase request could not be completed. Check the purchase details and try again."
+        }
     }
 }
 
@@ -252,4 +314,55 @@ fn is_positive_atomic(value: &str) -> bool {
         && !value.starts_with('0')
         && value.bytes().all(|byte| byte.is_ascii_digit())
         && value.parse::<u64>().is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{default_purchase_error_message, default_purchase_result_message};
+    use serde_json::Value;
+
+    #[test]
+    fn default_messages_match_the_shared_fixture() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../../protocol/fixtures/in-game-purchase-messages-v1.json"
+        ))
+        .unwrap();
+
+        for (status, message) in fixture["resultMessages"].as_object().unwrap() {
+            assert_eq!(
+                default_purchase_result_message(status, None),
+                message.as_str().unwrap()
+            );
+        }
+        for (code, message) in fixture["declinedMessages"].as_object().unwrap() {
+            assert_eq!(
+                default_purchase_result_message("DECLINED_NO_DEBIT", Some(code)),
+                message.as_str().unwrap()
+            );
+        }
+        for (code, message) in fixture["errorMessages"].as_object().unwrap() {
+            assert_eq!(
+                default_purchase_error_message(Some(code), 403),
+                message.as_str().unwrap()
+            );
+        }
+        assert_eq!(
+            default_purchase_result_message("FUTURE_STATUS", None),
+            fixture["fallbackMessages"]["unknownStatus"]
+                .as_str()
+                .unwrap()
+        );
+        assert_eq!(
+            default_purchase_error_message(None, 503),
+            fixture["fallbackMessages"]["uncertainHttpError"]
+                .as_str()
+                .unwrap()
+        );
+        assert_eq!(
+            default_purchase_error_message(None, 400),
+            fixture["fallbackMessages"]["rejectedHttpError"]
+                .as_str()
+                .unwrap()
+        );
+    }
 }

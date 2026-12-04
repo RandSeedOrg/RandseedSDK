@@ -75,7 +75,9 @@ before enabling private routing.
   browser SDK or game iframe. A `POSTED` receipt confirms payment, not item
   fulfillment; delivery uses the separate durable room outbox/acknowledgment
   flow. Node and Rust preserve platform error codes and safe player-facing
-  messages so game servers can privately relay them to the purchasing player.
+  messages (with shared SDK defaults when the host omits copy) so game servers
+  can privately relay them to the purchasing player. See the [purchase message
+  contract](./protocol/in-game-purchase-messages-v1.md).
   No Shell confirmation or iframe wallet-balance synchronization is required.
   See the [Node.js purchase guide](./node/payment.md) and
   [Rust SDK guide](./rust/randseed-game-sdk/README.md). Including the SDK

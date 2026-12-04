@@ -1,4 +1,8 @@
 import { PlatformDataClient } from './game-data.js';
+import {
+  defaultPurchaseErrorMessage,
+  defaultPurchaseResultMessage,
+} from "./platform-purchase-messages.js";
 import type {
   PlatformSqlResponse,
   PlatformBroadcastResponse,
@@ -58,15 +62,16 @@ const CONTROL_CHARACTERS = /\p{Cc}/u;
 export class PlatformPurchaseError extends Error {
   readonly httpStatus: number;
   readonly code?: string;
-  readonly userMessage?: string;
+  readonly userMessage: string;
   readonly retryable: boolean;
 
   constructor(httpStatus: number, code?: string, userMessage?: string) {
-    super(userMessage ?? `In-game purchase request failed: HTTP ${httpStatus}`);
+    const message = userMessage ?? defaultPurchaseErrorMessage(code, httpStatus);
+    super(message);
     this.name = "PlatformPurchaseError";
     this.httpStatus = httpStatus;
     this.code = code;
-    this.userMessage = userMessage;
+    this.userMessage = message;
     this.retryable = httpStatus === 429 || (httpStatus >= 500 && httpStatus < 507);
   }
 }
@@ -370,6 +375,9 @@ function parsePurchaseResponse(envelope: unknown, requestId: string): InGamePurc
   for (const field of PURCHASE_RESPONSE_STRING_FIELDS) {
     if (typeof data[field] === "string") result[field] = data[field];
   }
+  result.userMessage = typeof data.userMessage === "string"
+    ? data.userMessage
+    : defaultPurchaseResultMessage(data.status, typeof data.code === "string" ? data.code : undefined);
   if (data.currency === "gcoin" || data.currency === "bonus") result.currency = data.currency;
   if (typeof data.createdAtMs === "number") result.createdAtMs = data.createdAtMs;
   return result as unknown as InGamePurchaseResponse;

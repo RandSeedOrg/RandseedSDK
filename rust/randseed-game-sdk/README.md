@@ -306,14 +306,17 @@ boundary.
 Purchase responses may carry a stable platform `code` and a platform-authored
 `user_message`. Failed HTTP requests return `SdkError::PlatformPurchase` with
 the HTTP status and any safe code/message; raw platform `error` text is not
-forwarded. Game servers can relay only `request_id`, status, code, and
-`user_message` to the purchasing player through `PlatformClient::send`, then
-display the message or localize by code in the iframe. The message field is
-optional; never turn a transport error or unresolved status into a claim that
-the player was not charged. `SdkError::PlatformPurchase` exposes
-`http_status`, `code`, and `user_message`; its `retryable()` helper applies
-only to retries with the same request ID and identical product fields. No
-Shell confirmation or wallet-balance synchronization is part of this flow.
+forwarded. If a valid platform message is absent, the SDK fills
+`user_message` from the shared
+[in-game purchase message mapping](../../protocol/in-game-purchase-messages-v1.md).
+Game servers can relay only `request_id`, status, code, and `user_message` to
+the purchasing player through `PlatformClient::send`, then display the message
+or localize by code in the iframe. Never turn a transport error or unresolved
+status into a claim that the player was not charged.
+`SdkError::PlatformPurchase` exposes `http_status`, `code`, and
+`user_message`; its `retryable()` helper applies only to retries with the same
+request ID and identical product fields. No Shell confirmation or wallet-
+balance synchronization is part of this flow.
 
 ```rust
 use randseed_game_sdk::{InGamePurchaseRequest, PlatformClient, SdkError};

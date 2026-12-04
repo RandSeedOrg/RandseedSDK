@@ -50,11 +50,18 @@ include `code` and `userMessage`, for example a definitive
 request ID and product fields may succeed; it never authorizes creating a new
 request ID.
 
-The platform-authored message is safe for player display. Games may display it
-directly or use `code` to select localized game copy. Do not treat arbitrary
-provider or transport error text as a user message. In particular, do not
-report insufficient balance unless the platform returned a definitive
-no-debit result with that reason.
+If the platform does not provide a safe display message, the SDK fills
+`userMessage` from the shared [in-game purchase message mapping](../protocol/in-game-purchase-messages-v1.md).
+Defaults cover `PROCESSING`, `POSTED`, `DECLINED_NO_DEBIT`, `TIMED_OUT`,
+`PAYMENT_RESULT_UNRESOLVED`, `ACCOUNT_ASSOCIATION_CONFLICT`, and the platform's
+known purchase error codes. Unknown statuses and HTTP errors receive
+conservative fallback copy. The top-level success-envelope `message` is not
+used for receipts because it may be a generic operation-success message.
+
+Games may display `userMessage` directly or use `code` to select localized
+copy. Do not treat arbitrary provider or transport error text as a user
+message. In particular, the SDK only uses its insufficient-balance copy when
+both `status` is `DECLINED_NO_DEBIT` and `code` is `INSUFFICIENT_BALANCE`.
 
 The server SDK does not provide an iframe toast or account-balance API. The
 game server can relay only the purchase result fields needed by its own client
