@@ -74,7 +74,10 @@ before enabling private routing.
   `PlatformClient.purchase`. This API is for trusted room-server code, not the
   browser SDK or game iframe. A `POSTED` receipt confirms payment, not item
   fulfillment; delivery uses the separate durable room outbox/acknowledgment
-  flow. See the [Node.js purchase guide](./node/payment.md) and
+  flow. Node and Rust preserve platform error codes and safe player-facing
+  messages so game servers can privately relay them to the purchasing player.
+  No Shell confirmation or iframe wallet-balance synchronization is required.
+  See the [Node.js purchase guide](./node/payment.md) and
   [Rust SDK guide](./rust/randseed-game-sdk/README.md). Including the SDK
   method does not enable payment dispatch on a host deployment.
 
@@ -92,7 +95,7 @@ calls:
 | Result Units (all five) | Declare `resultDefinition` in the manifest and return `resultUnits` from lifecycle callbacks. They emit validated result events; they are not a results query API. |
 | Agent integration (Node.js, Rust) | Optional `GameServer` callbacks and `/agent/capabilities`, `/agent/player-contract`, and `/agent/player-view`. These are host-facing contracts, not direct player APIs. |
 | Room services (Node.js, Rust) | `PlatformClient`: `sql`, `kvGet`/`kvPut`/`kvDelete`, `broadcast`, `send`, and `getPlayers`. These call host-provided room services; their storage scope is described below. |
-| In-game purchases (Node.js, Rust) | `PlatformClient.purchase` submits one server-authored, room-scoped purchase. Game, room, payer, and owner identity are derived or verified by the host; item fulfillment is separate from the payment receipt. |
+| In-game purchases (Node.js, Rust) | `PlatformClient.purchase` submits one server-authored, room-scoped purchase and preserves stable platform codes plus safe display messages. Game, room, payer, and owner identity are derived or verified by the host; item fulfillment is separate from the payment receipt. |
 
 ## Room-host protocol
 

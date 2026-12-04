@@ -7,6 +7,9 @@ use crate::errors::SdkError;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+mod purchase;
+pub use purchase::{InGamePurchaseRequest, InGamePurchaseResponse};
+
 /// Information about a player currently connected to the room.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PlayerInfo {
@@ -49,65 +52,6 @@ pub struct PlayerProfileInfo {
         skip_serializing_if = "Option::is_none"
     )]
     pub is_game_creator: Option<bool>,
-}
-
-/// Server-authored in-game purchase request.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct InGamePurchaseRequest {
-    /// Stable UUID reused for retries of the same purchase.
-    pub request_id: String,
-    /// Room-scoped player ID; the room host verifies membership and identity.
-    pub player_id: String,
-    /// Stable game-authored product identifier.
-    pub item_id: String,
-    /// Player-facing product name.
-    pub name: String,
-    /// Account currency: `gcoin` or `bonus`.
-    pub currency: String,
-    /// Positive canonical uint64 amount in atomic units.
-    pub amount_atomic: String,
-}
-
-/// Result of submitting a purchase to the room host.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct InGamePurchaseResponse {
-    /// Idempotency key echoed by the platform.
-    pub request_id: String,
-    /// Current payment state, normally `PROCESSING` or `POSTED`.
-    pub status: String,
-    /// Stable result code, when present.
-    pub code: Option<String>,
-    /// Game associated with a posted payment receipt.
-    pub game_id: Option<String>,
-    /// Account transaction ID for a posted payment receipt.
-    pub transaction_id: Option<String>,
-    /// Payment currency for a posted payment receipt.
-    pub currency: Option<String>,
-    /// Gross amount in atomic units.
-    pub gross_atomic: Option<String>,
-    /// Fee amount in atomic units.
-    pub fee_atomic: Option<String>,
-    /// Net amount in atomic units.
-    pub net_atomic: Option<String>,
-    /// Account transaction timestamp in Unix milliseconds.
-    pub created_at_ms: Option<u64>,
-    /// Payment ledger business state, when available.
-    pub business_state: Option<String>,
-    /// Reconciliation condition, when present.
-    pub condition: Option<String>,
-    /// Creator handoff state, when present.
-    pub handoff_state: Option<String>,
-}
-
-#[derive(Debug, Deserialize)]
-struct InGamePurchaseEnvelope {
-    success: bool,
-    data: Option<InGamePurchaseResponse>,
-    error: Option<String>,
-    #[serde(flatten)]
-    extra_fields: HashMap<String, serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -185,56 +129,6 @@ impl PlatformClient {
     /// Return the typed client for the room-host game-owned data service.
     pub fn data(&self) -> crate::game_data::GameDataClient {
         crate::game_data::GameDataClient::new(self.client.clone(), self.vhost_map.clone())
-    }
-
-    /// Submit a purchase; the room host verifies the player and derives identity.
-    pub async fn purchase(
-        &self,
-        request: InGamePurchaseRequest,
-    ) -> Result<InGamePurchaseResponse, SdkError> {
-        validate_in_game_purchase(&request)?;
-
-        let url = self.resolve_url("platform.payments", "/purchase");
-        let response = self.client.post(&url).json(&request).send().await?;
-        let status = response.status().as_u16();
-        if !response.status().is_success() {
-            return Err(SdkError::PlatformHttp(
-                status,
-                "In-game purchase request failed".into(),
-            ));
-        }
-
-        let body = response.bytes().await?;
-        let envelope: InGamePurchaseEnvelope = serde_json::from_slice(&body)?;
-        if envelope
-            .extra_fields
-            .keys()
-            .any(|field| field.to_ascii_lowercase().contains("principal"))
-        {
-            return Err(SdkError::Serialization("Principal field".into()));
-        }
-        if !envelope.success {
-            let message = envelope
-                .error
-                .unwrap_or_else(|| "In-game purchase request failed".into());
-            return Err(SdkError::PlatformHttp(status, message));
-        }
-        let Some(result) = envelope.data else {
-            return Err(SdkError::Serialization("Missing purchase data".into()));
-        };
-        if result.request_id != request.request_id || result.status.trim().is_empty() {
-            return Err(SdkError::Serialization("Purchase response mismatch".into()));
-        }
-        if result
-            .currency
-            .as_deref()
-            .is_some_and(|currency| !matches!(currency, "gcoin" | "bonus"))
-        {
-            return Err(SdkError::Serialization(
-                "Purchase response currency is invalid".into(),
-            ));
-        }
-        Ok(result)
     }
 
     fn resolve_url(&self, vhost: &str, path: &str) -> String {
@@ -424,69 +318,4 @@ impl PlatformClient {
         let data: KvMutationResponse = resp.json().await?;
         Ok(data.success)
     }
-}
-
-fn validate_in_game_purchase(request: &InGamePurchaseRequest) -> Result<(), SdkError> {
-    if !is_uuid(&request.request_id) {
-        return Err(SdkError::Validation(
-            "In-game purchase requestId must be a UUID".into(),
-        ));
-    }
-    if request.player_id.trim().is_empty()
-        || request.player_id.len() > 128
-        || request.player_id.chars().any(char::is_control)
-    {
-        return Err(SdkError::Validation(
-            "In-game purchase playerId is invalid".into(),
-        ));
-    }
-    if !is_item_id(&request.item_id) {
-        return Err(SdkError::Validation(
-            "In-game purchase itemId is invalid".into(),
-        ));
-    }
-    if request.name.trim().is_empty()
-        || request.name.chars().count() > 160
-        || request.name.chars().any(char::is_control)
-    {
-        return Err(SdkError::Validation(
-            "In-game purchase name is invalid".into(),
-        ));
-    }
-    if !matches!(request.currency.as_str(), "gcoin" | "bonus") {
-        return Err(SdkError::Validation(
-            "In-game purchase currency is invalid".into(),
-        ));
-    }
-    if !is_positive_atomic(&request.amount_atomic) {
-        return Err(SdkError::Validation(
-            "In-game purchase amountAtomic must be a positive canonical integer".into(),
-        ));
-    }
-    Ok(())
-}
-
-fn is_uuid(value: &str) -> bool {
-    value.len() == 36
-        && value.bytes().enumerate().all(|(index, byte)| match index {
-            8 | 13 | 18 | 23 => byte == b'-',
-            _ => byte.is_ascii_hexdigit(),
-        })
-}
-
-fn is_item_id(value: &str) -> bool {
-    let mut bytes = value.bytes();
-    value.len() <= 128
-        && bytes
-            .next()
-            .is_some_and(|byte| byte.is_ascii_alphanumeric())
-        && bytes
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b':' | b'-'))
-}
-
-fn is_positive_atomic(value: &str) -> bool {
-    !value.is_empty()
-        && !value.starts_with('0')
-        && value.bytes().all(|byte| byte.is_ascii_digit())
-        && value.parse::<u64>().is_ok()
 }

@@ -36,3 +36,63 @@ confirms payment only: it does not grant the item. Item delivery is a separate
 fulfillment event from the durable room outbox/acknowledgment flow. Apply the
 item only when handling that fulfillment event, and deduplicate its stable
 event ID as required by the room protocol.
+
+## Purchase errors and player feedback
+
+The platform owns purchase error codes. Codes are stable, open-ended strings;
+the SDK preserves recognized uppercase codes, including codes added by newer
+hosts. For failed HTTP responses, `PlatformPurchaseError` exposes
+`httpStatus`, `code`, and `userMessage`. The SDK maps the platform error
+envelope's `message` (or explicit `userMessage`) to `userMessage`; it does not
+expose the envelope's `error` field. A valid business-result response may also
+include `code` and `userMessage`, for example a definitive
+`DECLINED_NO_DEBIT` result. `retryable` indicates that retrying the exact same
+request ID and product fields may succeed; it never authorizes creating a new
+request ID.
+
+The platform-authored message is safe for player display. Games may display it
+directly or use `code` to select localized game copy. Do not treat arbitrary
+provider or transport error text as a user message. In particular, do not
+report insufficient balance unless the platform returned a definitive
+no-debit result with that reason.
+
+The server SDK does not provide an iframe toast or account-balance API. The
+game server can relay only the purchase result fields needed by its own client
+protocol to the purchasing player, using the existing private room message:
+
+```js
+import { PlatformPurchaseError } from "@randseed/server-sdk";
+
+async function sendPurchaseFeedback(platform, playerId, request) {
+  try {
+    const result = await platform.purchase(request);
+    await platform.send(playerId, {
+      type: "purchase.feedback",
+      requestId: result.requestId,
+      status: result.status,
+      code: result.code,
+      userMessage: result.userMessage,
+    });
+  } catch (error) {
+    if (!(error instanceof PlatformPurchaseError)) throw error;
+    await platform.send(playerId, {
+      type: "purchase.feedback",
+      requestId: request.requestId,
+      code: error.code,
+      userMessage: error.userMessage,
+    });
+  }
+}
+```
+
+`purchase.feedback` is an example game-owned message, not a platform wire
+event. Send it privately to the matching player; do not broadcast another
+player's payment result. The iframe can render `userMessage` as a toast and
+use `code` for localized presentation. Do not send account credentials,
+Principal values, raw provider errors, or wallet balances to the iframe.
+
+A non-success HTTP response or transport error is not by itself proof that no
+debit occurred. If the result is uncertain, reconcile by retrying the same
+request ID and identical product fields; never create a new request ID merely
+because the client did not receive a response. Shell confirmation and balance
+synchronization are not part of this server purchase flow.
