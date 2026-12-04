@@ -162,6 +162,12 @@ async fn purchase_rejects_invalid_request_values_before_network_dispatch() {
     invalid_player.player_id = " ".into();
     invalid.push(invalid_player);
     let mut invalid_player = request("gcoin", "health-potion", "250000");
+    invalid_player.player_id = "player\u{0000}control".into();
+    invalid.push(invalid_player);
+    let mut invalid_player = request("gcoin", "health-potion", "250000");
+    invalid_player.player_id = "player\u{0085}control".into();
+    invalid.push(invalid_player);
+    let mut invalid_player = request("gcoin", "health-potion", "250000");
     invalid_player.player_id = "p".repeat(129);
     invalid.push(invalid_player);
 
@@ -201,6 +207,10 @@ async fn purchase_rejects_mismatched_response_ids_and_private_fields() {
         json!({
             "success": true,
             "data": { "requestId": REQUEST_ID, "status": "PROCESSING", "payerPrincipal": "private" }
+        }),
+        json!({
+            "success": true,
+            "data": { "requestId": REQUEST_ID, "status": "PROCESSING", "currency": "USD" }
         }),
         json!({
             "success": true,

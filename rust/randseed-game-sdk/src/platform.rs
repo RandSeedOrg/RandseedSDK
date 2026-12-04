@@ -225,6 +225,15 @@ impl PlatformClient {
         if result.request_id != request.request_id || result.status.trim().is_empty() {
             return Err(SdkError::Serialization("Purchase response mismatch".into()));
         }
+        if result
+            .currency
+            .as_deref()
+            .is_some_and(|currency| !matches!(currency, "gcoin" | "bonus"))
+        {
+            return Err(SdkError::Serialization(
+                "Purchase response currency is invalid".into(),
+            ));
+        }
         Ok(result)
     }
 
@@ -423,7 +432,10 @@ fn validate_in_game_purchase(request: &InGamePurchaseRequest) -> Result<(), SdkE
             "In-game purchase requestId must be a UUID".into(),
         ));
     }
-    if request.player_id.trim().is_empty() || request.player_id.len() > 128 {
+    if request.player_id.trim().is_empty()
+        || request.player_id.len() > 128
+        || request.player_id.chars().any(char::is_control)
+    {
         return Err(SdkError::Validation(
             "In-game purchase playerId is invalid".into(),
         ));
