@@ -436,9 +436,13 @@ safe integer. `elapsedSeconds` is finite, non-negative cumulative match time
 derived from the host tick, not wall-clock time. Do not add successive
 `elapsedSeconds` values to calculate total duration.
 
-The game may return `actionResults` for submitted action IDs. Each result must
-refer to a unique `actionId` submitted on that tick and reports the game
-callback's outcome; the SDK does not manufacture an outcome for an input.
+#### Snapshot tick, execution tick, and action outcome
+
+| Concept | Meaning |
+| --- | --- |
+| Browser `snapshot.tick` and input `expectedTick` | `snapshot.tick` is the authoritative frame observed by the browser. The browser Game SDK uses it as `expectedTick` when submitting an action. The Play host checks this value at admission; the room can advance while the request is in flight, producing a stale-tick conflict. It does not reserve an execution frame and is not part of the server `/tick` input. |
+| Server `ctx.tick` and `ctx.elapsedSeconds` | The room host supplies the logical frame the callback is executing and the cumulative logical match time for that frame. Use these values for deterministic phase changes and timers, not a client timestamp or the server wall clock. `tickRateHz` configures the simulation cadence; it is not a guaranteed window for the browser to submit an action. |
+| Server `actionResults` | For every input in `ctx.inputs` with an `actionId`, return exactly one outcome with that same ID: `applied` if the game accepted and applied the action, or `rejected` if game rules rejected it. The SDK does not infer a result from a state change. On the browser side, HTTP `202` means queued, and a newer tick only means the simulation advanced; neither confirms the action succeeded. Use the authoritative receipt for that action ID. |
 
 Response:
 
