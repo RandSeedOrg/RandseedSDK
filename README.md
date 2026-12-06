@@ -190,7 +190,9 @@ fields; emitting an event does not itself persist or archive it.
 
 Creators migrating an existing browser game can follow the
 [AI-assisted multiplayer migration guide](./protocol/ai-multiplayer-migration.md)
-and run the Node/Rust migration preflight documented there.
+and run the Node/Rust migration preflight documented there. For the bilingual
+browser/server SDK integration and Sandbox acceptance prompt, see the
+[SDK integration self-check prompt](./protocol/sdk-integration-self-check-prompt.md).
 
 The room host owns scheduling, authoritative persistence, player identity,
 and recovery. Game code must calculate from the supplied state and context;
