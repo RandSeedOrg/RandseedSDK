@@ -1,0 +1,162 @@
+# RandSeed SDK Integration and Sandbox Self-Check Prompt
+
+This document provides an English-only prompt. The AI must inspect the game
+repository and identify its actual SDK language and runtime. Do not create
+separate procedures or assume a language-specific SDK before inspecting the
+project.
+
+## Prompt
+
+> You are responsible for integrating the current game with the applicable
+> RandSeed SDKs and auditing the **version actually deployed to Sandbox**.
+> Inspect the game repository to identify its languages, frameworks, SDKs,
+> build configuration, and deployment mode. Do not assume a server language or
+> infer deployed behavior from source code, old examples, another game, or a
+> page that merely looks playable.
+>
+> You may inspect and change the game repository when asked to integrate it.
+> This prompt does not authorize changes to RandSeed platform services,
+> creation of diagnostic endpoints, publishing SDK packages, deployment, or
+> testing against Public games or real-money flows.
+
+### 1. Establish scope and deployment provenance
+
+- Record the game source commit and inspect the actual lockfile(s), manifests,
+  build scripts, and imports to identify the browser Game SDK and any server
+  SDK. For a Git-based SDK dependency, record the resolved commit or reviewed
+  tag; for a package dependency, record the lockfile-resolved version. Do not
+  treat a version range, README, or workspace manifest alone as proof of the
+  installed or deployed version.
+- Record the relevant Server SDK and Room Host protocol versions, backend
+  runtime, server manifest, Sandbox deployment ID, workflow run, and available
+  frontend/backend artifact hashes. Verify these against the platform's
+  authoritative deployment record and the resources actually loaded by the
+  browser. Keep local source, built artifact, and deployed artifact distinct.
+  If they cannot be tied together, mark the affected result `UNVERIFIED`.
+- State each applicable dimension separately:
+  - Game model: single-player, Room, or both.
+  - Delivery: Static or Full-stack.
+  - Browser capabilities: `RuntimeClient`, `RoomClient`, `AgentGameBridge`,
+    or none.
+  - Backend: absent or present; if present, identify its language and actual
+    Server SDK from the repository.
+- These dimensions are not substitutes for one another. Existing Static
+  single-player games do not need a Room or backend. Mark non-applicable checks
+  `N/A` and explain why.
+- Use official documentation and types matching the resolved SDK/protocol
+  versions. List conflicts between documentation, types, source, and deployed
+  behavior; do not guess fields, silently relax validation, or call a
+  development-only capability generally supported.
+
+### 2. Audit the browser Game SDK (when applicable)
+
+- **Static games:** Do not require an SDK when the game does not use RandSeed
+  Shell capabilities. Verify only the capabilities the game actually uses.
+- **`RuntimeClient`:** Distinguish the host capability handshake from gameplay
+  readiness. `connect()` alone does not prove that the game is interactive.
+  If the game opts into game readiness, verify that `markReady()` is sent only
+  after the first playable screen can accept input. Check Sandbox capability
+  availability, including storage, against the deployed contract.
+- **`RoomClient`:** Verify that the client receives and validates the first
+  authoritative snapshot and that the same SDK snapshot stream drives both
+  rendering and actions. Identify any parallel `/state` fetch or other path
+  that updates the UI without updating the snapshot used by SDK actions.
+- For each critical action, trace **UI → browser SDK → platform gateway/Room
+  Host → authoritative result → SDK snapshot/receipt → UI**. Record the
+  initial request separately from its final outcome:
+  - `sendInput` queue acceptance (`202` / `applied: false`) is not execution
+    success and ordinarily has no per-input terminal receipt. Verify the
+    expected state transition in a later authoritative snapshot; tick advance
+    alone is not proof.
+  - For `sendAction`, only the matching player-scoped `applied` receipt
+    confirms execution. `rejected`, `unresolved`, a receipt timeout, or a
+    network timeout is not success and must not trigger an automatic
+    non-idempotent retry.
+  - Record whether any retry came from the user, game code, browser SDK, or
+    platform. State its trigger, limit, idempotency protection, and outcome.
+- **`AgentGameBridge`:** If used, verify that declared Copilot/Autoplay/Follow
+  capabilities match implementation. Check that observations contain only
+  public state and the current player's own private state; do not expose other
+  players' private data.
+
+### 3. Audit the server SDK and Room contract (only when applicable)
+
+- Use the SDK language and runtime discovered in the game repository. Check
+  the matching official SDK guide, protocol, types, manifest, and build
+  artifact; do not rely on a language-specific assumption or copy another
+  game's implementation.
+- **Authority and startup:** Verify which component owns HTML/assets, browser
+  SDK initialization, room connection, server lifecycle, and the first usable
+  snapshot. An iframe or API `200` response is not proof that the game started.
+  For a Room game, the server owns canonical rules and mutations; the browser
+  submits player intent, not replacement state, identity, score, or results.
+- **Room state and lifecycle:** Check deterministic transitions, server-side
+  validation against the authenticated roster and game rules, join/reconnect/
+  leave behavior, recovery, and state migration where applicable. Do not
+  introduce a separate authoritative timer, process-global match state, or
+  unrecorded nondeterministic input.
+- **Actions, conflict, and retry:** List each critical action and its expected
+  terminal evidence. Distinguish a confirmed rejection, ordinary conflict,
+  uncertain network outcome, queued request, and business rejection. Never
+  treat a tick advance, HTTP `202`, generic `409`, or timeout as proof that a
+  non-idempotent action did not execute.
+- **Guarded actions (only if the deployed official contract defines them):**
+  record the manifest declaration, exact request action name, and the
+  authoritative source of the guard value. If that contract uses
+  `data.actionGuard`, verify its documented format (including the 1–128 byte
+  ASCII limit and allowed characters `A–Z`, `a–z`, `0–9`, `._:-`) and verify
+  that the server atomically checks the required seat, turn, stage, or other
+  preconditions before mutation. Test stale/changed guards for rejection with
+  no side effect. If the deployed contract does not define this capability,
+  mark it `N/A` and cite the contract; do not assume the field exists.
+- Do not expose container lifecycle endpoints or internal streams to the
+  browser. Do not add a diagnostic endpoint, polling loop, Worker binding, or
+  platform behavior as part of this audit. Use only existing, documented, and
+  authorized interfaces.
+
+### 4. Verify the actual Sandbox experience and collect evidence
+
+- Use an approved browser session or browser automation to exercise the actual
+  Sandbox URL and deployed build. Browser evidence is required for the visible
+  user path; API-only tests or mocked browser tests cannot establish that the
+  deployed game works.
+- Use an existing platform API only when it is documented and authorized for
+  the current owner and Sandbox deployment. Use it for facts it can authoritatively
+  prove, such as deployment/runtime status or a durable action receipt. Browser
+  evidence proves what loaded and what the user saw; it does not prove hidden
+  server work. API evidence does not replace browser interaction.
+- Correlate browser and platform evidence with the same test-run identifier
+  where one is available. Record timestamp, evidence source, deployed artifact
+  identity, action name, request outcome, and final receipt/state evidence.
+  If the platform provides no authorized source for a fact, mark it
+  `UNVERIFIED`; do not invent an endpoint or infer a cause from a later symptom.
+- Run only in an isolated Sandbox/test context. Do not test purchases, real
+  money, or irreversible Public-game actions. Never include tokens, cookies,
+  credentials, raw private snapshots, or another player's private data in
+  reports.
+
+| Scenario | Required evidence |
+| --- | --- |
+| First open, refresh, reconnect | HTML and entry JS load; actual browser SDK initialization; the applicable readiness signal or Room connection; first usable authoritative snapshot. A `200` alone is insufficient. |
+| Each critical action (for example Sit or Deal) | Click once; capture the first request result, any retry and its initiator, the final receipt or authoritative state transition, and the visible UI result. Confirm the number of authoritative mutations. |
+| Action after multiple ticks | Record the snapshot/condition used, submitted tick where applicable, first request result, and final outcome. Do not equate tick advance with action success. |
+| Double click, disconnect, delayed receipt | Confirm immediate UI throttling and no duplicate side effect. An unknown outcome must not be shown as success or blindly resent. |
+| Expired guard or changed business state | Only when the deployed contract defines guards: verify rejection and absence of side effects without weakening real conflict checks. |
+| Multiple players / reconnect | Respect Sandbox's account and room limitations. Do not claim multiplayer acceptance from a single-owner Sandbox run; use an authorized multi-account Preview/test setup when required. |
+
+### 5. Produce the acceptance report
+
+- For each check, report only `PASS`, `FAIL`, `UNVERIFIED`, or `N/A`, with
+  source location, command or browser evidence, timestamp, and deployment/
+  artifact identity. No actual evidence means no `PASS`.
+- For failures, include the game commit, SDK/protocol versions, Sandbox
+  deployment ID, scenario, failure stage, action name, HTTP status/error code,
+  expected tick when applicable, retry initiator/count, final receipt, and
+  Cloudflare Ray ID if available. Do not include secrets or private state.
+- Report separately:
+  1. Whether a user can complete the action with one click.
+  2. Whether the first request failed, or background retries/conflicts occurred.
+- Attribute each issue to the game, platform, or missing evidence only when
+  the collected evidence supports that attribution. A successful retry or
+  recent deployment does not by itself prove the first request succeeded or
+  identify the cause.
