@@ -480,9 +480,9 @@ wire format. The Node SDK supports in-game purchases through
 It does not expose a direct VRF canister client (the trusted room host injects
 `options.randomSeed` at match init).
 
-For an existing browser game migration, see the paired
-[Node/Rust migration guide](../protocol/ai-multiplayer-migration.md) and
-[Node example](./examples/authoritative-room.mjs).
+For an existing browser game migration, use
+[Part I of the @Randseed Multiplayer Integration Prompt](../protocol/randseed-multiplayer-integration-prompt.md#part-i-migrate-a-browser-game-to-authoritative-multiplayer)
+and the [Node example](./examples/authoritative-room.mjs).
 
 The Tier B helpers require storage of `match_config_json` and `commands_json`
 alongside the replay row, plus a zero-based `input_index` on every input row.
