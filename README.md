@@ -1,5 +1,10 @@
 # RandSeed SDKs
 
+**For AI-assisted game integration, start with the
+[@Randseed Multiplayer Integration Prompt](./protocol/randseed-multiplayer-integration-prompt.md).
+It directs the AI to choose the migration, SDK audit, or Sandbox verification
+workflow appropriate to the task.**
+
 This repository contains the public game-server SDKs, their shared room-host
 protocol, examples, and cross-language compatibility fixtures. It does not
 contain RandSeed's private platform services, Durable Objects, authentication,
@@ -187,12 +192,6 @@ codes and retryability are defined in the shared
 [error fixture](./protocol/fixtures/sdk-error-codes-v1.json).
 All server languages expose optional `resultDefinition` and `resultUnits`
 fields; emitting an event does not itself persist or archive it.
-
-Creators migrating an existing browser game can follow the
-[AI-assisted multiplayer migration guide](./protocol/ai-multiplayer-migration.md)
-and run the Node/Rust migration preflight documented there. For the English
-browser/server SDK integration and Sandbox acceptance prompt, see the
-[SDK integration self-check prompt](./protocol/sdk-integration-self-check-prompt.md).
 
 The room host owns scheduling, authoritative persistence, player identity,
 and recovery. Game code must calculate from the supplied state and context;

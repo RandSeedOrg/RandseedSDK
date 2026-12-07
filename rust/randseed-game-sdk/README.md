@@ -163,8 +163,8 @@ trusted reset commands, and a match-ending policy.
 For private per-player projections, strict options validation, action
 receipts, and a terminal policy, see
 [`examples/authoritative_room.rs`](examples/authoritative_room.rs). The
-paired cross-language migration guide is
-[`protocol/ai-multiplayer-migration.md`](../../protocol/ai-multiplayer-migration.md).
+paired cross-language migration and Sandbox acceptance guidance is in
+[Part I of the @Randseed Multiplayer Integration Prompt](../../protocol/randseed-multiplayer-integration-prompt.md#part-i-migrate-a-browser-game-to-authoritative-multiplayer).
 
 ## Explicit game-owned data (Game Data protocol v1)
 
