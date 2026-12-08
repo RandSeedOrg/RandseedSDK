@@ -141,6 +141,41 @@ Public games or real-money flows.
 | Expired guard or changed business state | Only when the deployed contract defines guards: verify rejection and absence of side effects without weakening real conflict checks. |
 | Multiple players / reconnect | Respect Sandbox's account and room limitations. Do not claim multiplayer acceptance from a single-owner Sandbox run; use an authorized multi-account Preview/test setup when required. |
 
+#### Sandbox Room diagnostics
+
+Use the existing Player Shell panel when investigating an authorized Sandbox
+Room; do not add a diagnostic endpoint or a separate Room connection. The
+authenticated game owner must open that game's Sandbox. Preview and Public
+games do not provide this panel; an Admin role alone does not grant owner
+access. Availability depends on the deployed Player Shell, room host, and
+browser SDK in the actual game bundle. The baseline panel requires a compatible
+SDK; check the [Room SDK guide](https://github.com/RandSeedOrg/Gamecreator/blob/dev/docs/guides/game-room-sdk.md#player-shell-sandbox-room-diagnostics-sdk-0101)
+and [support catalog](https://github.com/RandSeedOrg/Gamecreator/blob/dev/packages/game-sdk/README.md#sandbox-room-diagnostics)
+for version-specific and deployed support.
+
+1. In the Sandbox game, open **Room diagnostics** in the Player Shell. Opening
+   the panel opts into this session; it does not create another Room connection.
+   If the launcher is unavailable, verify ownership, Sandbox scope, and deployed
+   support. Do not infer the cause without evidence.
+2. Observe **Diagnostics**, **Connection**, **Last Error**, and **Recent
+   timings**. When the existing Room is connected, opening the panel starts one
+   RTT probe; use **Measure RTT again** for another. Exercise the normal game
+   action only when the test is authorized and safe. The panel observes one
+   RoomClient at a time and does not backfill earlier activity.
+3. If available, use **Copy sanitized JSON** to collect the bounded,
+   session-local observations. Record the Sandbox deployment and SDK versions,
+   time, and scenario alongside the evidence; do not add tokens, player data,
+   payloads, or private state. Closing the panel clears its displayed session.
+
+**Diagnostics not confirmed**, a discovery timeout, or **Not observed** does
+not prove that the SDK is unsupported or identify a root cause. Close and
+reopen the panel to retry timed-out discovery; if a connection or evidence is
+still unavailable, report `UNVERIFIED`. An empty **Last Error** does not prove
+that no error occurred. RTT is browser-to-Room round-trip time, not action
+execution or commit latency. Action/Input counts and locally matched receipts
+do not prove a specific action executed; HTTP `202` remains queued. Use the
+normal authoritative action evidence described above.
+
 ### 5. Produce the acceptance report
 
 - For each check, report only `PASS`, `FAIL`, `UNVERIFIED`, or `N/A`, with
