@@ -1,9 +1,8 @@
 # RandSeed SDKs
 
 **For AI-assisted game integration, start with the
-[@Randseed Multiplayer Integration Prompt](./protocol/randseed-multiplayer-integration-prompt.md).
-It directs the AI to choose the migration, SDK audit, or Sandbox verification
-workflow appropriate to the task.**
+[RandSeed Game Integration skill](./protocol/game-integration/SKILL.md).
+It selects the applicable multiplayer, data, SDK audit, or Sandbox workflow.**
 
 This repository contains the public game-server SDKs, their shared room-host
 protocol, examples, and cross-language compatibility fixtures. It does not
