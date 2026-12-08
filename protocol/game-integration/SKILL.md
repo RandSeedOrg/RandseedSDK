@@ -18,7 +18,8 @@ below, using contracts and types matching the resolved versions.
   [data integration guide](../game-data-integration.md).
 - **SDK integration or audit:** use the
   [integration and acceptance guide](../sdk-integration-self-check-prompt.md);
-  verify the deployed Sandbox only when requested and authorized.
+  verify the deployed Sandbox only when requested and authorized. For Room
+  diagnostics, follow its [panel instructions](../sdk-integration-self-check-prompt.md#sandbox-room-diagnostics).
 - **Combined work:** use each relevant guide. Complete local migration checks
   before deployed acceptance. Static single-player games do not need a Room
   or server SDK unless they use those capabilities.
