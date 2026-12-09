@@ -13,7 +13,8 @@ below, using contracts and types matching the resolved versions.
 ## Choose workflows
 
 - **Authoritative multiplayer migration:** use the
-  [migration guide](../ai-multiplayer-migration.md).
+  [migration guide](../ai-multiplayer-migration.md). For human Room inputs,
+  [choose guarded or strict per action](../ai-multiplayer-migration.md#choose-guarded-or-strict-room-actions).
 - **Game-owned data, events, or reports:** use the
   [data integration guide](../game-data-integration.md).
 - **SDK integration or audit:** use the

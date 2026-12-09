@@ -61,6 +61,18 @@ action is legal or applied. A game should return `applied` or `rejected` for
 each submitted action ID. Use a sanitized machine-readable code for a rejection
 and avoid throwing for an ordinary illegal move.
 
+#### Choose guarded or strict Room actions
+
+For each human Room action, ask: **If this arrives one tick late and the
+conditions the player confirmed have not changed, does it still express the
+same intent?** Use `guardedHumanActions` only if you can state those conditions
+explicitly and the authoritative game server can verify the snapshot's
+`actionGuard` before applying any side effects. Keep the action strict if it
+depends on an exact frame or you cannot define or verify its preconditions.
+Do not opt in solely to reduce `409` responses. See the
+[Room SDK guide](https://github.com/RandSeedOrg/Gamecreator/blob/dev/docs/guides/game-room-sdk.md#submit-actions-not-identity-or-state)
+for the manifest contract and examples.
+
 ### Event ordering, reconnects, and replay
 
 The room host owns tick scheduling. In a Session Stream step it validates the
