@@ -179,10 +179,10 @@ Room; do not add a diagnostic endpoint or a separate Room connection. The
 authenticated game owner must open that game's Sandbox. Preview and Public
 games do not provide this panel; an Admin role alone does not grant owner
 access. Availability depends on the deployed Player Shell, room host, and
-browser SDK in the actual game bundle. The baseline panel requires a compatible
-SDK; check the [Room SDK guide](https://github.com/RandSeedOrg/Gamecreator/blob/dev/docs/guides/game-room-sdk.md#player-shell-sandbox-room-diagnostics-sdk-0101)
-and [support catalog](https://github.com/RandSeedOrg/Gamecreator/blob/dev/packages/game-sdk/README.md#sandbox-room-diagnostics)
-for version-specific and deployed support.
+browser SDK in the actual game bundle. Check the documentation and types
+shipped with the resolved
+[`@randseed/game-sdk` package](https://www.npmjs.com/package/@randseed/game-sdk)
+for browser support and verify panel availability in the target Sandbox.
 
 1. In the Sandbox game, open **Room diagnostics** in the Player Shell. Opening
    the panel opts into this session; it does not create another Room connection.

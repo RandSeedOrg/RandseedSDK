@@ -205,8 +205,8 @@ local health, identity, manifest, and lifecycle, including rejoin and the empty
 roster. The target host remains `UNVERIFIED`. See
 [Room preflight](../../protocol/room-preflight.md).
 
-The paired cross-language migration and Sandbox acceptance guidance is in
-[Part I of the @Randseed Multiplayer Integration Prompt](../../protocol/randseed-multiplayer-integration-prompt.md#part-i-migrate-a-browser-game-to-authoritative-multiplayer).
+See the [multiplayer migration guide](../../protocol/ai-multiplayer-migration.md)
+and [Sandbox acceptance guide](../../protocol/sdk-integration-self-check-prompt.md).
 
 ## Explicit game-owned data (Game Data protocol v1)
 

@@ -129,20 +129,8 @@ is independent of `playerViewSchemaVersion`, which defaults to `1` in private
 mode. An explicit schema version of `1` is accepted only with private mode.
 Other versions, `null` declarations, and `playerViewMode: "public"` are invalid.
 
-Legacy private manifest with default projection schema v1. Omission of
-`activeRosterVersion` selects legacy host behavior and fails CLI readiness.
-
-```json
-{
-  "title": "Hidden Hand",
-  "version": "1.0.0",
-  "minPlayers": 2,
-  "maxPlayers": 4,
-  "tickRateHz": 5,
-  "persistentTable": false,
-  "playerViewMode": "private"
-}
-```
+Omitting `activeRosterVersion` selects legacy host behavior and fails
+CLI readiness.
 
 A valid `optionsSchema` is a JSON Schema object or boolean (not `null`, an
 array, string, or number). For example:
@@ -514,7 +502,7 @@ It does not expose a direct VRF canister client (the trusted room host injects
 `options.randomSeed` at match init).
 
 For an existing browser game migration, use
-[Part I of the @Randseed Multiplayer Integration Prompt](../protocol/randseed-multiplayer-integration-prompt.md#part-i-migrate-a-browser-game-to-authoritative-multiplayer)
+[the multiplayer migration guide](../protocol/ai-multiplayer-migration.md)
 and the [Node example](./examples/authoritative-room.mjs).
 
 The Tier B helpers require storage of `match_config_json` and `commands_json`
