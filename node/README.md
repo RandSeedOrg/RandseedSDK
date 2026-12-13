@@ -5,17 +5,48 @@ and is maintained in the public [RandseedSDK repository](https://github.com/Rand
 
 ## Install from GitHub
 
-From the Node.js game-server project, install the package directly from this repository:
+Install `@randseed/server-sdk` from the root of the public
+RandseedSDK Git repository. Review a commit that provides the APIs your game
+needs and use its full 40-character SHA. The root package contains the
+Node.js SDK, including its ESM entry point and TypeScript declarations.
+Use the separate `@randseed/game-sdk` npm package for browser code.
+
+Run this from your game server project for a new install or to replace a
+registry install, an outdated Git dependency, or a floating branch in an
+existing lockfile. Substitute the reviewed SHA before running the command.
 
 ```sh
-npm install "github:RandSeedOrg/RandseedSDK#<reviewed-commit-sha>"
+npm install "git+https://github.com/RandSeedOrg/RandseedSDK.git#<reviewed-full-commit-sha>"
+npm ci
 ```
 
-Replace the placeholder with a reviewed Git commit and commit the game
-lockfile. The package supports ESM on Node.js 20 or later and includes
-TypeScript declarations. For hosting, choose the platform's fixed `nodejs-22`
-or `nodejs-24` runtime and bundle your entrypoint and SDK into the deployment's
-single-file ESM artifact. Keep browser code on `@randseed/game-sdk` from npm.
+Check that the game lockfile resolves `@randseed/server-sdk` to this public
+Git URL and the exact reviewed commit, then commit `package.json` and
+`package-lock.json` together. The private root package's `0.0.0-git` version
+is a metadata placeholder. Different sources or commits can report the same
+version. Treat the skill URL and its revision as documentation references
+only. Use the resolved Git source and installed artifacts for SDK identity
+and contracts. A Gamecreator workspace package alone cannot establish them.
+
+Check the installed exports and declarations for the APIs your game uses.
+For example, verify the server runner and executable from the game project.
+
+```sh
+node --input-type=module -e 'import { createGameServer } from "@randseed/server-sdk"; if (typeof createGameServer !== "function") process.exit(1)'
+test -x ./node_modules/.bin/randseed-room
+```
+
+Confirm that the binary resolves to the installed SDK's
+`node/bin/room-check.mjs`. Older artifacts can lack the CLI. Use the
+[preflight guide](../protocol/room-preflight.md) for the reviewed checkout
+fallback and record which commit supplied the CLI.
+
+The SDK supports Node.js 20 or later. For hosting, choose fixed runtime
+`nodejs-22` or `nodejs-24` and rebuild the game entrypoint and SDK into a
+single-file ESM bundle. Run `doctor`, `validate`, and `integration` against
+your disposable local Room artifact before claiming local alignment.
+Record observed mismatches as `FAIL` and missing evidence as `UNVERIFIED`.
+Target-host readiness requires separate Preview evidence.
 
 ## Minimal server (JavaScript)
 

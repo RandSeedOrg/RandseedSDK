@@ -1,9 +1,14 @@
 # Local Room Server preflight
 
 Use the CLI with a local server that implements the Room Host v1 HTTP lifecycle,
-regardless of its implementation language. The installed binary comes with a
-Node Server SDK distribution that includes the CLI. You can also invoke it
-from a RandseedSDK checkout when testing a Rust or other server.
+regardless of its implementation language. For a Node game, verify the
+[installed Git SDK](../node/README.md#install-from-github) against the
+public repository URL and reviewed commit in the game lockfile. Check that
+`./node_modules/.bin/randseed-room` resolves to that SDK's
+`node/bin/room-check.mjs`. An older artifact can lack the CLI. If it does,
+or if you are testing a Rust or other server, use a reviewed RandseedSDK
+checkout and record its commit alongside the game artifact identity.
+Keep unverified SDK identity separate from a passing local CLI run.
 
 Run your own disposable server or unpacked runtime artifact without credentials,
 external writes, or real player data. Start its normal entrypoint on a dedicated
@@ -17,9 +22,9 @@ export RANDSEED_GAME_ID=local-game PORT=8080
 ./node_modules/.bin/randseed-room integration
 ```
 
-From an SDK checkout after `npm ci`, use `node node/bin/room-check.mjs` in place
-of the installed binary. `doctor` checks local health and identity. `validate`
-also checks the actual manifest. Both commands only send GET requests. New
+From the reviewed SDK checkout root after `npm ci`, use
+`node node/bin/room-check.mjs` in place of the installed binary. `doctor`
+checks local health and identity. `validate` also checks the actual manifest. Both commands only send GET requests. New
 private games must declare `activeRosterVersion: 1` to pass readiness.
 Public manifests follow the ordinary [Room Host v1 contract](./room-host-v1.md).
 

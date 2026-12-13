@@ -5,7 +5,7 @@
   "node": {
     "heading": "Node.js SDK (GitHub)",
     "installCommand": "npm install github:RandSeedOrg/RandseedSDK#main",
-    "installGuidance": "Pin a reviewed tag or commit instead of main for reproducible builds.",
+    "installGuidance": "Use the main command for discovery only. Install from the public RandseedSDK repository root with npm install git+https://github.com/RandSeedOrg/RandseedSDK.git#<reviewed-full-commit-sha>. Commit the dependency and lockfile, run npm ci, and rebuild the server bundle. Verify the resolved Git URL and commit, installed API and CLI, and local Room preflight. The private package version is metadata only.",
     "requirements": "Target fixed runtime nodejs-22 or nodejs-24 in randseed.fullstack.json and bundle the room server into a single ESM entrypoint for code.tar.gz."
   },
   "capabilitiesHeading": "What the server SDKs provide",
@@ -24,7 +24,7 @@
     },
     {
       "name": "Room client migration",
-      "description": "For the startup and first-observation rollout, use browser @randseed/game-sdk 0.4.0 or a compatible later release once published; rebuild and redeploy room games. The browser SDK handles acknowledgement; no server SDK upgrade is required for this rollout."
+      "description": "Use the separate browser @randseed/game-sdk from npm and verify first-observation support against the installed types and target host. Browser observation defaults to v1. Opt in to observationProtocol: 2 only where v2 admission is enabled. Room Host HTTP v1 and Session Stream v1 are independent of that browser setting."
     },
     {
       "name": "Session recovery",

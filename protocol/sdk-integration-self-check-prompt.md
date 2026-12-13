@@ -32,15 +32,24 @@ Public games or real-money flows.
 
 - Record the game source commit and inspect the actual lockfile(s), manifests,
   build scripts, and imports to identify the browser Game SDK and any server
-  SDK. For a Git-based SDK dependency, record the resolved commit or reviewed
-  tag; for a package dependency, record the lockfile-resolved version. Do not
-  treat a version range, README, or workspace manifest alone as proof of the
-  installed or deployed version.
-- Record the relevant Server SDK and Room Host protocol versions, backend
-  runtime, server manifest, Sandbox deployment ID, workflow run, and available
-  frontend/backend artifact hashes. Verify these against the platform's
-  authoritative deployment record and the resources actually loaded by the
-  browser. Keep local source, built artifact, and deployed artifact distinct.
+  SDK. Record the browser npm package's lockfile-resolved version. For the
+  Node Server SDK, record the public RandseedSDK root Git URL and resolved
+  full commit SHA from the game lockfile. Verify the installed API exports,
+  declarations, and CLI path. The documentation revision, a moving branch,
+  a package version such as `0.0.0-git`, or a Gamecreator workspace cannot
+  stand in for this evidence. For other server SDKs, record the resolved
+  package version or Git revision as applicable.
+- If a Node game uses an old lockfile or the npm registry package, follow the
+  [Git migration steps](../node/README.md#install-from-github). Pin a reviewed
+  commit, commit the updated dependency and lockfile, run `npm ci`, and
+  rebuild the server bundle. Check the installed artifacts and run all three
+  Room preflight commands before claiming alignment. Report mismatches as
+  `FAIL` and missing evidence as `UNVERIFIED`.
+- Record the relevant Server SDK identity and Room Host protocol version,
+  backend runtime, server manifest, Sandbox deployment ID, workflow run, and
+  available frontend/backend artifact hashes. Verify these against the
+  platform's authoritative deployment record and the resources actually
+  loaded by the browser. Keep local source, built artifact, and deployed artifact distinct.
   If they cannot be tied together, mark the affected result `UNVERIFIED`.
 - State each applicable dimension separately:
   - Game model: single-player, Room, or both.

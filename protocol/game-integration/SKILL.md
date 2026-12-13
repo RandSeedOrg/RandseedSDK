@@ -6,9 +6,18 @@ description: Integrate or audit a RandSeed game, including multiplayer, game-own
 # RandSeed Game Integration
 
 Inspect the actual game and user request first. Identify its language, runtime,
-deployment mode, installed SDK versions, and requested capabilities; do not
-assume a Room, server, or particular SDK. Read only the applicable guides
-below, using contracts and types matching the resolved versions.
+deployment mode, installed SDKs, and requested capabilities. Read the
+applicable guides and use contracts and types matching the installed
+artifacts. The skill on `main` is a documentation entry point.
+
+For the browser, use the npm `@randseed/game-sdk` resolved by the game. For
+Node.js servers, follow the [Git installation and migration guide](../../node/README.md#install-from-github).
+Check that the game lockfile resolves `@randseed/server-sdk` to the public
+RandseedSDK repository root at a reviewed full commit SHA and verify the
+installed APIs and CLI. A docs revision, floating `main`, package version
+(including `0.0.0-git`), or local Gamecreator workspace cannot establish
+the game's Node SDK identity or contract. Mark mismatches `FAIL` and
+unavailable evidence `UNVERIFIED`.
 
 ## Choose workflows
 
