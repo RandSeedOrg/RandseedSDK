@@ -150,7 +150,7 @@ The canonical vectors are
 The implementation and readiness notes for this clarification are tracked in
 the [private-roster readiness brief](../docs/architecture/room-host/private-roster-readiness-todos.md).
 
-Public wire manifest (both private fields omitted):
+Public wire manifest (private-view fields omitted):
 
 ```json
 {
@@ -191,6 +191,28 @@ Private mode with the optional explicit v1 declaration:
   "playerViewSchemaVersion": 1
 }
 ```
+
+Private games may declare `"activeRosterVersion": 1` in the manifest to
+require a host that maintains an authoritative active roster independently of
+assigned seats. The only supported value is the JSON number `1`, and it
+requires `"playerViewMode": "private"`. An explicit `null` is invalid.
+Omission preserves legacy host behavior. The host must check support before
+accepting an opted-in game. This capability is independent of
+`playerViewSchemaVersion` and leaves the projection format unchanged.
+
+An opted-in host initializes the active roster from `MatchConfig.players`.
+A successful join activates the player and retains or assigns their seat.
+A successful leave removes the player from the active roster and retains
+their seat. A command does not change roster membership. Only active players
+may submit inputs. The host preserves the active roster across recovery and
+continues to send it when empty.
+
+Node.js games opt in with the manifest property. Rust games use the
+`GameServer` interface with `run_game_server` and return `true` from
+`GameServer::active_roster_v1`. Use the roster-aware callback methods on
+`GameServer` for lifecycle events that need the active roster. The SDK adds
+the field to `GET /manifest` for a private game. The Rust `GameManifest`
+struct continues to support existing struct literals.
 
 `POST /init` derives its required projection roster from `MatchConfig.players`.
 Private `/tick` and `/onCommand` requests must include the host-supplied active

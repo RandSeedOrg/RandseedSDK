@@ -99,6 +99,13 @@ export function validateGameManifest(manifest: unknown): asserts manifest is Gam
       "playerViewSchemaVersion must be 1 and requires playerViewMode private.",
     );
   }
+  if (Object.hasOwn(manifest, "activeRosterVersion")
+    && (manifest.activeRosterVersion !== 1 || manifest.playerViewMode !== "private")) {
+    throw new SdkProtocolError(
+      "INVALID_MANIFEST",
+      "activeRosterVersion must be 1 and requires playerViewMode private.",
+    );
+  }
   if (Object.hasOwn(manifest, "optionsSchema")) {
     const schema = manifest.optionsSchema;
     if (typeof schema !== "boolean" && !isRecord(schema)) {

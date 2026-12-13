@@ -28,33 +28,41 @@ the roster is below `maxPlayers`.
 - Rust 2021 edition
 - A RandSeed room host implementing [Room Host Protocol v1](../../protocol/room-host-v1.md)
 
-## Use from a repository checkout
+## Install from GitHub
 
-The SDK is maintained in the public
-[RandseedSDK repository](https://github.com/RandSeedOrg/RandseedSDK). To use it
-before a registry release, add a local path dependency:
+Add a reviewed Git revision to your game's `Cargo.toml` and commit its lockfile:
 
 ```toml
 [dependencies]
-randseed-game-sdk = { path = "../RandseedSDK/rust/randseed-game-sdk" }
+randseed-game-sdk = { git = "https://github.com/RandSeedOrg/RandseedSDK.git", rev = "<reviewed-commit-sha>" }
 ```
 
-Adjust the path to match your checkout. The crate is not published to crates.io
-as part of this source preparation. The private-view changes below are pending
-review; a checkout of the current default branch will not contain them until
-they are merged.
+For local development with a pinned SDK checkout, use
+`{ path = "../RandseedSDK/rust/randseed-game-sdk" }` with the actual local
+path. Implement `GameServer` and call `run_game_server(game, port).await` in an
+async entrypoint. The SDK owns HTTP and Stream transport. Use `PlatformClient`
+for host-provided room services. Reconcile uncertain outcomes before retrying
+a non-idempotent action.
+
+For hosting, set `backend.runtime` to `"rust"` and package the compiled
+Linux x86_64 executable at the configured entrypoint. Check the executable
+from the final package with [Room preflight](../../protocol/room-preflight.md).
 
 ## Private room-host player views
 
-Omit both `playerViewMode` and `playerViewSchemaVersion` for an ordinary
-public game. Set `player_view_mode: Some(PlayerViewMode::Private)` for the
-general room-host v1 private projection contract. The schema version defaults
-to v1 when omitted; explicit `1` is accepted only with private mode. `null`, an
-unsupported version, a version without private mode, a null mode, and
-`playerViewMode: "public"` are rejected. The Rust SDK serializes private
-manifests with explicit `playerViewSchemaVersion: 1`; it does this without
-adding a field to `GameManifest`, preserving existing downstream struct
-literals. A public manifest serializes with both private fields omitted.
+For a new private Room on a compatible host, set
+`player_view_mode: Some(PlayerViewMode::Private)` in `GameManifest`. Implement
+`GameServer::active_roster_v1(&self) -> bool` to return `true` and start the
+server with `run_game_server(game, port).await`. This opt-in is on `GameServer`.
+The `TypedGameServer` runner does not expose it. The SDK emits
+`activeRosterVersion: 1` without adding a field to `GameManifest`. Omitting
+the opt-in selects legacy host behavior and fails private CLI readiness.
+
+The projection schema is independent. In private mode the wire schema version
+defaults to v1 when omitted, and the Rust SDK emits `playerViewSchemaVersion: 1`
+explicitly. The schema field requires private mode. Other versions, `null`
+declarations, and `playerViewMode: "public"` are invalid. A public manifest
+omits all three private fields.
 
 Public wire manifest:
 
@@ -81,7 +89,7 @@ options_schema: Some(serde_json::json!({
 })),
 ```
 
-Private wire manifest emitted by this SDK:
+Opted-in private wire manifest emitted by this SDK:
 
 ```json
 {
@@ -92,15 +100,18 @@ Private wire manifest emitted by this SDK:
   "tickRateHz": 5,
   "persistentTable": false,
   "playerViewMode": "private",
-  "playerViewSchemaVersion": 1
+  "playerViewSchemaVersion": 1,
+  "activeRosterVersion": 1
 }
 ```
 
-`/init` uses `MatchConfig.players`. Private `/tick` and `/onCommand` requests
-must include `players`; join and leave requests include the resulting roster,
-with the joining seat included and the leaving seat excluded. Request-context
-methods (`tick_ext`, `on_player_join_ext`, `on_player_leave_ext`, and
-`on_command_ext`) retain this validated roster. Return an exact
+The host initializes the active roster from `MatchConfig.players` and sends
+the current `players` on private `/tick` and `/onCommand`. Join and Leave
+carry the resulting roster. A Leave removes the player from the active roster
+and retains their assigned seat, which a later Join can reactivate. After
+final Leave, the host sends `players: []` and the game returns `playerViews: {}`.
+Request-context methods (`tick_ext`, `on_player_join_ext`,
+`on_player_leave_ext`, and `on_command_ext`) retain this validated roster. Return an exact
 `player_views` map on each state transition. The server validates exact roster
 coverage, JSON values, a 64 KiB limit per serialized view and a 1 MiB limit for
 the entire serialized map. Missing, malformed, missing-key, extra-key, or
@@ -129,10 +140,11 @@ curl --fail http://127.0.0.1:8080/manifest
 independently validates game configuration. A healthy process does not prove
 that the manifest is valid or that platform routing is enabled.
 
-As of 2026-11-17, this cross-SDK alignment is pending independent review and
-is not a published crate release. Gamecreator PR #340 remains open and is not
-deployed. Verify the SDK version and target host rollout before enabling
-private routing.
+Before release, verify the resolved SDK version and confirm that the selected
+host accepts the capability, sends the active roster, and delivers only each
+recipient's view in authorized Preview. Older hosts can omit the required
+roster and cause `400 WRONG_ROSTER`. Keep release blocked on an incompatible
+host and preserve private validation.
 
 ## Authoritative Agent player views
 
@@ -148,22 +160,52 @@ platform responsibilities and are not implemented by the crate.
 
 ## Run the cooperative counter example
 
-The crate includes a complete `GameServer` implementation in
+The crate includes a complete public `GameServer` implementation in
 [`examples/cooperative_counter.rs`](examples/cooperative_counter.rs). Run it
-from this directory:
+from this directory in the SDK checkout:
 
 ```sh
-cargo run --example cooperative_counter
+RANDSEED_GAME_ID=local-game PORT=8080 cargo run --locked --example cooperative_counter
 ```
+
+For your own game, set the same local variables and use `cargo run --locked`
+from the game project or run its built executable.
 
 It listens on `0.0.0.0:8080` by default. Set `PORT` to override the port. The
 example demonstrates deterministic tick processing, player lifecycle events,
 trusted reset commands, and a match-ending policy.
 
-For private per-player projections, strict options validation, action
-receipts, and a terminal policy, see
-[`examples/authoritative_room.rs`](examples/authoritative_room.rs). The
-paired cross-language migration and Sandbox acceptance guidance is in
+## Run the authoritative private Room template
+
+Start from the [authoritative Rust example](./examples/authoritative_room.rs)
+for private per-player projections, strict options validation, action receipts,
+and a terminal policy. With Rust and Cargo installed and port `8080` free,
+run it from the SDK repository root:
+
+```sh
+RANDSEED_GAME_ID=local-game PORT=8080 cargo run --locked -p randseed-game-sdk --example authoritative_room
+```
+
+From a second terminal at the SDK repository root, use Node.js 20+ for the
+preflight CLI:
+
+```sh
+npm ci
+export RANDSEED_GAME_ID=local-game PORT=8080
+node node/bin/room-check.mjs doctor
+node node/bin/room-check.mjs validate
+node node/bin/room-check.mjs integration
+```
+
+Use the same commands against your own disposable executable or unpacked
+artifact on a dedicated local port, with synthetic players and options and
+without credentials or real data. Where the CLI is installed locally, use
+`./node_modules/.bin/randseed-room` with the same subcommands. The checks cover
+local health, identity, manifest, and lifecycle, including rejoin and the empty
+roster. The target host remains `UNVERIFIED`. See
+[Room preflight](../../protocol/room-preflight.md).
+
+The paired cross-language migration and Sandbox acceptance guidance is in
 [Part I of the @Randseed Multiplayer Integration Prompt](../../protocol/randseed-multiplayer-integration-prompt.md#part-i-migrate-a-browser-game-to-authoritative-multiplayer).
 
 ## Explicit game-owned data (Game Data protocol v1)

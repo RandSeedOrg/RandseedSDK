@@ -653,26 +653,49 @@ impl Serialize for GameManifest {
     where
         S: serde::Serializer,
     {
-        let private = self.player_view_mode == Some(PlayerViewMode::Private);
+        GameManifestResponse {
+            manifest: self,
+            active_roster_v1: false,
+        }
+        .serialize(serializer)
+    }
+}
+
+pub(crate) struct GameManifestResponse<'a> {
+    pub(crate) manifest: &'a GameManifest,
+    pub(crate) active_roster_v1: bool,
+}
+
+impl Serialize for GameManifestResponse<'_> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        let manifest = self.manifest;
+        let private = manifest.player_view_mode == Some(PlayerViewMode::Private);
         let fields = 6
-            + usize::from(self.options_schema.is_some())
+            + usize::from(manifest.options_schema.is_some())
             + if private { 2 } else { 0 }
-            + usize::from(self.result_definition.is_some());
+            + usize::from(self.active_roster_v1)
+            + usize::from(manifest.result_definition.is_some());
         let mut state = serializer.serialize_struct("GameManifest", fields)?;
-        state.serialize_field("title", &self.title)?;
-        state.serialize_field("version", &self.version)?;
-        state.serialize_field("minPlayers", &self.min_players)?;
-        state.serialize_field("maxPlayers", &self.max_players)?;
-        state.serialize_field("tickRateHz", &self.tick_rate_hz)?;
-        state.serialize_field("persistentTable", &self.persistent_table)?;
-        if let Some(schema) = &self.options_schema {
+        state.serialize_field("title", &manifest.title)?;
+        state.serialize_field("version", &manifest.version)?;
+        state.serialize_field("minPlayers", &manifest.min_players)?;
+        state.serialize_field("maxPlayers", &manifest.max_players)?;
+        state.serialize_field("tickRateHz", &manifest.tick_rate_hz)?;
+        state.serialize_field("persistentTable", &manifest.persistent_table)?;
+        if let Some(schema) = &manifest.options_schema {
             state.serialize_field("optionsSchema", schema)?;
         }
         if private {
             state.serialize_field("playerViewMode", "private")?;
             state.serialize_field("playerViewSchemaVersion", &1u8)?;
         }
-        if let Some(definition) = &self.result_definition {
+        if self.active_roster_v1 {
+            state.serialize_field("activeRosterVersion", &1u8)?;
+        }
+        if let Some(definition) = &manifest.result_definition {
             state.serialize_field("resultDefinition", definition)?;
         }
         state.end()
@@ -709,6 +732,12 @@ struct GameManifestWire {
         deserialize_with = "deserialize_present_value"
     )]
     player_view_schema_version: Option<serde_json::Value>,
+    #[serde(
+        default,
+        rename = "activeRosterVersion",
+        deserialize_with = "deserialize_present_value"
+    )]
+    active_roster_version: Option<serde_json::Value>,
     #[serde(
         default,
         rename = "resultDefinition",
@@ -749,6 +778,13 @@ impl<'de> Deserialize<'de> for GameManifest {
                     "playerViewSchemaVersion must be 1 and requires playerViewMode private",
                 ));
             }
+        }
+        if wire.active_roster_version.is_some_and(|version| {
+            version.as_f64() != Some(1.0) || player_view_mode != Some(PlayerViewMode::Private)
+        }) {
+            return Err(D::Error::custom(
+                "activeRosterVersion must be 1 and requires playerViewMode private",
+            ));
         }
         Ok(Self {
             title: wire.title,

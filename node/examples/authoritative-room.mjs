@@ -23,6 +23,7 @@ export const game = {
     tickRateHz: 10,
     persistentTable: true,
     playerViewMode: "private",
+    activeRosterVersion: 1,
     optionsSchema: {
       type: "object",
       properties: { targetScore: { type: "integer", minimum: 1, maximum: 100 } },

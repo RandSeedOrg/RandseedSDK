@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createGameServer, validateGameManifest } from "../dist/index.js";
+import { game as authoritativeCounter } from "../examples/authoritative-room.mjs";
 
 const fixture = JSON.parse(readFileSync(new URL("../../protocol/fixtures/room-host-private-v1.json", import.meta.url), "utf8"));
 const gamecreatorRequests = JSON.parse(readFileSync(new URL("../../protocol/fixtures/gamecreator-room-host-private-requests-v1.json", import.meta.url), "utf8"));
@@ -16,6 +17,22 @@ test("manifest defaults and optional explicit schema v1 match shared vectors", (
   }
   assert.equal(fixture.manifestCases[1].manifest.playerViewSchemaVersion, undefined);
   assert.equal(fixture.manifestCases[2].manifest.playerViewSchemaVersion, 1);
+});
+
+test("only private manifests may advertise active roster v1", async () => {
+  const legacy = fixture.manifestCases[0].manifest;
+  const privateManifest = fixture.manifestCases[1].manifest;
+  for (const invalid of [
+    ...[null, 2, "1", true].map(activeRosterVersion => ({ ...privateManifest, activeRosterVersion })),
+    { ...legacy, activeRosterVersion: 1 },
+  ]) {
+    assert.throws(() => validateGameManifest(invalid), { code: "INVALID_MANIFEST" });
+    await withServer(privateGame(invalid), async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/manifest`);
+      assert.equal(response.status, 500);
+      assert.equal((await response.json()).code, "INVALID_MANIFEST");
+    });
+  }
 });
 
 test("manifest optionsSchema accepts JSON Schema objects and booleans only", () => {
@@ -107,6 +124,7 @@ test("real Node HTTP lifecycle validates and returns recipient-keyed private pro
     const manifest = await manifestResponse.json();
     assert.equal(manifest.playerViewMode, "private");
     assert.equal(manifest.playerViewSchemaVersion, undefined);
+    assert.equal(Object.hasOwn(manifest, "activeRosterVersion"), false);
 
     const life = fixture.lifecycle;
     const init = await post(baseUrl, "/init", life.initRequest);
@@ -203,11 +221,26 @@ test("explicit v1 and legacy public manifests are emitted without changing lifec
     assert.equal(response.status, 200);
     const manifest = await response.json();
     assert.equal(Object.hasOwn(manifest, "playerViewMode"), false);
+    assert.equal(Object.hasOwn(manifest, "activeRosterVersion"), false);
     assert.equal((await post(baseUrl, "/init", fixture.lifecycle.initRequest)).status, 200);
     assert.equal((await post(baseUrl, "/tick", {
       ctx: { tick: 1, inputs: [], commands: [], elapsedSeconds: 0.2 }, state: { public: true },
     })).status, 200);
     assert.deepEqual(publicRosterArguments, [undefined]);
+  });
+});
+
+test("the authoritative counter advertises active roster v1 and returns post-leave views", async () => {
+  await withServer(authoritativeCounter, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/manifest`);
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).activeRosterVersion, 1);
+    const init = await post(baseUrl, "/init", fixture.lifecycle.initRequest);
+    assert.equal(init.status, 200);
+    const { state } = await init.json();
+    const leave = await post(baseUrl, "/onPlayerLeave", { playerId: "seat-a", state, players: ["seat-b"] });
+    assert.equal(leave.status, 200);
+    assert.deepEqual(Object.keys((await leave.json()).playerViews), ["seat-b"]);
   });
 });
 
