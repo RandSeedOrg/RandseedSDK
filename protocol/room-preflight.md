@@ -18,8 +18,9 @@ also checks the actual manifest. Both commands only send GET requests. New
 private games must declare `activeRosterVersion: 1` to pass readiness.
 Public manifests follow the ordinary [Room Host v1 contract](./room-host-v1.md).
 
-`integration` also initializes a fresh synthetic match, ticks without input, and
-drives Leave through the final seat. For private games it also rejoins an
+`integration` initializes a fresh synthetic match, ticks without input, validates
+`/isGameOver` after each tick, and drives Leave through the final seat. Public
+tick and Leave requests omit `players`. For private games it rejoins an
 assigned seat, checks exact post-event view keys, and ticks the empty room with
 `players: []` and `playerViews: {}`. The optional `PREFLIGHT_PLAYERS` JSON array
 defaults to `["seat-a","seat-b"]` and must fit the manifest's bounds.
@@ -33,7 +34,7 @@ The CLI reports local evidence and leaves the target host `UNVERIFIED`.
 <summary>Standalone historical fixture and older-host diagnostic</summary>
 
 **Local check only.** This standalone fixture covers the original callback
-sequence. Use the CLI above for the assigned-seat rejoin and empty tick.
+sequence. Use the CLI above to check game-over results, rejoin, and the empty tick.
 Gamecreator commit `b303eb32` omits the active roster from private HTTP ticks.
 Treat that host path as a release blocker. Assigned seats are reservations.
 The active roster is trusted runtime membership after each Join or Leave.

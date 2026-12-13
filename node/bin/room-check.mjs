@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { request } from "node:http";
 import { isRecord, validateGameManifest, validateMatchConfig } from "../dist/validators.js";
-import { validateGameStateResult, validateGameTickResult } from "../dist/contract-validation.js";
+import { validateGameResult, validateGameStateResult, validateGameTickResult } from "../dist/contract-validation.js";
 
 const TIMEOUT_MS = 15_000;
 const TARGET = "Target host UNVERIFIED.";
@@ -35,19 +35,23 @@ async function integrate(call, config, isPrivate) {
   const { players, tickRateHz } = config;
   async function transition(route, body, roster) {
     const result = await call(route, body);
-    if (route === "/tick") validateGameTickResult(result, [], roster, isPrivate);
-    else validateGameStateResult(result, roster, isPrivate);
+    if (route === "/tick") {
+      validateGameTickResult(result, [], roster, isPrivate);
+      validateGameResult(await call("/isGameOver", { state: result.state }));
+    } else {
+      validateGameStateResult(result, roster, isPrivate);
+    }
     return result.state;
   }
 
   let state = await transition("/init", config, players);
-  const tick = (number, roster) => transition("/tick", {
+  const tick = (number, roster = isPrivate ? players : undefined) => transition("/tick", {
     ctx: { tick: number, inputs: [], elapsedSeconds: number / tickRateHz }, state, players: roster,
   }, roster);
   const membership = (route, playerId, roster) =>
     transition(route, { playerId, state, players: roster }, roster);
 
-  state = await tick(1, players);
+  state = await tick(1);
   let active = players;
   if (isPrivate) {
     const [playerId, ...remaining] = players;
@@ -56,7 +60,7 @@ async function integrate(call, config, isPrivate) {
     state = await membership("/onPlayerJoin", playerId, active);
   }
   for (const [index, playerId] of active.entries()) {
-    state = await membership("/onPlayerLeave", playerId, active.slice(index + 1));
+    state = await membership("/onPlayerLeave", playerId, isPrivate ? active.slice(index + 1) : undefined);
   }
   if (isPrivate) await tick(2, []);
 }

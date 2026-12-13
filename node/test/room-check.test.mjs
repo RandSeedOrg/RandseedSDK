@@ -22,7 +22,8 @@ test("Room CLI checks a disposable HTTP game", async t => {
     const body = chunks.length ? JSON.parse(Buffer.concat(chunks)) : undefined;
     requests.push([req.method, req.url, body]);
     const invalidTick = variant === "malformed" && req.url === "/tick";
-    const result = { state: secret, persist: invalidTick ? secret : true };
+    const state = req.url === "/tick" ? { tick: body.ctx.tick, value: secret } : secret;
+    const result = { state, persist: invalidTick ? secret : true };
     if (variant !== "public") {
       const roster = body?.players ?? [];
       result.playerViews = Object.fromEntries(roster.map(id => [id, secret]));
@@ -35,6 +36,8 @@ test("Room CLI checks a disposable HTTP game", async t => {
       const { activeRosterVersion, playerViewMode, ...common } = manifest;
       res.end(JSON.stringify(variant === "legacy" ? { ...common, playerViewMode }
         : variant === "public" ? common : manifest));
+    } else if (req.url === "/isGameOver") {
+      res.end(JSON.stringify({ over: variant === "malformed-game-result" ? secret : false }));
     } else {
       res.end(JSON.stringify(result));
     }
@@ -51,6 +54,8 @@ test("Room CLI checks a disposable HTTP game", async t => {
     ["doctor", "redirect", "HTTP 302", ["GET /health"]],
     ["validate", "legacy", "requires activeRosterVersion", ["GET /health", "GET /manifest"]],
     ["integration", "", ""],
+    ["integration", "public", ""],
+    ["integration", "malformed-game-result", "/isGameOver"],
     ["integration", "/onPlayerLeave", "/onPlayerLeave"],
     ["integration", "/tick", "/tick"],
     ["integration", "malformed", "/tick"],
@@ -71,17 +76,32 @@ test("Room CLI checks a disposable HTTP game", async t => {
       assert.ok(output.includes(error) && !output.includes(secret));
       if (expected) assert.deepEqual(requests.map(([method, route]) => `${method} ${route}`), expected);
       if (command !== "integration" || error) return;
-      assert.deepEqual(requests.slice(2).map(([method, route, body]) =>
-        [method, route, body.players, body.playerId ?? body.ctx?.tick]), [
-        ["POST", "/init", ["seat-a", "seat-b"], undefined],
-        ["POST", "/tick", ["seat-a", "seat-b"], 1],
-        ["POST", "/onPlayerLeave", ["seat-b"], "seat-a"],
-        ["POST", "/onPlayerJoin", ["seat-b", "seat-a"], "seat-a"],
-        ["POST", "/onPlayerLeave", ["seat-a"], "seat-b"],
-        ["POST", "/onPlayerLeave", [], "seat-a"],
-        ["POST", "/tick", [], 2],
+      const callbacks = requests.slice(2);
+      assert.ok(callbacks.every(([method]) => method === "POST"));
+      assert.deepEqual(callbacks.map(([, route, body]) =>
+        [route, body.players, body.playerId ?? body.ctx?.tick]), mode === "public" ? [
+        ["/init", ["seat-a", "seat-b"], undefined],
+        ["/tick", undefined, 1],
+        ["/isGameOver", undefined, undefined],
+        ["/onPlayerLeave", undefined, "seat-a"],
+        ["/onPlayerLeave", undefined, "seat-b"],
+      ] : [
+        ["/init", ["seat-a", "seat-b"], undefined],
+        ["/tick", ["seat-a", "seat-b"], 1],
+        ["/isGameOver", undefined, undefined],
+        ["/onPlayerLeave", ["seat-b"], "seat-a"],
+        ["/onPlayerJoin", ["seat-b", "seat-a"], "seat-a"],
+        ["/onPlayerLeave", ["seat-a"], "seat-b"],
+        ["/onPlayerLeave", [], "seat-a"],
+        ["/tick", [], 2],
+        ["/isGameOver", undefined, undefined],
       ]);
-      assert.equal(requests.at(-1)[2].ctx.elapsedSeconds, 2 / manifest.tickRateHz);
+      for (const [index, [, route, body]] of callbacks.entries()) {
+        if (route === "/isGameOver") {
+          assert.deepEqual(body, { state: { tick: callbacks[index - 1][2].ctx.tick, value: secret } });
+        }
+        if (route === "/tick") assert.equal(body.ctx.elapsedSeconds, body.ctx.tick / manifest.tickRateHz);
+      }
     });
   }
 });
