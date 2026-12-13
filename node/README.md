@@ -80,9 +80,37 @@ Use the SDK's routes and `PlatformClient` for host-provided room services.
 For uncertain outcomes, reconcile against authoritative state or a matching
 receipt before retrying a non-idempotent action.
 
+## Run the authoritative private Room template
+
+Start from the [authoritative Node example](./examples/authoritative-room.mjs)
+for a new private Room on a compatible host. From the SDK repository root,
+with Node.js 20+ and port `8080` free, build and start the example:
+
+```sh
+npm ci
+RANDSEED_GAME_ID=local-game PORT=8080 node node/examples/authoritative-room.mjs
+```
+
+From a second terminal at the SDK repository root, run:
+
+```sh
+export RANDSEED_GAME_ID=local-game PORT=8080
+node node/bin/room-check.mjs doctor
+node node/bin/room-check.mjs validate
+node node/bin/room-check.mjs integration
+```
+
+For your game, start its own disposable entrypoint or unpacked artifact on a
+dedicated local port. Use only synthetic players and options, with no credentials
+or real data. A game project with the CLI included in its installed SDK can use
+`./node_modules/.bin/randseed-room` with the same subcommands. `doctor` checks
+health and identity, `validate` checks the manifest, and `integration` exercises
+the local lifecycle, including rejoin and the empty roster. The target host
+remains `UNVERIFIED`. See [Room preflight](../protocol/room-preflight.md).
+
 ## Private room-host player views
 
-Public manifest wire format (omit both private fields):
+Public manifest wire format (omit the three private fields):
 
 ```json
 {
@@ -95,14 +123,14 @@ Public manifest wire format (omit both private fields):
 }
 ```
 
-Omit `playerViewMode` and `playerViewSchemaVersion` for an ordinary public
-game. For per-seat private projections set `playerViewMode: "private"`.
-Room-host v1 is the default when `playerViewSchemaVersion` is omitted; an
-explicit `1` is optional and accepted only with private mode. `null`, an
-unsupported version, a schema version without private mode, a null mode, or
-`playerViewMode: "public"` is invalid.
+In the Node manifest for a new private game, set `playerViewMode: "private"`
+and `activeRosterVersion: 1`. The capability requires a compatible host and
+is independent of `playerViewSchemaVersion`, which defaults to `1` in private
+mode. An explicit schema version of `1` is accepted only with private mode.
+Other versions, `null` declarations, and `playerViewMode: "public"` are invalid.
 
-Private default-v1 manifest:
+Legacy private manifest with default projection schema v1. Omission of
+`activeRosterVersion` selects legacy host behavior and fails CLI readiness.
 
 ```json
 {
@@ -130,7 +158,7 @@ optionsSchema: {
 The SDK checks that the manifest value has this object-or-boolean shape; it
 does not execute the schema against the supplied match options.
 
-Optional explicit-v1 form:
+Opted-in private manifest with an explicit projection schema version:
 
 ```json
 {
@@ -141,14 +169,15 @@ Optional explicit-v1 form:
   "tickRateHz": 5,
   "persistentTable": false,
   "playerViewMode": "private",
-  "playerViewSchemaVersion": 1
+  "playerViewSchemaVersion": 1,
+  "activeRosterVersion": 1
 }
 ```
 
-The `init` callback uses `config.players`, the host-supplied active roster.
-Active players are not the same as assigned seats or `maxPlayers`: a reserved
-seat may be empty or disconnected, and must not be added to the active roster
-or a private view just because it is assigned.
+The host initializes the active roster from `config.players`. A Leave removes
+a player from the active roster and retains their assigned seat. A later Join
+can reactivate that seat without using more capacity. Build private views only
+for active players.
 
 For private HTTP lifecycle requests, `/tick`, `/onPlayerJoin`,
 `/onPlayerLeave`, and `/onCommand` must include the host's current active roster
@@ -197,6 +226,11 @@ process does not by itself prove the manifest is valid or that platform private
 routing is enabled.
 
 ### Private roster readiness troubleshooting
+
+Before release, verify the selected host accepts `activeRosterVersion: 1`
+and implements the private lifecycle and per-recipient delivery in authorized
+Preview. Older hosts can omit the required roster and cause `400 WRONG_ROSTER`.
+Keep release blocked on an incompatible host and preserve private validation.
 
 When diagnosing a private game, inspect the host-to-container request for each
 route and compare its `players` value with trusted active membership at that

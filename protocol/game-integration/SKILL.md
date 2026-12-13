@@ -27,6 +27,31 @@ below, using contracts and types matching the resolved versions.
   before deployed acceptance. Static single-player games do not need a Room
   or server SDK unless they use those capabilities.
 
+## Private Room quick start
+
+For a new private Room on a compatible host, start from the authoritative
+example in the resolved SDK checkout:
+
+- [Node template and commands](../../node/README.md#run-the-authoritative-private-room-template).
+  Set `playerViewMode: "private"` and `activeRosterVersion: 1` in the manifest.
+- [Rust template and commands](../../rust/randseed-game-sdk/README.md#run-the-authoritative-private-room-template).
+  Set `player_view_mode: Some(PlayerViewMode::Private)`, return `true` from
+  `GameServer::active_roster_v1`, and use `run_game_server`.
+
+Omitting the capability selects legacy behavior. The default private
+projection schema v1 does not opt in. Use the SDK runner and `PlatformClient`
+for host services.
+
+Run `randseed-room doctor`, `validate`, and `integration` on your own
+disposable game artifact with synthetic players and options. Match
+`RANDSEED_GAME_ID` and `PORT` in both terminals. The CLI checks local identity,
+manifest, and lifecycle. Keep target-host compatibility `UNVERIFIED` until
+authorized Preview confirms startup, Join/Leave, assigned-seat rejoin, final
+empty roster, and recipient-only delivery. An older host that omits the
+required roster can fail with `400 WRONG_ROSTER` and blocks release. See
+[Room preflight](../room-preflight.md) for both CLI command paths and
+[Room Host v1](../room-host-v1.md#private-room-host-player-views) for the contract.
+
 ## Boundaries and evidence
 
 - Keep gameplay authority and player identity on the trusted host; expose only

@@ -4,12 +4,14 @@
 
 <a id="prompt"></a>
 
-> Inspect this game's source, lockfiles, and actual build. Follow the RandSeed
-> Game Integration skill and use the resolved browser and server SDK contracts.
-> For a Room game, run the local Room preflight against this game's packaged
-> server, then test startup, reconnect, critical actions, and private delivery
-> in authorized Preview. Report PASS, FAIL, UNVERIFIED, or N/A with redacted
-> evidence and artifact identity. Reconcile uncertain actions before retrying.
+> Inspect this game's source, lockfiles, and build. Follow the RandSeed Game
+> Integration skill for its resolved SDKs. For a new private Room, use the
+> matching authoritative template and opt in to the active roster. For a Room
+> game, run `randseed-room doctor`, `validate`, and `integration` on your own
+> disposable local artifact. Check startup, reconnect, critical actions, and
+> private delivery in authorized Preview. Report PASS, FAIL, UNVERIFIED, or N/A
+> with redacted evidence and artifact identity. Reconcile uncertain actions
+> before retrying.
 
 Open the [integration skill](./game-integration/SKILL.md) and
 [Room preflight](./room-preflight.md) for the exact steps.
@@ -92,11 +94,25 @@ Public games or real-money flows.
   the matching official SDK guide, protocol, types, manifest, and build
   artifact; do not rely on a language-specific assumption or copy another
   game's implementation.
-- Run the [Room preflight](./room-preflight.md) locally on the game's own
-  entrypoint. In target Preview, verify the host supplies active rosters on
-  private lifecycle requests, including the post-event roster on Join and
-  Leave and an empty roster on final Leave. A host that fails this contract
-  blocks release. If the game uses Stream, verify hydration and recovery too.
+- For a new private Room on a compatible host, use the
+  [Node template](../node/README.md#run-the-authoritative-private-room-template)
+  with `playerViewMode: "private"` and `activeRosterVersion: 1`, or the
+  [Rust template](../rust/randseed-game-sdk/README.md#run-the-authoritative-private-room-template)
+  with `player_view_mode: Some(PlayerViewMode::Private)`,
+  `GameServer::active_roster_v1` returning `true`, and `run_game_server`.
+  Omitting the capability selects legacy host behavior and fails private CLI
+  readiness. Projection schema v1 is independent of the opt-in.
+- Run the [Room preflight](./room-preflight.md) on the game's own disposable
+  local entrypoint with a shared `RANDSEED_GAME_ID` and `PORT` across terminals.
+  Use synthetic players and options. Record the failed stage and safe reason
+  if the CLI rejects identity, the manifest, or a lifecycle response. Local
+  results leave the target host `UNVERIFIED`.
+- In authorized target Preview, confirm capability support, post-event
+  rosters on Join and Leave, an assigned-seat rejoin, the final empty roster,
+  and per-recipient delivery. If the game uses Stream, verify hydration and
+  recovery too. An incompatible host blocks release. An omitted required
+  roster yields `400 WRONG_ROSTER`. Use the actual callback and roster evidence
+  to attribute the cause before changing the game or the host.
 - **Authority and startup:** Verify which component owns HTML/assets, browser
   SDK initialization, room connection, server lifecycle, and the first usable
   snapshot. An iframe or API `200` response is not proof that the game started.
