@@ -20,13 +20,18 @@ npm install "git+https://github.com/RandSeedOrg/RandseedSDK.git#<reviewed-full-c
 npm ci
 ```
 
-Check that the game lockfile resolves `@randseed/server-sdk` to this public
-Git URL and the exact reviewed commit, then commit `package.json` and
-`package-lock.json` together. The private root package's `0.0.0-git` version
-is a metadata placeholder. Different sources or commits can report the same
-version. Treat the skill URL and its revision as documentation references
-only. Use the resolved Git source and installed artifacts for SDK identity
-and contracts. A Gamecreator workspace package alone cannot establish them.
+After `npm ci`, verify the public GitHub repository and exact full commit
+SHA resolved for `@randseed/server-sdk` in the game lockfile. npm may normalize
+the HTTPS input to `github:RandSeedOrg/RandseedSDK#<sha>` in `package.json` and
+`git+ssh://git@github.com/RandSeedOrg/RandseedSDK.git#<sha>` in
+`package-lock.json`. Compare the repository identity and the full resolved
+SHA across these URL forms. Commit both files together.
+
+The private root package's `0.0.0-git` version is a metadata placeholder.
+Different sources or commits can report the same version. Treat the skill
+URL and its revision as documentation references only. Use the resolved
+Git source and installed artifacts for SDK identity and contracts. A
+Gamecreator workspace package alone cannot establish them.
 
 Check the installed exports and declarations for the APIs your game uses.
 For example, verify the server runner and executable from the game project.
