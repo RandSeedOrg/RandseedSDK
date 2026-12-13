@@ -339,3 +339,35 @@ through the end of makeReport before the top-level try that reads the
 manifest. SDK Builder worktrees import a8b44a2 after 04e1941. The SDK
 CLI, guides and Creator parity check use this locked interface. SR-04
 Builder may leave optional opt-in run to Planner as the CLI is parallel.
+
+### Shared scanner checkpoint
+
+The task branch task/shared-review-1213 includes the prior 04e1941 snapshot
+and the following assigned Builder commits. All imported SDK snapshots
+are descendants of the fetched main base above.
+
+| ID | Builder input | Builder commit | Integrated commit | Local result |
+| --- | --- | --- | --- | --- |
+| SR-01 | 04e1941 | a8b44a2 | 21783b2 | Exact v18 body, signature and drift check passed |
+| SR-02 | a8b44a2 | a7e86f2 | 9199066 | Five fixture cases passed |
+| SR-03 | a8b44a2 | 6b747b5 | 459c8a0 | Commands and onboarding reviewed |
+| SR-04 | Gamecreator 97da17f7 | 42d0fa26 | Gamecreator 17c8d136 | Creator prompt and 30 workflow cases passed |
+
+Reviewed SDK implementation HEAD 459c8a0d466ba6b35a644f11828db82c52c700b1.
+Planner ran npm test (140 passed), shared room-host fixtures, 26 local links,
+git diff --check, scanner extraction and negative drift cases. npm pack
+--dry-run and a disposable unpacked install both contained the scanner.
+The packaged command detected direct usage in the full-stack sample while
+leaving host and applicability UNVERIFIED. In a reviewed Gamecreator tree,
+set RANDSEED_SDK_ROOT to this SDK checkout and run npm run sdk:release:test.
+All 36 tests passed, including comparing the actual template and local scanner
+on the same sample inputs. Re-run this and the generator --check before
+releasing a changed scanner. Repeat --write only from the reviewed template.
+
+The local output supplements the v1 review evidence. It cannot establish
+host settings or survival of saved data. The follow-up Creator work for
+Sandbox feedback is tracked under docs/architecture/creator/sandbox-sdk-feedback-todos.md
+in Gamecreator. A mandatory capability declaration remains out of scope.
+This is a local checkpoint. No package publication, branch push, PR or live
+target action was authorized. Release adoption and live durability remain
+UNVERIFIED.
