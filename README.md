@@ -13,28 +13,21 @@ or deployment implementation.
 
 | Language | SDK location | `backend.runtime` | Install and verify |
 | --- | --- | --- | --- |
-| Node.js / TypeScript | [`node/`](./node/) | `nodejs-22` / `nodejs-24` | Consumer install: `npm install github:RandSeedOrg/RandseedSDK#main`; repository checks: `npm ci && npm test` |
+| Node.js / TypeScript | [Node.js guide](./node/README.md) | `nodejs-22` / `nodejs-24` | Install from GitHub at a reviewed commit. |
 | Go | [`go/`](./go/) | `go` (shared `native` image) | `go get github.com/randseedorg/randseedsdk/go/roomhost@v0.1.0`; `go test ./...` |
-| Rust | [`rust/`](./rust/) | `rust` (shared `native` image) | Use the path dependency and checks in the [crate README](./rust/randseed-game-sdk/README.md). |
+| Rust | [Rust guide](./rust/randseed-game-sdk/README.md) | `rust` (shared `native` image) | Use a pinned Cargo Git dependency or a pinned checkout. |
 | C# | [`dotnet/`](./dotnet/) | `dotnet-8` | `dotnet run --project dotnet/verification` |
 | C++ | [`cpp/`](./cpp/) | `cpp` (shared `native` image) | See the CMake build instructions in [`cpp/README.md`](./cpp/README.md). |
 
 Full-stack games declare `backend.runtime` (`rust`, `go`, `cpp`, `nodejs-22`, `nodejs-24`, or `dotnet-8`) and `backend.entrypoint` in `randseed.fullstack.json` and package their compiled Linux `x86_64` binary or single-file ESM bundle into `code.tar.gz` (`r2://runtime-packages/<gameId>/sha256-<sha256>.tar.gz`). The platform Play Worker mounts fixed base runtime images and executes the uploaded package inside an isolated non-root container without per-game Docker image builds or Worker redeployments.
 
-The Node.js server SDK source and other backend SDKs are maintained in this
-repository. The Node package is installed from this GitHub repository, not
-from the npm registry. The browser-only SDK remains published on npm as
+The browser Game SDK is published on npm as
 [`@randseed/game-sdk`](https://www.npmjs.com/package/@randseed/game-sdk).
-
-The room startup and first-observation rollout requires the browser
-`RoomClient` from `@randseed/game-sdk` 0.4.0 or a compatible later release.
-Once that version is published, update the browser dependency and lockfile,
-then rebuild and redeploy each room game. Existing deployed bundles do not
-update automatically. This rollout does not change the Room Host Protocol v1
-or require a server SDK upgrade; game-server callbacks must not implement the
-browser's observation acknowledgement. Check the
-[room SDK guide](https://github.com/RandSeedOrg/Gamecreator/blob/dev/docs/game-room-sdk.md)
-and the target environment's rollout status before deploying.
+Use the [browser Room SDK guide](https://github.com/RandSeedOrg/Gamecreator/blob/dev/docs/guides/game-room-sdk.md)
+to select an API compatible with the target host. The browser SDK owns its
+connection and observation acknowledgements, and the Server SDK owns the
+container's Room Host transport. Use the [Room preflight](./protocol/room-preflight.md)
+against your game's server before validating the built game in Preview.
 
 The Creator Portal's server SDK summary is sourced from
 [`metadata/gamecreator-server-sdk-guide.json`](./metadata/gamecreator-server-sdk-guide.json).
@@ -45,13 +38,9 @@ own GitHub App to notify Gamecreator. Gamecreator fetches the guide data and
 opens a pull request only when the displayed data changes. No PAT is stored in
 this repository.
 
-As of 2026-11-17, the general private-view alignment in this source tree is
-pending independent review and is not a new SDK release. Gamecreator PR #340
-remains open and is not deployed; production availability is not implied by
-this repository branch. The current install commands and released Go/Rust
-artifacts do not provide this pending implementation until the corresponding
-changes are merged or released. Verify the SDK artifact and target host rollout
-before enabling private routing.
+Verify private routing against the resolved SDK artifact and the target host.
+The target host must send the trusted active roster on private lifecycle
+callbacks, including an empty roster after the final player leaves.
 
 ## Server SDK capabilities
 

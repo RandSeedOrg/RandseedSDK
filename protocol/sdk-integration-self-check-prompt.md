@@ -4,6 +4,16 @@
 
 <a id="prompt"></a>
 
+> Inspect this game's source, lockfiles, and actual build. Follow the RandSeed
+> Game Integration skill and use the resolved browser and server SDK contracts.
+> For a Room game, run the local Room preflight against this game's packaged
+> server, then test startup, reconnect, critical actions, and private delivery
+> in authorized Preview. Report PASS, FAIL, UNVERIFIED, or N/A with redacted
+> evidence and artifact identity. Reconcile uncertain actions before retrying.
+
+Open the [integration skill](./game-integration/SKILL.md) and
+[Room preflight](./room-preflight.md) for the exact steps.
+
 Use this part when asked to integrate the current game with applicable RandSeed
 SDKs, audit an existing integration, or verify the version actually deployed to
 Sandbox. Inspect the game repository to identify its languages, frameworks,
@@ -82,6 +92,11 @@ Public games or real-money flows.
   the matching official SDK guide, protocol, types, manifest, and build
   artifact; do not rely on a language-specific assumption or copy another
   game's implementation.
+- Run the [Room preflight](./room-preflight.md) locally on the game's own
+  entrypoint. In target Preview, verify the host supplies active rosters on
+  private lifecycle requests, including the post-event roster on Join and
+  Leave and an empty roster on final Leave. A host that fails this contract
+  blocks release. If the game uses Stream, verify hydration and recovery too.
 - **Authority and startup:** Verify which component owns HTML/assets, browser
   SDK initialization, room connection, server lifecycle, and the first usable
   snapshot. An iframe or API `200` response is not proof that the game started.

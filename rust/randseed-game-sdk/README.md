@@ -28,21 +28,25 @@ the roster is below `maxPlayers`.
 - Rust 2021 edition
 - A RandSeed room host implementing [Room Host Protocol v1](../../protocol/room-host-v1.md)
 
-## Use from a repository checkout
+## Install from GitHub
 
-The SDK is maintained in the public
-[RandseedSDK repository](https://github.com/RandSeedOrg/RandseedSDK). To use it
-before a registry release, add a local path dependency:
+Add a reviewed Git revision to your game's `Cargo.toml` and commit its lockfile:
 
 ```toml
 [dependencies]
-randseed-game-sdk = { path = "../RandseedSDK/rust/randseed-game-sdk" }
+randseed-game-sdk = { git = "https://github.com/RandSeedOrg/RandseedSDK.git", rev = "<reviewed-commit-sha>" }
 ```
 
-Adjust the path to match your checkout. The crate is not published to crates.io
-as part of this source preparation. The private-view changes below are pending
-review; a checkout of the current default branch will not contain them until
-they are merged.
+For local development with a pinned SDK checkout, use
+`{ path = "../RandseedSDK/rust/randseed-game-sdk" }` with the actual local
+path. Implement `GameServer` and call `run_game_server(game, port).await` in an
+async entrypoint. The SDK owns HTTP and Stream transport. Use `PlatformClient`
+for host-provided room services. Reconcile uncertain outcomes before retrying
+a non-idempotent action.
+
+For hosting, set `backend.runtime` to `"rust"` and package the compiled
+Linux x86_64 executable at the configured entrypoint. Check the executable
+from the final package with [Room preflight](../../protocol/room-preflight.md).
 
 ## Private room-host player views
 
@@ -98,9 +102,10 @@ Private wire manifest emitted by this SDK:
 
 `/init` uses `MatchConfig.players`. Private `/tick` and `/onCommand` requests
 must include `players`; join and leave requests include the resulting roster,
-with the joining seat included and the leaving seat excluded. Request-context
-methods (`tick_ext`, `on_player_join_ext`, `on_player_leave_ext`, and
-`on_command_ext`) retain this validated roster. Return an exact
+with the joining seat included and the leaving seat excluded. After final
+Leave, the host sends `players: []` and the game returns `playerViews: {}`.
+Request-context methods (`tick_ext`, `on_player_join_ext`,
+`on_player_leave_ext`, and `on_command_ext`) retain this validated roster. Return an exact
 `player_views` map on each state transition. The server validates exact roster
 coverage, JSON values, a 64 KiB limit per serialized view and a 1 MiB limit for
 the entire serialized map. Missing, malformed, missing-key, extra-key, or
@@ -129,10 +134,8 @@ curl --fail http://127.0.0.1:8080/manifest
 independently validates game configuration. A healthy process does not prove
 that the manifest is valid or that platform routing is enabled.
 
-As of 2026-11-17, this cross-SDK alignment is pending independent review and
-is not a published crate release. Gamecreator PR #340 remains open and is not
-deployed. Verify the SDK version and target host rollout before enabling
-private routing.
+Verify the resolved SDK version and the target host's actual private
+roster and delivery behavior before enabling private routing.
 
 ## Authoritative Agent player views
 
@@ -150,11 +153,14 @@ platform responsibilities and are not implemented by the crate.
 
 The crate includes a complete `GameServer` implementation in
 [`examples/cooperative_counter.rs`](examples/cooperative_counter.rs). Run it
-from this directory:
+from this directory in the SDK checkout:
 
 ```sh
-cargo run --example cooperative_counter
+RANDSEED_GAME_ID=local-game PORT=8080 cargo run --locked --example cooperative_counter
 ```
+
+For your own game, set the same local variables and use `cargo run --locked`
+from the game project or run its built executable.
 
 It listens on `0.0.0.0:8080` by default. Set `PORT` to override the port. The
 example demonstrates deterministic tick processing, player lifecycle events,

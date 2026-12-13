@@ -8,26 +8,14 @@ and is maintained in the public [RandseedSDK repository](https://github.com/Rand
 From the Node.js game-server project, install the package directly from this repository:
 
 ```sh
-npm install github:RandSeedOrg/RandseedSDK#main
+npm install "github:RandSeedOrg/RandseedSDK#<reviewed-commit-sha>"
 ```
 
-This installs the backend SDK from GitHub; it is not an npm-registry release.
-The browser SDK is separate and is installed from npm as
-`@randseed/game-sdk`.
-Pin a reviewed tag or commit instead of `main` for reproducible builds. The
-private-view contract below describes SDK behavior, not the SDK version already
-installed in a game or the capabilities of its deployed host. Verify both
-versions before enabling private routing.
-The package requires Node.js 20 or later and supports ESM imports. JavaScript
-and TypeScript use the same SDK; TypeScript declarations are included.
-
-For the room startup and first-observation rollout, use the browser
-`@randseed/game-sdk` 0.4.0 or a compatible later release once published, and
-rebuild and redeploy existing room games. The browser SDK handles the
-acknowledgement; no Server SDK upgrade or new game-server callback is required
-for this rollout. See
-[Room lifecycle and recovery](../protocol/room-host-v1.md#room-lifecycle-and-recovery)
-for startup, disconnect, state, and reconnect requirements.
+Replace the placeholder with a reviewed Git commit and commit the game
+lockfile. The package supports ESM on Node.js 20 or later and includes
+TypeScript declarations. For hosting, choose the platform's fixed `nodejs-22`
+or `nodejs-24` runtime and bundle your entrypoint and SDK into the deployment's
+single-file ESM artifact. Keep browser code on `@randseed/game-sdk` from npm.
 
 ## Minimal server (JavaScript)
 
@@ -53,6 +41,14 @@ const game = {
 createGameServer(game, Number(process.env.PORT ?? 8080));
 ```
 
+Save the example as `server.mjs` in your game project and start it locally:
+
+```sh
+RANDSEED_GAME_ID=local-game PORT=8080 node server.mjs
+```
+
+Use [Room preflight](../protocol/room-preflight.md) against your own running
+game. Set `PREFLIGHT_PLAYERS='["seat-a"]'` for the minimal example.
 The platform supplies the canonical `RANDSEED_GAME_ID` to the server process.
 The SDK uses it for health checks and Agent player-view scope checks. A missing
 ID makes these endpoints unavailable; invalid or conflicting configured IDs
@@ -80,6 +76,9 @@ sanitized errors for failed game callbacks. It also exposes the stateful
 requires the active roster, each step must advance one contiguous tick, and
 per-player views are matched exactly to the active seats with no canonical-state
 fallback. `actionResults` are returned in `stepResult` and in replay hydration.
+Use the SDK's routes and `PlatformClient` for host-provided room services.
+For uncertain outcomes, reconcile against authoritative state or a matching
+receipt before retrying a non-idempotent action.
 
 ## Private room-host player views
 
@@ -158,7 +157,7 @@ the joining player and excludes the leaving player. The Node SDK validates this
 roster before invoking the game callback, so a callback-side fallback cannot
 repair an omitted roster. A missing roster is rejected with `400 WRONG_ROSTER`;
 `null` is invalid, not an empty roster. After the final leave, send an explicit
-`players: []` where the empty roster is valid.
+`players: []` where the empty roster is valid and return `playerViews: {}`.
 
 The SDK supplies the roster as an optional third callback argument to `tick`,
 `onCommand`, `onPlayerJoin`, and `onPlayerLeave` so existing two-argument
