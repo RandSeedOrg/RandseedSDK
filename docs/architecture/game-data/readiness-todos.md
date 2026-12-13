@@ -544,3 +544,47 @@ page should stay very short (~35-42 lines is fine). Include the clickable
 links to the scan, skill, full interface matrix and persistence check,
 alongside human-readable guidance. Use git diff --cached --numstat before
 committing to keep LA-04 within 300 lines including deletions.
+
+### LA-04 wording review
+
+Use reader-facing examples. A room that fails to start leaves players
+unable to begin a match. Without secondary reports players can finish
+the game but may miss post-match statistics. Optional connection
+diagnostics help locate multiplayer problems faster without affecting
+normal play when absent. Keep technical names such as Result Units and
+Room lifecycle in the linked matrix. Use a short AI instruction; choose
+a local reviewed skill copy when available and a public discovery URL
+otherwise. Retain the existing AI evidence and authorization boundaries.
+
+### Language and homepage checkpoint
+
+All local Builder results were collected. Go, .NET/C# and C++ remain in
+their original directories as references. Only Node.js/TypeScript and Rust
+are recommended for new server integrations. The metadata, guide and AI
+changes are one public support policy. No runtime identifier was removed.
+
+| ID | Imported snapshot | Builder | Integration |
+| --- | --- | --- | --- |
+| LA-01 | 69e0e0b on SDK e9548a4 | 28727f9 | 0d0f364 |
+| LA-02 | d38800c9 on Creator 97da17f7 | 91b34da6 | Creator a533ea49 |
+| LA-03 | 696af3d on SDK e9548a4 | 1a9016a | 213107b |
+| LA-04 | 034be72 on SDK e9548a4 | 36dbbda | d873bb3 |
+
+Planner checked the final SDK docs snapshot at
+d873bb3209cd8933df2a75f8678d8976a4f4acd0. The 42-line homepage renders
+12 links. All nine earlier heading anchors remain reachable. Verified 102
+local links, the public language statuses, metadata and guide sync format,
+and room-host fixture copies. The entire former technical section from
+local Room preflight onward was preserved in protocol/server-sdk-reference.md
+with corrected relative paths and one heading level adjustment. The detailed
+scan remains under the self-check guide. The Skill includes Sandbox feedback,
+host verification and the distinction between permissions and evidence.
+The actual game-root CLI ran on disposable source with and without build
+artifacts. Generator --check matched the trusted v18 template. A local
+package dry-run included the homepage, reference, self-check, Skill and CLI.
+The corresponding Gamecreator task branch is at 1797bd79 with the locally
+generated guide and tests. See its sandbox-sdk-feedback-todos.md checkpoint.
+
+Only local task branches were updated. Existing user worktrees, remote main,
+public skill URL and live Creator pages remain unchanged. External
+publication or deployment requires separate authorization.
