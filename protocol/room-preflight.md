@@ -1,24 +1,32 @@
 # Local Room Server preflight
 
-Run this against your game's own disposable development server or unpacked
-runtime artifact. Use an isolated fixture without production credentials,
-external writes, or real player data. Start your normal entrypoint on a
-dedicated local port with `RANDSEED_GAME_ID=local-game` (or another valid
-local ID). Use Node.js 20 or later to run the check for either server language.
+**Local check only.** A pass leaves target-host verification `UNVERIFIED`.
+Gamecreator commit `b303eb32` omits the active roster from private HTTP ticks.
+Treat that host path as a release blocker. Assigned seats are reservations.
+The active roster is trusted runtime membership after each Join or Leave.
 
-Export the same `RANDSEED_GAME_ID` and `PORT` in the test terminal. Set
-`PREFLIGHT_PLAYERS` to a JSON array of distinct synthetic seat IDs meeting your
-manifest's min/max (default `["seat-a","seat-b"]`). Set `PREFLIGHT_OPTIONS` to a
-JSON object accepted by your game (default `{}`). Include any match options
-or synthetic seed fixture your game requires. The probe uses a fresh match ID
-and an idle tick with no inputs. For a public game whose integration does not
-exercise Leave, set `PREFLIGHT_LEAVE=0` and report that scenario as `N/A`.
-Private games must handle departures through the final seat.
+Run your own disposable server or unpacked runtime artifact without credentials,
+external writes, or real player data. Start its normal entrypoint on a dedicated
+port with `RANDSEED_GAME_ID=local-game` (or another valid local ID). In the test
+terminal use Node.js 20+ and export the same `RANDSEED_GAME_ID` and `PORT`.
+
+`PREFLIGHT_PLAYERS` accepts a JSON array of distinct synthetic seat IDs meeting the
+manifest bounds (default `["seat-a","seat-b"]`). `PREFLIGHT_OPTIONS` accepts a JSON
+object (default `{}`), including any required synthetic seed. The probe uses a fresh
+match ID and an idle tick. Set `PREFLIGHT_LEAVE=0` for a public game whose
+integration skips Leave. Private games require the final-seat check.
+
+To reproduce the known private HTTP mismatch, set the diagnostic mode before running
+the block with `export PREFLIGHT_HOST_SHAPE=gamecreator-b303eb32`. The official SDKs
+reject the missing roster with `400 WRONG_ROSTER`. An adapter can accept it and still
+leave release blocked. Restore the default with `unset PREFLIGHT_HOST_SHAPE`.
 
 ```sh
 node --input-type=module <<'NODE'
 import { randomUUID } from "node:crypto";
 
+const hostShape = process.env.PREFLIGHT_HOST_SHAPE ?? "protocol";
+const gamecreatorShape = hostShape === "gamecreator-b303eb32";
 let stage = "configuration";
 let reason = "request or JSON decoding failed";
 const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -29,6 +37,7 @@ function requireCheck(ok, message) {
 }
 
 try {
+  requireCheck(hostShape === "protocol" || gamecreatorShape, "invalid PREFLIGHT_HOST_SHAPE");
   const { RANDSEED_GAME_ID: gameId, PORT = "8080", PREFLIGHT_LEAVE: leave = "1" } = process.env;
   const players = JSON.parse(process.env.PREFLIGHT_PLAYERS ?? '["seat-a","seat-b"]');
   const options = JSON.parse(process.env.PREFLIGHT_OPTIONS ?? "{}");
@@ -50,6 +59,12 @@ try {
     const response = await fetch(`http://127.0.0.1:${Number(PORT)}${route}`, {
       ...request, signal, redirect: "error",
     });
+    if (gamecreatorShape && route === "/tick") {
+      const rejected = response.status === 400 &&
+        (await response.json().catch(() => null))?.code === "WRONG_ROSTER";
+      requireCheck(false, rejected ? "HTTP 400 WRONG_ROSTER, active players omitted"
+        : `HTTP ${response.status}, active players omitted`);
+    }
     requireCheck(response.status === 200, `HTTP ${response.status}`);
     const result = await response.json();
     requireCheck(object(result), "expected a JSON object");
@@ -61,6 +76,7 @@ try {
 
   const manifest = await call("/manifest");
   const isPrivate = manifest.playerViewMode === "private";
+  requireCheck(!gamecreatorShape || isPrivate, "host shape diagnostic requires a private manifest");
   const schema = manifest.playerViewSchemaVersion;
   requireCheck(isPrivate ? schema === undefined || schema === 1
     : manifest.playerViewMode === undefined && schema === undefined, "invalid view declaration");
@@ -86,9 +102,9 @@ try {
   let state = await transition("/init", {
     matchId: randomUUID(), gameId, players, matchSeq: 1, options, tickRateHz,
   }, players);
-  state = await transition("/tick", {
-    ctx: { tick: 1, inputs: [], elapsedSeconds: 1 / tickRateHz }, state, players,
-  }, players);
+  const ctx = { tick: 1, inputs: [], elapsedSeconds: 1 / tickRateHz };
+  if (gamecreatorShape) await call("/tick", { ctx, state });
+  state = await transition("/tick", { ctx, state, players }, players);
   if (leave === "1") {
     for (const [index, playerId] of players.entries()) {
       const remaining = players.slice(index + 1);
@@ -97,9 +113,10 @@ try {
   }
   const leaveResult = leave === "1" ? "through final seat" : "N/A";
   const viewMode = isPrivate ? "private" : "public";
-  console.log(`PASS ${viewMode} Room: health, manifest, init, tick, Leave ${leaveResult}`);
+  console.log(`PASS local ${viewMode} Room (health, manifest, init, tick, Leave ${leaveResult}). Target host UNVERIFIED.`);
 } catch {
-  console.error(`FAIL ${stage} (${reason})`);
+  const status = gamecreatorShape && stage === "/tick" ? "BLOCKED" : "FAIL";
+  console.error(`${status} local ${stage} (${reason}). Target host UNVERIFIED.`);
   process.exitCode = 1;
 }
 NODE
@@ -128,8 +145,8 @@ using its authoritative result before retrying.
 Run these from the SDK repository root. They exercise the SDK checkout and its
 examples. Use the probe above separately for your own game's runtime.
 
-- Node.js example preflight: `npm ci && npm run sdk:preflight`.
-  To start the example after building, run
+- On Node.js 22.4+ or 24, the built-in WebSocket is available by default. Run
+  `npm ci && npm run sdk:preflight`. Start the example with
   `RANDSEED_GAME_ID=local-game PORT=8080 node node/examples/authoritative-room.mjs`.
 - Rust tests: `cargo fmt --all --check && cargo test --workspace --locked`.
   To start the private example, run

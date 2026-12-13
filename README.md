@@ -27,7 +27,7 @@ Use the [browser Room SDK guide](https://github.com/RandSeedOrg/Gamecreator/blob
 to select an API compatible with the target host. The browser SDK owns its
 connection and observation acknowledgements, and the Server SDK owns the
 container's Room Host transport. Use the [Room preflight](./protocol/room-preflight.md)
-against your game's server before validating the built game in Preview.
+locally, then validate the packaged game and its host in Preview.
 
 The Creator Portal's server SDK summary is sourced from
 [`metadata/gamecreator-server-sdk-guide.json`](./metadata/gamecreator-server-sdk-guide.json).
