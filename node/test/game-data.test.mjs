@@ -56,6 +56,40 @@ test('platform.data enforces bounds and turns service failures into sanitized er
   });
 });
 
+test('platform.data explains disabled host storage without retrying or saving to memory', async () => {
+  const calls = [];
+  const client = new PlatformClient({ fetch: async (url, init) => {
+    calls.push([url, init.method]);
+    return Response.json({ success: false, code: 'GAME_DATA_DISABLED', message: 'private backend detail' }, { status: 503 });
+  } });
+  await assert.rejects(client.data.put({
+    idempotencyKey: 'disabled-write', collection: 'scores', id: 'alice', expectedRevision: 0, value: { score: 7 },
+  }), error => {
+    assert.ok(error instanceof PlatformDataError);
+    assert.equal(error.status, 503);
+    assert.equal(error.code, 'GAME_DATA_DISABLED');
+    assert.equal(error.retryable, false);
+    assert.match(error.message, /Durable game data is unavailable/);
+    assert.match(error.message, /GAME_DATA_STORE_ENABLED=true on the target host/);
+    assert.match(error.message, /room memory.*lost on restart or release/);
+    assert.doesNotMatch(error.message, /private backend detail/);
+    return true;
+  });
+  assert.deepEqual(calls, [['http://platform.data/mutate', 'POST']]);
+});
+
+test('platform.data preserves its ordinary guidance for a different HTTP 503 error', async () => {
+  const client = new PlatformClient({ fetch: async () => Response.json({
+    success: false, code: 'GAME_DATA_UNAVAILABLE',
+  }, { status: 503 }) });
+  await assert.rejects(client.data.get('scores', 'alice'), {
+    status: 503,
+    code: 'GAME_DATA_UNAVAILABLE',
+    retryable: true,
+    message: 'Game data request failed (503, GAME_DATA_UNAVAILABLE). Check the request, schema, and documented limits.',
+  });
+});
+
 
 test("platform.data rejects missing success data but accepts explicit null data", async () => {
   const envelope = { success: true };

@@ -23,7 +23,11 @@ export class PlatformDataError extends Error {
   readonly code: string;
   readonly retryable: boolean;
   constructor(status: number, code: string) {
-    super('Game data request failed (' + status + ', ' + code + '). Check the request, schema, and documented limits.');
+    const guidance = code === 'GAME_DATA_DISABLED'
+      ? 'Durable game data is unavailable. Ask the deployment owner to set GAME_DATA_STORE_ENABLED=true on the target host. '
+        + 'Data kept only in room memory can be lost on restart or release.'
+      : 'Check the request, schema, and documented limits.';
+    super(`Game data request failed (${status}, ${code}). ${guidance}`);
     this.name = 'PlatformDataError'; this.status = status; this.code = code;
     this.retryable = status === 429 || (status >= 500 && status < 507 && code !== 'GAME_DATA_DISABLED');
   }
