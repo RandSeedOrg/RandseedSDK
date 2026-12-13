@@ -13,7 +13,7 @@ Copy this prompt into your coding assistant from your game's repository.
 Help me integrate or audit this game for RandSeed. Inspect its source,
 lockfiles, and build to identify its deployment mode and resolved SDK versions.
 Start with this pinned public copy of the RandSeed Game Integration skill.
-https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/c3ab507583f7d211d0252ade4f05ee298c65dfba/protocol/game-integration/SKILL.md
+https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/41179099cf0f564b38da0e6d66cb6bcd4f389350/protocol/game-integration/SKILL.md
 Open the applicable guides relative to the skill URL. Use the installed
 @randseed/game-sdk types for the browser. Use the Node.js or Rust Server SDK
 guide when the game's server uses that SDK.
@@ -30,8 +30,8 @@ the artifact version and redacted evidence.
 
 | What you need | Files to open |
 | --- | --- |
-| Pick the right workflow | [Game Integration skill](./protocol/game-integration/SKILL.md) · [raw skill at the reviewed commit](https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/c3ab507583f7d211d0252ade4f05ee298c65dfba/protocol/game-integration/SKILL.md) |
-| Browser Game SDK and `RoomClient` | [`@randseed/game-sdk` on npm](https://www.npmjs.com/package/@randseed/game-sdk) · [public multiplayer migration guide](./protocol/ai-multiplayer-migration.md). Check the types exported by the package version resolved in your game's lockfile. |
+| Pick the right workflow | [Game Integration skill](./protocol/game-integration/SKILL.md) · [raw skill at the reviewed commit](https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/41179099cf0f564b38da0e6d66cb6bcd4f389350/protocol/game-integration/SKILL.md) |
+| Browser Game SDK and `RoomClient` | [`@randseed/game-sdk` on npm](https://www.npmjs.com/package/@randseed/game-sdk) · [public multiplayer migration guide](./protocol/ai-multiplayer-migration.md). Check the types exported by the package version resolved in your game's lockfile. See [startup and browser migration](./protocol/room-host-v1.md#startup-and-browser-migration). Browser observation defaults to v1. Opt in to `observationProtocol: 2` only in isolated Dev Preview with v2 admission enabled. The host’s Room Host HTTP v1 and optional Session Stream v1 contracts are independent of this browser setting. |
 | Node.js Server SDK | [Guide](./node/README.md) · [authoritative Room example](./node/examples/authoritative-room.mjs) |
 | Rust Server SDK | [Guide](./rust/randseed-game-sdk/README.md) · [authoritative Room example](./rust/randseed-game-sdk/examples/authoritative_room.rs) |
 | Room Host protocol and checks | [Room Host v1](./protocol/room-host-v1.md) · [local preflight](./protocol/room-preflight.md) · [CLI source](./node/bin/room-check.mjs) · [SDK integration and Sandbox acceptance](./protocol/sdk-integration-self-check-prompt.md) |
