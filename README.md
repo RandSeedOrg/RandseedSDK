@@ -1,13 +1,76 @@
 # RandSeed SDKs
 
-**For AI-assisted game integration, start with the
-[RandSeed Game Integration skill](./protocol/game-integration/SKILL.md).
-It selects the applicable multiplayer, data, SDK audit, or Sandbox workflow.**
-
 This repository contains the public game-server SDKs, their shared room-host
 protocol, examples, and cross-language compatibility fixtures. It does not
 contain RandSeed's private platform services, Durable Objects, authentication,
 or deployment implementation.
+
+## Integrate a RandSeed game with AI
+
+Copy this prompt into your coding assistant from your game's repository.
+
+```text
+Help me integrate or audit this game for RandSeed. Inspect its source,
+lockfiles, and build to identify its deployment mode and resolved SDK versions.
+Start with this pinned public copy of the RandSeed Game Integration skill.
+https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/c3ab507583f7d211d0252ade4f05ee298c65dfba/protocol/game-integration/SKILL.md
+Open the applicable guides relative to the skill URL. Use the installed
+@randseed/game-sdk types for the browser. Use the Node.js or Rust Server SDK
+guide when the game's server uses that SDK.
+
+For a Room game, run doctor, validate, and integration with the CLI from the
+SDK's protocol/room-preflight.md against my disposable local artifact with
+synthetic data. Read RANDSEED_GAME_ID and PORT from the environment the
+platform injects in deployed games. Never hardcode those values. Use private
+Room opt-in only for a compatible host. Mark Room checks N/A for a static
+single-player game without a Room. Verify target-host behavior only in
+authorized Preview. Do not deploy. Report PASS, FAIL, UNVERIFIED, or N/A with
+the artifact version and redacted evidence.
+```
+
+| What you need | Files to open |
+| --- | --- |
+| Pick the right workflow | [Game Integration skill](./protocol/game-integration/SKILL.md) · [raw skill at the reviewed commit](https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/c3ab507583f7d211d0252ade4f05ee298c65dfba/protocol/game-integration/SKILL.md) |
+| Browser Game SDK and `RoomClient` | [`@randseed/game-sdk` on npm](https://www.npmjs.com/package/@randseed/game-sdk) · [public multiplayer migration guide](./protocol/ai-multiplayer-migration.md). Check the types exported by the package version resolved in your game's lockfile. |
+| Node.js Server SDK | [Guide](./node/README.md) · [authoritative Room example](./node/examples/authoritative-room.mjs) |
+| Rust Server SDK | [Guide](./rust/randseed-game-sdk/README.md) · [authoritative Room example](./rust/randseed-game-sdk/examples/authoritative_room.rs) |
+| Room Host protocol and checks | [Room Host v1](./protocol/room-host-v1.md) · [local preflight](./protocol/room-preflight.md) · [CLI source](./node/bin/room-check.mjs) · [SDK integration and Sandbox acceptance](./protocol/sdk-integration-self-check-prompt.md) |
+
+### Run local Room preflight
+
+In a RandseedSDK checkout with Node.js 20+ and port `8080` free, run
+`npm ci` from the repository root. Set a synthetic local ID and start one
+server. The Rust example also requires Rust and Cargo.
+
+```sh
+export RANDSEED_GAME_ID=local-game PORT=8080
+# Node.js example
+node node/examples/authoritative-room.mjs
+# For the Rust example, use this command instead
+# cargo run --locked -p randseed-game-sdk --example authoritative_room
+```
+
+In a second terminal at the same checkout root, use the same ID and port.
+
+```sh
+export RANDSEED_GAME_ID=local-game PORT=8080
+node node/bin/room-check.mjs doctor
+node node/bin/room-check.mjs validate
+node node/bin/room-check.mjs integration
+```
+
+For game acceptance, start your own disposable entrypoint or unpacked runtime
+artifact instead of an SDK example. Use synthetic players and options without
+credentials or real player data. If your installed SDK includes the CLI, use
+`./node_modules/.bin/randseed-room` with the same subcommands. In deployed games,
+read `RANDSEED_GAME_ID` and `PORT` from the environment injected by the platform.
+
+Local preflight covers health, identity, manifest, and lifecycle. Target-host
+compatibility stays `UNVERIFIED` until checked in authorized Preview with the
+actual game artifact. For a private Room, confirm the host sends the active
+roster through Join, Leave, assigned-seat rejoin, and the final empty roster,
+and delivers only each authenticated recipient's view. A host that omits the
+required roster blocks release.
 
 ## Supported server languages & Fixed Runtimes
 
@@ -21,18 +84,8 @@ or deployment implementation.
 
 Full-stack games declare `backend.runtime` (`rust`, `go`, `cpp`, `nodejs-22`, `nodejs-24`, or `dotnet-8`) and `backend.entrypoint` in `randseed.fullstack.json` and package their compiled Linux `x86_64` binary or single-file ESM bundle into `code.tar.gz` (`r2://runtime-packages/<gameId>/sha256-<sha256>.tar.gz`). The platform Play Worker mounts fixed base runtime images and executes the uploaded package inside an isolated non-root container without per-game Docker image builds or Worker redeployments.
 
-The browser Game SDK is published on npm as
-[`@randseed/game-sdk`](https://www.npmjs.com/package/@randseed/game-sdk).
-Use the [browser Room SDK guide](https://github.com/RandSeedOrg/Gamecreator/blob/dev/docs/guides/game-room-sdk.md)
-to select an API compatible with the target host. The browser SDK owns its
-connection and observation acknowledgements, and the Server SDK owns the
-container's Room Host transport. Use the [Room preflight](./protocol/room-preflight.md)
-locally, then validate the packaged game and its host in Preview. With the
-Server SDK installed and your disposable local game running, run
-`./node_modules/.bin/randseed-room doctor`.
-
-AI prompt: “Run `randseed-room doctor`, `validate`, and `integration` against my
-disposable local game, and report local results and target-host status.”
+The browser SDK owns its connection and observation acknowledgements, and
+the Server SDK owns the container's Room Host transport.
 
 The Creator Portal's server SDK summary is sourced from
 [`metadata/gamecreator-server-sdk-guide.json`](./metadata/gamecreator-server-sdk-guide.json).
@@ -42,10 +95,6 @@ verifies its environment-specific audience and source workflow, then uses its
 own GitHub App to notify Gamecreator. Gamecreator fetches the guide data and
 opens a pull request only when the displayed data changes. No PAT is stored in
 this repository.
-
-Verify private routing against the resolved SDK artifact and the target host.
-The target host must send the trusted active roster on private lifecycle
-callbacks, including an empty roster after the final player leaves.
 
 ## Server SDK capabilities
 
