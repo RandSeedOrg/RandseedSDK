@@ -7,7 +7,11 @@
   "engines": {
     "node": ">=20"
   },
+  "bin": {
+    "randseed-room": "node/bin/room-check.mjs"
+  },
   "files": [
+    "node/bin/room-check.mjs",
     "node/README.md",
     "node/payment.md",
     "node/dist",

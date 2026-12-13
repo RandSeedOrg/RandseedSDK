@@ -27,7 +27,12 @@ Use the [browser Room SDK guide](https://github.com/RandSeedOrg/Gamecreator/blob
 to select an API compatible with the target host. The browser SDK owns its
 connection and observation acknowledgements, and the Server SDK owns the
 container's Room Host transport. Use the [Room preflight](./protocol/room-preflight.md)
-locally, then validate the packaged game and its host in Preview.
+locally, then validate the packaged game and its host in Preview. With the
+Server SDK installed and your disposable local game running, run
+`./node_modules/.bin/randseed-room doctor`.
+
+AI prompt: “Run `randseed-room doctor`, `validate`, and `integration` against my
+disposable local game, and report local results and target-host status.”
 
 The Creator Portal's server SDK summary is sourced from
 [`metadata/gamecreator-server-sdk-guide.json`](./metadata/gamecreator-server-sdk-guide.json).
