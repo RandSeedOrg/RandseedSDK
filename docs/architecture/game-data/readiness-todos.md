@@ -652,3 +652,31 @@ Commit locally with TODO CP-01. The delivery branch is task/shared-review-1213.
   measured lines, documentation and regression evidence. Planner repeats
   on the delivered snapshot, checks rendered copy vs source, public URL
   availability and negative regressions for missing in-block docs.
+
+### CP-01 local acceptance
+
+Builder prompt committed 124d0f1072f4ed7923295285108010cad62f63eb
+on the assigned b03d108 snapshot. Planner imported that commit after tracker
+88a764ae73b960bb74ef44aa30652d270319d249. Verified integrated HEAD
+0f59673550a0f50d4f882fb5b4250001ebeec5ae. Delta review covers README.md
+(57 lines), node/test/readme-prompt.test.mjs (33) and this tracker only.
+No changes to runtime, API contracts, language status or deployment.
+
+- Builder and Planner passed the focused test, diff check, shared fixtures,
+  11 local links, homepage navigation including nine legacy anchors, and
+  rendered Markdown checks. The single MarkdownIt plaintext block matches
+  the source text exactly (1,560 UTF-8 bytes). An unmodified temporary copy
+  passed. Moving each URL outside the block failed all five negative cases
+  with the expected missing-link error.
+- The four anonymous raw GitHub GETs returned HTTP 200, matching the four
+  origin/main files byte for byte. The public npm registry GET returned
+  HTTP 200 with browser API docs in its readme field. The prompt requires
+  verification against installed versions. Public main can differ from
+  the unpublished local Skill, self-check and server reference.
+- Offline npm ci and TypeScript build passed. The first sandboxed npm test
+  stalled with child test failures and was stopped. The authorized host run
+  on the same checkout passed all 141 tests across five suites with no skips.
+
+Accepted for local fast-forward to task/shared-review-1213. No live GitHub
+button, AI session in a separate game, Sandbox or release was exercised.
+Remote changes, external review and publication need separate authorization.
