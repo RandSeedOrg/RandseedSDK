@@ -1,5 +1,9 @@
 # RandSeed Game Server SDK for Go
 
+**To be supported.** This guide documents the Go reference implementation and
+existing integrations. For a new game server, use [Node.js/TypeScript](../node/README.md)
+or [Rust](../rust/randseed-game-sdk/README.md).
+
 The `roomhost` package implements the RandSeed room-host v1 HTTP/JSON
 protocol. It provides typed lifecycle requests and responses, an HTTP handler,
 a default-port server runner, and deterministic `ChaCha20Rng` / `DeriveSeed`
@@ -7,17 +11,16 @@ a default-port server runner, and deterministic `ChaCha20Rng` / `DeriveSeed`
 
 ## Install
 
-From a Go module, install the package with:
+For reference, the published `v0.1.0` module used this installation command.
 
 ```sh
 go get github.com/randseedorg/randseedsdk/go/roomhost@v0.1.0
 ```
 
 The package import path is
-`github.com/randseedorg/randseedsdk/go/roomhost`. This released `v0.1.0` does
-not include the private-view additions described below. They remain pending
-review and are not usable from this release until a later module version is
-published; the checkout tests validate the unreleased source only.
+`github.com/randseedorg/randseedsdk/go/roomhost`. The `v0.1.0` release predates
+the private-view additions below. Those instructions and tests describe the
+checkout source. Verify the resolved version for any existing integration.
 
 ## Run the counter example
 

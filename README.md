@@ -1,9 +1,8 @@
 # RandSeed SDKs
 
-This repository contains the public game-server SDKs, their shared room-host
-protocol, examples, and cross-language compatibility fixtures. It does not
-contain RandSeed's private platform services, Durable Objects, authentication,
-or deployment implementation.
+RandSeed supports Node.js/TypeScript and Rust for game servers. This repository
+contains those SDKs, the shared room-host protocol, examples, and cross-language
+compatibility fixtures.
 
 ## Integrate a RandSeed game with AI
 
@@ -14,8 +13,10 @@ Help me integrate or audit this game for RandSeed. Inspect its source,
 lockfiles, and build to identify its deployment mode and installed SDKs.
 Start with the public RandSeed Game Integration skill (documentation only).
 https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/game-integration/SKILL.md
-Use the installed npm @randseed/game-sdk types for the browser. For Node.js
-servers, verify the public repository URL and reviewed commit in the game
+Use the installed npm @randseed/game-sdk types for the browser. For new servers,
+use Node.js/TypeScript or Rust. Go, .NET/C#, and C++ are To be supported. If the
+game already uses one of them, audit its actual artifacts and host behavior.
+For Node.js servers, verify the public repository URL and reviewed commit in the
 lockfile and check the installed APIs and CLI. Open the relevant guides
 relative to the skill URL.
 
@@ -131,12 +132,21 @@ required roster blocks release.
 | Language | SDK location | `backend.runtime` | Install and verify |
 | --- | --- | --- | --- |
 | Node.js / TypeScript | [Node.js guide](./node/README.md) | `nodejs-22` / `nodejs-24` | Install from the public Git repository root at a reviewed full commit SHA. |
-| Go | [`go/`](./go/) | `go` (shared `native` image) | `go get github.com/randseedorg/randseedsdk/go/roomhost@v0.1.0`; `go test ./...` |
 | Rust | [Rust guide](./rust/randseed-game-sdk/README.md) | `rust` (shared `native` image) | Use a pinned Cargo Git dependency or a pinned checkout. |
-| C# | [`dotnet/`](./dotnet/) | `dotnet-8` | `dotnet run --project dotnet/verification` |
-| C++ | [`cpp/`](./cpp/) | `cpp` (shared `native` image) | See the CMake build instructions in [`cpp/README.md`](./cpp/README.md). |
 
-Full-stack games declare `backend.runtime` (`rust`, `go`, `cpp`, `nodejs-22`, `nodejs-24`, or `dotnet-8`) and `backend.entrypoint` in `randseed.fullstack.json` and package their compiled Linux `x86_64` binary or single-file ESM bundle into `code.tar.gz` (`r2://runtime-packages/<gameId>/sha256-<sha256>.tar.gz`). The platform Play Worker mounts fixed base runtime images and executes the uploaded package inside an isolated non-root container without per-game Docker image builds or Worker redeployments.
+Go, .NET/C#, and C++ are **To be supported**. Each directory contains source,
+examples, and compatibility guidance for existing integrations. See the
+[Go](./go/README.md), [.NET/C#](./dotnet/README.md), and [C++](./cpp/README.md)
+reference guides.
+
+Full-stack games declare `backend.runtime` and `backend.entrypoint` in
+`randseed.fullstack.json`. Use a runtime from the table for new projects.
+Existing manifests may use the `go`, `dotnet-8`, or `cpp` runtime identifiers.
+Package the compiled Linux `x86_64` binary or single-file ESM bundle into
+`code.tar.gz` (`r2://runtime-packages/<gameId>/sha256-<sha256>.tar.gz`). The
+platform Play Worker mounts fixed base runtime images and executes the uploaded
+package inside an isolated non-root container without per-game Docker image
+builds or Worker redeployments.
 
 The browser SDK owns its connection and observation acknowledgements, and
 the Server SDK owns the container's Room Host transport.
@@ -152,17 +162,18 @@ this repository.
 
 ## Server SDK capabilities
 
-- **Authoritative multiplayer lifecycle** across Node.js/TypeScript, Go, Rust,
-  C#, and C++.
-- **Deterministic VRF root seed and `ChaCha20Rng`** across all five backend
-  SDKs (`options.randomSeed` + SHA-256 domain-separated `deriveSeed` + validated
+The supported Node.js/TypeScript and Rust SDKs provide the following capabilities.
+
+- **Authoritative multiplayer lifecycle** for room startup, ticks, joins,
+  leaves, and match completion.
+- **Deterministic VRF root seed and `ChaCha20Rng`** (`options.randomSeed` +
+  SHA-256 domain-separated `deriveSeed` + validated
   `{ seedHex, stream, wordPos }` JSON cursor snapshots), with `options.seed` and
   `Mulberry32` retained for legacy compatibility.
 - **Stateful low-latency sessions** with checkpoint hydration and deterministic
   replay in the Node.js and Rust SDKs.
-- **Room-host private per-seat views** in Node.js, Rust, and Go, with exact
-  roster coverage, fail-closed validation, and no canonical-state fallback. Go
-  support is HTTP lifecycle only; it does not add `/stream` or Agent APIs.
+- **Room-host private per-seat views** with exact roster coverage and fail-closed
+  validation. The host delivers each view only to its authenticated recipient.
 - **Agent contracts and action receipts** remain Node.js and Rust capabilities.
 - **Versioned Result Units and metrics** for round, stage, and match outcomes.
 - **Structured failures** in Node.js and Rust with stable error codes,
@@ -192,10 +203,10 @@ consequence of omitting it. See [interface priorities](./protocol/sdk-integratio
 | Capability | Interface used by game code | Priority and impact |
 | --- | --- | --- |
 | Browser Room connection | The browser Game SDK's `RoomClient` receives authoritative state and sends player actions. | `required` for browser Room games. A failed connection can leave players without an initial snapshot or working actions. |
-| Room lifecycle (all five languages) | Implement `GameServer` in [Node.js](./node/README.md), [`roomhost.GameServer`](./go/README.md), [`GameServer`](./rust/randseed-game-sdk/README.md), [`IGameServer`](./dotnet/README.md), or [`randseed::Game`](./cpp/README.md). These provide the manifest, init, tick, join/leave, and game-over callbacks, plus trusted commands where implemented. | `required` for Room games. Missing or broken core callbacks can prevent room startup, actions, or match completion. |
-| Deterministic randomness (all five) | Use `ChaCha20Rng` and `deriveSeed` with the host-injected `options.randomSeed`. The platform obtains the VRF seed and game code consumes it through library APIs. | `required` when simulation or replay depends on seeded random outcomes. Replaying the same inputs can produce different results without deterministic randomness. |
+| Room lifecycle | Implement `GameServer` in [Node.js](./node/README.md) or [Rust](./rust/randseed-game-sdk/README.md). These provide the manifest, init, tick, join/leave, and game-over callbacks, plus trusted commands where implemented. | `required` for Room games. Missing or broken core callbacks can prevent room startup, actions, or match completion. |
+| Deterministic randomness | Use `ChaCha20Rng` and `deriveSeed` with the host-injected `options.randomSeed`. The platform obtains the VRF seed and game code consumes it through library APIs. | `required` when simulation or replay depends on seeded random outcomes. Replaying the same inputs can produce different results without deterministic randomness. |
 | Session Stream (Node.js, Rust) | WebSocket `/stream` with `hydrate` and `step`. Tick results may include `actionResults`. See [Session Stream v1](./protocol/session-stream-v1.md). | `required` if the game relies on Stream for core gameplay or recovery. `optional` when HTTP covers those needs and Stream adds a lower-latency transport. |
-| Result Units (all five) | Declare `resultDefinition` in the manifest and return `resultUnits` from lifecycle callbacks to emit validated result events. | `recommended` for secondary reporting. The reporting pipeline misses those events if the game omits the interface. |
+| Result Units | Declare `resultDefinition` in the manifest and return `resultUnits` from lifecycle callbacks to emit validated result events. | `recommended` for secondary reporting. The reporting pipeline misses those events if the game omits the interface. |
 | Game-owned data (Node.js, Rust) | `platform.data` reads and writes durable documents for the game and environment. The target host must have `GAME_DATA_STORE_ENABLED=true`. | `required` when used. Unavailable storage prevents durable loads and saves. A room-memory fallback can lose progress, inventory, and rankings on restart or release. |
 | Agent integration (Node.js, Rust) | Host-facing `GameServer` callbacks and `/agent/capabilities`, `/agent/player-contract`, and `/agent/player-view`. | `optional` when Agent assistance is an enhancement. It adds features such as Copilot while baseline gameplay remains intact without it. |
 | Room services (Node.js, Rust) | `PlatformClient` provides `sql`, `kvGet`/`kvPut`/`kvDelete`, `broadcast`, `send`, and `getPlayers`. Room storage scope is described below. | `required` when a core operation depends on a service. `recommended` when it supports secondary features, such as a status panel that would lose its live online-player list. |
@@ -203,7 +214,7 @@ consequence of omitting it. See [interface priorities](./protocol/sdk-integratio
 
 ## Room-host protocol
 
-All server SDKs implement the shared HTTP/JSON room lifecycle:
+The supported server SDKs implement the shared HTTP/JSON room lifecycle.
 
 | Interface | Capability |
 | --- | --- |
@@ -241,12 +252,11 @@ may start a match; `maxPlayers` is the room's seat capacity, not a required
 fill target. If the roster must be a fixed size, set both values to that size.
 A zero-player start is unsupported; a solo game uses `minPlayers: 1`.
 Additional players can join after startup only while the game reports
-`joinable: true` and seats remain below `maxPlayers`. Node.js, Rust, Go, and .NET
-SDKs enforce manifest roster bounds at `/init`; C++ currently validates only
-generic roster constraints. Gamecreator also enforces manifest bounds
-platform-side; the platform owns matchmaking and startup timing. This start
-threshold is separate from `wait_for_ready`, which coordinates the
-existing roster between completed and next matches.
+`joinable: true` and seats remain below `maxPlayers`. The supported SDKs enforce
+manifest roster bounds at `/init`. Gamecreator also enforces those bounds and
+owns matchmaking and startup timing. This start threshold is separate from
+`wait_for_ready`, which coordinates the existing roster between completed and
+next matches.
 
 For startup, disconnect, reconnect, game-state retention, private views, and
 next-match behavior, see
@@ -287,7 +297,7 @@ Read the [version 1 protocol](./protocol/room-host-v1.md). Every language
 implementation in this repository is tested against the shared
 [room-host fixture](./protocol/fixtures/room-host-v1.json), including
 deterministic `ChaCha20Rng`, `deriveSeed`, and legacy `Mulberry32` vectors.
-Node.js, Rust, and Go also validate the same
+Node.js, Rust, and the Go reference implementation also validate the same
 [private-view vectors](./protocol/fixtures/room-host-private-v1.json). Result Unit
 declarations and events are also validated
 against the shared [Result Unit fixture](./protocol/fixtures/game-result-event-v1.json).
@@ -296,8 +306,8 @@ Stateful WebSocket recovery and action receipt behavior follow
 [stream fixture](./protocol/fixtures/session-stream-v1.json). Stable SDK error
 codes and retryability are defined in the shared
 [error fixture](./protocol/fixtures/sdk-error-codes-v1.json).
-All server languages expose optional `resultDefinition` and `resultUnits`
-fields; emitting an event does not itself persist or archive it.
+The shared protocol defines optional `resultDefinition` and `resultUnits`
+fields. Verify persistence or archival independently of event emission.
 
 The room host owns scheduling, authoritative persistence, player identity,
 and recovery. Game code must calculate from the supplied state and context;

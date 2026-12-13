@@ -10,6 +10,11 @@ deployment mode, installed SDKs, and requested capabilities. Read the
 applicable guides and use contracts and types matching the installed
 artifacts. The skill on `main` is a documentation entry point.
 
+For new game servers, use [Node.js/TypeScript](../../node/README.md) or
+[Rust](../../rust/randseed-game-sdk/README.md). Go, .NET/C#, and C++ are
+**To be supported**. For an existing integration in one of those languages,
+use its reference docs and verify the resolved artifacts and target host.
+
 For the browser, use the npm `@randseed/game-sdk` resolved by the game. For
 Node.js servers, follow the [Git installation and migration guide](../../node/README.md#install-from-github).
 Check that the game lockfile resolves `@randseed/server-sdk` to the public

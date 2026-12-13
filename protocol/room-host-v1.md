@@ -5,6 +5,11 @@ host and a game-server container. It uses UTF-8 JSON over HTTP. Object keys in
 the wire format are camelCase. A host invokes the container; browsers must use
 the browser `RoomClient`, not call these endpoints directly.
 
+Use [Node.js/TypeScript](../node/README.md) or [Rust](../rust/randseed-game-sdk/README.md)
+for new server SDK integrations. Go, .NET/C#, and C++ are **To be supported**.
+Implementation details for those languages describe reference code and help
+verify compatibility for existing integrations.
+
 ## Endpoints
 
 | Method | Path | Request | Response |
@@ -33,9 +38,9 @@ the recipient seat directly.
 In deployed containers, `gameId` is the platform-assigned RandSeed Game ID, not
 an SDK package name, repository name, runtime release, or a value guessed by
 the game. Valid IDs match `^[A-Za-z0-9_-]{1,64}$`. Node reads
-`RANDSEED_GAME_ID`; Rust runner examples read the same environment variable (or callers pass the
-platform value to the router); Go reads `HandlerOptions.GameID` or
-`GameIDProvider`. `/health` checks that this identity is present and valid.
+`RANDSEED_GAME_ID`. Rust runner examples read the same variable, or callers pass
+the platform value to the router. The Go reference reads `HandlerOptions.GameID`
+or `GameIDProvider`. `/health` checks that this identity is present and valid.
 `/manifest` independently checks and returns the game configuration. Check both:
 a healthy process does not prove that its manifest is usable, and a valid
 manifest does not prove that the target platform rollout is enabled.
@@ -130,10 +135,11 @@ roster and preserve that admission set across checkpoints, replay, restart, and
 restore. The active roster alone drives callbacks, input authorization, and
 recipient projections; retained seats MUST NOT be added to callback rosters or
 private views. A reconnect may produce `onPlayerJoin` with the resulting active
-roster, without allocating a duplicate seat. Node.js, Rust, Go, and .NET SDKs
-enforce manifest roster bounds at `/init`; C++ currently validates only
-generic roster constraints. Gamecreator also enforces manifest bounds
-platform-side. Matchmaking and startup timing belong to the host/platform.
+roster, without allocating a duplicate seat. Node.js and Rust enforce manifest
+roster bounds at `/init`. The Go and .NET/C# references also enforce those
+bounds. The C++ reference validates only generic roster constraints. Gamecreator
+also enforces manifest bounds platform-side. Matchmaking and startup timing
+belong to the host/platform.
 `wait_for_ready` is a separate post-match policy and uses the completed match's
 full assigned roster to decide when to start the next match.
 
@@ -267,10 +273,10 @@ coverage and resource limits; it cannot judge whether a game author classified
 the data correctly. Do not expose `/manifest` or lifecycle endpoints as a
 browser player API.
 
-Node.js, Rust, and Go implement these HTTP lifecycle checks. In the Node SDK,
-private HTTP roster validation happens before the game callback; callback code
-cannot repair a missing request roster. Go support here is limited to the HTTP
-room lifecycle; this does not add Go `/stream`, Agent, or other capabilities.
+Node.js and Rust implement these HTTP lifecycle checks. In the Node SDK,
+private HTTP roster validation happens before the game callback and requires a
+request roster. The Go reference implements private views for the HTTP room
+lifecycle, with no `/stream` or Agent endpoints.
 Rust retains existing public `GameManifest` struct literal compatibility and
 emits the optional explicit `playerViewSchemaVersion: 1` when a private
 manifest is serialized.

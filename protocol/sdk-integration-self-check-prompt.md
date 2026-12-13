@@ -5,9 +5,11 @@
 <a id="prompt"></a>
 
 > Inspect this game's source, lockfiles, and build. Follow the RandSeed Game
-> Integration skill for its resolved SDKs. Run the shared SDK adoption scan
-> below when available. Report its code evidence separately from what this
-> game needs and what you verify on the target host. For a new private Room,
+> Integration skill for its resolved SDKs. Use Node.js/TypeScript or Rust for a
+> new game server. Go, .NET/C#, and C++ are **To be supported**. Audit existing
+> integrations against their actual artifacts and host. Run the shared SDK
+> adoption scan below when available. Report its code evidence separately from
+> what this game needs and what you verify on the target host. For a new private Room,
 > use the matching authoritative template and opt in to the active roster.
 > For a Room game, run `randseed-room doctor`, `validate`, and `integration` on your own
 > disposable local artifact. Check startup, reconnect, critical actions, and
@@ -114,8 +116,8 @@ check in the [game data integration guide](./game-data-integration.md#required-p
   full commit SHA from the game lockfile. Verify the installed API exports,
   declarations, and CLI path. The documentation revision, a moving branch,
   a package version such as `0.0.0-git`, or a Gamecreator workspace cannot
-  stand in for this evidence. For other server SDKs, record the resolved
-  package version or Git revision as applicable.
+  stand in for this evidence. For Rust and existing integrations in other
+  languages, record the resolved package version or Git revision as applicable.
 - If a Node game uses an old lockfile or the npm registry package, follow the
   [Git migration steps](../node/README.md#install-from-github). Pin a reviewed
   commit, commit the updated dependency and lockfile, run `npm ci`, and
@@ -180,10 +182,9 @@ check in the [game data integration guide](./game-data-integration.md#required-p
 
 ### 3. Audit the server SDK and Room contract (only when applicable)
 
-- Use the SDK language and runtime discovered in the game repository. Check
-  the matching official SDK guide, protocol, types, manifest, and build
-  artifact; do not rely on a language-specific assumption or copy another
-  game's implementation.
+- Audit the SDK language and runtime discovered in the game repository. Check
+  the matching SDK guide or language reference, protocol, types, manifest,
+  and build artifact against the actual integration.
 - For a new private Room on a compatible host, use the
   [Node template](../node/README.md#run-the-authoritative-private-room-template)
   with `playerViewMode: "private"` and `activeRosterVersion: 1`, or the

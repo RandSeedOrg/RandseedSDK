@@ -1,5 +1,9 @@
 # RandSeed .NET Game Server SDK
 
+**To be supported.** This guide documents the .NET/C# reference implementation
+and existing integrations. For a new game server, use [Node.js/TypeScript](../node/README.md)
+or [Rust](../rust/randseed-game-sdk/README.md).
+
 The .NET 8 SDK hosts a game-server implementation over the RandSeed room-host
 HTTP/JSON protocol. It uses only .NET and ASP.NET Core framework libraries.
 
