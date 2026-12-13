@@ -10,9 +10,22 @@ or deployment implementation.
 Copy this prompt into your coding assistant from your game's repository.
 
 ```text
-Help me integrate or audit this game for RandSeed. Inspect its source, lockfiles, and build to identify its deployment mode and resolved SDK versions. Follow the public RandSeed Game Integration skill at https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/c3ab507583f7d211d0252ade4f05ee298c65dfba/protocol/game-integration/SKILL.md and open its applicable guides relative to that URL. Use the installed SDK types for the actual API.
+Help me integrate or audit this game for RandSeed. Inspect its source,
+lockfiles, and build to identify its deployment mode and resolved SDK versions.
+Start with this pinned public copy of the RandSeed Game Integration skill.
+https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/c3ab507583f7d211d0252ade4f05ee298c65dfba/protocol/game-integration/SKILL.md
+Open the applicable guides relative to the skill URL. Use the installed
+@randseed/game-sdk types for the browser. Use the Node.js or Rust Server SDK
+guide when the game's server uses that SDK.
 
-For a Room game, run doctor, validate, and integration with the CLI from the SDK's protocol/room-preflight.md against my own disposable local artifact with synthetic data. Use private Room opt-in only for a compatible host. Mark Room checks N/A for a static single-player game without a Room. Verify target-host behavior only in authorized Preview. Do not deploy. Report PASS, FAIL, UNVERIFIED, or N/A with the artifact version and redacted evidence.
+For a Room game, run doctor, validate, and integration with the CLI from the
+SDK's protocol/room-preflight.md against my disposable local artifact with
+synthetic data. Read RANDSEED_GAME_ID and PORT from the environment the
+platform injects in deployed games. Never hardcode those values. Use private
+Room opt-in only for a compatible host. Mark Room checks N/A for a static
+single-player game without a Room. Verify target-host behavior only in
+authorized Preview. Do not deploy. Report PASS, FAIL, UNVERIFIED, or N/A with
+the artifact version and redacted evidence.
 ```
 
 | What you need | Files to open |
@@ -33,8 +46,8 @@ server. The Rust example also requires Rust and Cargo.
 export RANDSEED_GAME_ID=local-game PORT=8080
 # Node.js example
 node node/examples/authoritative-room.mjs
-# Or, for the Rust example, run this in its place
-cargo run --locked -p randseed-game-sdk --example authoritative_room
+# For the Rust example, use this command instead
+# cargo run --locked -p randseed-game-sdk --example authoritative_room
 ```
 
 In a second terminal at the same checkout root, use the same ID and port.
