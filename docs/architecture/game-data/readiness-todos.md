@@ -699,7 +699,7 @@ Planner owns this tracker. Builder generator owns only the two test files.
 Do not edit other work, push, post or resolve reviews in this slice. Delivery
 to the existing PR follows integrated review. No merge, release or deploy.
 
-- [ ] **R40-01**. In node/test/sdk-adoption.test.mjs (131 to ~136 lines)
+- [x] **R40-01**. In node/test/sdk-adoption.test.mjs (131 to ~136 lines)
   retain the computed-body and report consistency check and also bind the
   report to the independently reviewed v18 SHA-256
   d668f0052f17ea40b9dcc5e1b5ac5ecf5faaecb57e0155103d0faaa5fc024724.
@@ -723,3 +723,20 @@ to the existing PR follows integrated review. No merge, release or deploy.
   lines and each function within 60 lines and three nesting levels.
   Planner verifies integration, full npm test, negative mutations and
   --check against the real reviewed template before updating PR #40.
+
+### R40-01 acceptance
+
+Builder generator committed b7b0c106392dd21876a5ac91005ce65dd794ded8.
+Integrated HEAD 35f0883410d81939d6513abe57035ea43c7a0573 contains the
+two test files unchanged (133 and 137 lines). Focused tests passed 8/8,
+npm test passed 144/144 and shared fixtures matched. The sync script
+passed --check against the actual reviewed v18 template. The opt-in
+Creator comparison ran with the integrated SDK and all 36 checks passed.
+No new dependencies, runtime changes or additional test jobs.
+
+In disposable copies, synthetic scanner drift with a matching new digest
+passed all five old tests and failed the new independent pin. Other
+negative checks caught a disabled --check comparison, wrong extraction,
+skipped workflow version check and skipped scanner boundary check.
+The clean fixture passed. These tests protect scanner parity, without
+validating any target deployment or save retention.
