@@ -41,6 +41,10 @@ struct AuthoritativeCounter;
 
 #[async_trait]
 impl GameServer for AuthoritativeCounter {
+    fn active_roster_v1(&self) -> bool {
+        true
+    }
+
     async fn manifest(&self) -> Result<GameManifest, SdkError> {
         Ok(GameManifest {
             title: "Authoritative Counter".into(),

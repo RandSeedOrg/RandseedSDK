@@ -14,9 +14,9 @@ use crate::stream::{
 };
 use crate::types::{
     validate_game_result_units, validate_player_views, CommandRequest, CommandResult,
-    GameActionResult, GameCommand, GameManifest, GameResult, GameResultEvent, HealthResponse,
-    InitResult, IsGameOverRequest, MatchConfig, PlayerEventRequest, PlayerEventResult,
-    PlayerViewMode, TickContext, TickRequest, TickResult,
+    GameActionResult, GameCommand, GameManifest, GameManifestResponse, GameResult, GameResultEvent,
+    HealthResponse, InitResult, IsGameOverRequest, MatchConfig, PlayerEventRequest,
+    PlayerEventResult, PlayerViewMode, TickContext, TickRequest, TickResult,
 };
 use async_trait::async_trait;
 use axum::{
@@ -66,6 +66,11 @@ pub trait GameServer: Send + Sync + 'static {
     /// Optional stream durability policy (`None` uses platform default by `tickRateHz`).
     fn durability(&self) -> Option<StreamDurability> {
         None
+    }
+
+    /// Require authoritative active membership separate from assigned seats. Private mode only.
+    fn active_roster_v1(&self) -> bool {
+        false
     }
 
     /// Return game metadata for `GET /manifest`.
@@ -416,7 +421,16 @@ async fn handle_manifest<G: GameServer>(
 ) -> impl IntoResponse {
     match get_validated_manifest(&*state.game).await {
         Ok(manifest) => {
-            let mut resp = (StatusCode::OK, Json(manifest)).into_response();
+            let active_roster_v1 = state.game.active_roster_v1();
+            if active_roster_v1 && manifest.player_view_mode != Some(PlayerViewMode::Private) {
+                return map_error_to_response(SdkError::protocol(SdkErrorCode::InvalidManifest))
+                    .into_response();
+            }
+            let body = GameManifestResponse {
+                manifest: &manifest,
+                active_roster_v1,
+            };
+            let mut resp = (StatusCode::OK, Json(body)).into_response();
             resp.headers_mut().insert(
                 "x-randseed-stream-protocol",
                 axum::http::HeaderValue::from_static(STREAM_PROTOCOL_V1),

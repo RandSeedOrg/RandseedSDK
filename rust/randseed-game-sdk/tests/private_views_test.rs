@@ -22,6 +22,8 @@ enum ViewBehavior {
 
 struct PrivateViewGame {
     behavior: ViewBehavior,
+    player_view_mode: Option<PlayerViewMode>,
+    active_roster_v1: bool,
 }
 
 impl PrivateViewGame {
@@ -61,6 +63,10 @@ impl PrivateViewGame {
 
 #[async_trait]
 impl GameServer for PrivateViewGame {
+    fn active_roster_v1(&self) -> bool {
+        self.active_roster_v1
+    }
+
     async fn manifest(&self) -> Result<GameManifest, SdkError> {
         Ok(GameManifest {
             title: "Private fixture".into(),
@@ -70,7 +76,7 @@ impl GameServer for PrivateViewGame {
             tick_rate_hz: 5.0,
             persistent_table: false,
             options_schema: None,
-            player_view_mode: Some(PlayerViewMode::Private),
+            player_view_mode: self.player_view_mode,
             result_definition: None,
         })
     }
@@ -173,10 +179,16 @@ impl GameServer for PrivateViewGame {
 }
 
 async fn start_server(behavior: ViewBehavior) -> (String, JoinHandle<()>) {
-    let router = create_game_router(
-        Arc::new(PrivateViewGame { behavior }),
-        Some("fixture-game_1".into()),
-    );
+    start_server_for_game(PrivateViewGame {
+        behavior,
+        player_view_mode: Some(PlayerViewMode::Private),
+        active_roster_v1: false,
+    })
+    .await
+}
+
+async fn start_server_for_game(game: PrivateViewGame) -> (String, JoinHandle<()>) {
+    let router = create_game_router(Arc::new(game), Some("fixture-game_1".into()));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let task = tokio::spawn(async move {
@@ -211,6 +223,7 @@ async fn real_rust_http_lifecycle_returns_private_views_and_preserves_legacy_wir
         .unwrap();
     assert_eq!(manifest["playerViewMode"], "private");
     assert_eq!(manifest["playerViewSchemaVersion"], 1);
+    assert!(manifest.get("activeRosterVersion").is_none());
 
     let health: Value = client
         .get(format!("{base_url}/health"))
@@ -336,8 +349,24 @@ async fn real_rust_http_lifecycle_returns_private_views_and_preserves_legacy_wir
 
 #[tokio::test]
 async fn actual_gamecreator_host_requests_round_trip_through_rust_http_routes() {
-    let (base_url, task) = start_server(ViewBehavior::Valid).await;
+    let (base_url, task) = start_server_for_game(PrivateViewGame {
+        behavior: ViewBehavior::Valid,
+        player_view_mode: Some(PlayerViewMode::Private),
+        active_roster_v1: true,
+    })
+    .await;
     let client = reqwest::Client::new();
+    let manifest: Value = client
+        .get(format!("{base_url}/manifest"))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(manifest["activeRosterVersion"], 1);
     let fixture: Value = serde_json::from_str(include_str!(
         "../../../protocol/fixtures/gamecreator-room-host-private-requests-v1.json"
     ))
@@ -476,6 +505,52 @@ fn rust_manifest_deserializes_explicit_v1_without_breaking_public_struct_literal
         serde_json::to_value(explicit).unwrap()["playerViewSchemaVersion"],
         1
     );
+}
+
+#[tokio::test]
+async fn public_manifests_omit_active_roster_capability_and_reject_opt_in() {
+    let client = reqwest::Client::new();
+    for (active_roster_v1, status) in [
+        (false, reqwest::StatusCode::OK),
+        (true, reqwest::StatusCode::INTERNAL_SERVER_ERROR),
+    ] {
+        let (base_url, task) = start_server_for_game(PrivateViewGame {
+            behavior: ViewBehavior::Valid,
+            player_view_mode: None,
+            active_roster_v1,
+        })
+        .await;
+        let response = client
+            .get(format!("{base_url}/manifest"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status);
+        let body: Value = response.json().await.unwrap();
+        assert!(body.get("activeRosterVersion").is_none());
+        if active_roster_v1 {
+            assert_eq!(body["code"], "INVALID_MANIFEST");
+        }
+        task.abort();
+    }
+}
+
+#[test]
+fn manifest_active_roster_v1_accepts_only_version_one_with_private_views() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../protocol/fixtures/room-host-private-v1.json"
+    ))
+    .unwrap();
+    let mut private = fixture["manifestCases"][1]["manifest"].clone();
+    private["activeRosterVersion"] = json!(1);
+    assert!(serde_json::from_value::<GameManifest>(private.clone()).is_ok());
+    for version in [json!(null), json!(2), json!("1"), json!(true)] {
+        private["activeRosterVersion"] = version;
+        assert!(serde_json::from_value::<GameManifest>(private.clone()).is_err());
+    }
+    let mut public = fixture["manifestCases"][0]["manifest"].clone();
+    public["activeRosterVersion"] = json!(1);
+    assert!(serde_json::from_value::<GameManifest>(public).is_err());
 }
 
 #[test]
