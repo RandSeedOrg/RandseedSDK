@@ -57,6 +57,8 @@ test("static games use the v18 marks and only explicitly supplied browser artifa
   const generated = readFileSync(new URL("../../protocol/sdk-adoption.generated.cjs", import.meta.url), "utf8");
   const scanner = generated.slice(generated.indexOf("const fs ="), generated.indexOf("\nmodule.exports = {")).trimEnd() + "\n";
   assert.equal(report.sourceSha256, createHash("sha256").update(scanner).digest("hex"));
+  // SHA-256 of the reviewed Gamecreator v18 sdk_adoption_report body, deindented with one final LF.
+  assert.equal(report.sourceSha256, "d668f0052f17ea40b9dcc5e1b5ac5ecf5faaecb57e0155103d0faaa5fc024724");
   assert.equal(report.fullstack, false);
   assert.equal(report.items.length, 13);
   assert.equal(mark(report, "browser.runtime_handshake"), "detected");
