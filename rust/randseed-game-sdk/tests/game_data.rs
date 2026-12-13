@@ -6,6 +6,8 @@ use randseed_game_sdk::{
 };
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 #[tokio::test]
 async fn game_data_v1_uses_versioned_shapes_and_sanitized_errors() {
@@ -171,4 +173,59 @@ async fn game_data_v1_uses_versioned_shapes_and_sanitized_errors() {
         .await,
         Err(SdkError::Validation(_))
     ));
+}
+
+#[tokio::test]
+async fn disabled_game_data_response_explains_the_required_host_setting() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let host_calls = Arc::clone(&calls);
+    let router = Router::new().route(
+        "/platform.data/get",
+        post(move |Json(body): Json<Value>| async move {
+            host_calls.fetch_add(1, Ordering::Relaxed);
+            let code = if body["request"]["id"] == "disabled" {
+                "GAME_DATA_DISABLED"
+            } else {
+                "GAME_DATA_UNAVAILABLE"
+            };
+            (
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({"success": false, "code": code, "message": "private backend details"})),
+            )
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}/platform.data", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let data =
+        PlatformClient::with_vhost_map(HashMap::from([("platform.data".into(), endpoint)])).data();
+
+    let error = data.get("scores", "disabled").await.unwrap_err();
+    assert!(matches!(error, SdkError::PlatformData { status: 503, .. }));
+    assert_eq!(error.platform_data_code(), Some("GAME_DATA_DISABLED"));
+    assert!(!error.retryable());
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+    for message in [error.to_string(), error.creator_message()] {
+        assert!(message.contains("Durable game data is unavailable."));
+        assert!(message.contains("GAME_DATA_STORE_ENABLED=true on the target host"));
+        assert!(
+            message.contains("Data kept only in room memory can be lost on restart or release.")
+        );
+        assert!(!message.contains("private backend details"));
+    }
+
+    let unavailable = data.get("scores", "unavailable").await.unwrap_err();
+    assert_eq!(
+        unavailable.platform_data_code(),
+        Some("GAME_DATA_UNAVAILABLE")
+    );
+    assert!(unavailable.retryable());
+    assert_eq!(
+        unavailable.to_string(),
+        "Game data request failed (HTTP 503, GAME_DATA_UNAVAILABLE)."
+    );
+    assert!(!unavailable
+        .creator_message()
+        .contains("GAME_DATA_STORE_ENABLED"));
+    assert_eq!(calls.load(Ordering::Relaxed), 2);
 }
