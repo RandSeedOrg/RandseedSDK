@@ -527,3 +527,20 @@ details via maintained guides, with no implication of actual deployment.
 Verify links and fixtures and <=300 changed lines. Planner reviews home,
 follows the linked AI path, checks old heading links, runs the documented
 scanner from the dedicated guide and re-verifies language metadata.
+
+### LA-04 navigation lock
+
+The reference is a faithful relocation of the prior command and interface
+details. The Skill may include a brief reference link and retain the short
+Sandbox navigation details from the old homepage (compatible Creator and Play,
+Publish > Version History when ready, build marks vs current host, disabled
+contact owner, unverified reload, enabled still test). Keep this near the
+scanner instructions so the AI can follow it. Keep the direct priority
+examples and public Skill URL on the homepage itself. One compact HTML line
+can preserve a group of old anchors beside the relevant navigation.
+The historical heading with & uses supported-server-languages--fixed-runtimes.
+Use /tmp/rs-home-navigate-1213.mjs for precise anchor checks. The landing
+page should stay very short (~35-42 lines is fine). Include the clickable
+links to the scan, skill, full interface matrix and persistence check,
+alongside human-readable guidance. Use git diff --cached --numstat before
+committing to keep LA-04 within 300 lines including deletions.
