@@ -588,3 +588,67 @@ generated guide and tests. See its sandbox-sdk-feedback-todos.md checkpoint.
 Only local task branches were updated. Existing user worktrees, remote main,
 public skill URL and live Creator pages remain unchanged. External
 publication or deployment requires separate authorization.
+
+## Standalone AI prompt — CP-01
+
+The user asks for the homepage copyable prompt as the AI entry to the Skill,
+self-check and API docs. The b03d108 homepage contains one fenced text block,
+but only the Skill URL is inside it. The other navigation does not travel
+when a person copies the prompt. Before simplification the main and 69e0e0b
+prompts explained integration in more detail but still relied on relative
+lookups. The game may have no SDK checkout. Existing authorization covers
+this small documentation correction and regression test. No game logic,
+state, API, release, dependency or version changes. No push or deployment.
+
+Planner and Builder start at fresh origin/main
+e9548a483ff2d4b11504a082d27f39741b75af00 and fast-forward only to the assigned
+b03d10803a1ee86e473e4cdb496ccfb36cd62e16. Planner owns the tracker.
+Builder prompt owns README.md (42 to ~55 lines) and new
+node/test/readme-prompt.test.mjs (~50 lines). Follow SDK AGENTS.md and
+.github/copilot-instructions.md. Do not edit other files or the tracker.
+Commit locally with TODO CP-01. The delivery branch is task/shared-review-1213.
+
+- Provide a highly visible, clearly titled copyable prompt near the top
+  (after the two supported/planned language lines works well). Preserve
+  the old integrate-a-randseed-game-with-ai anchor, language policy, priority
+  examples, data-loss warning and all navigation. Keep the front page simple.
+  Use one fenced text block with all instructions and complete URLs inside
+  for native GitHub code-block copy. No fragile custom controls, scripts or
+  separate snippets. Keep prose short, English, easily scanned. The user must
+  be able to paste only that block from an unrelated game repository.
+- Ask the AI to inspect this game's source, lockfiles and build, read the
+  Skill, applicable API docs and self-check, implement the requested SDK
+  integration (audit-only if requested), then execute applicable checks
+  including save retention across restart/release. Prefer matching reviewed
+  SDK docs if available, use these public docs for discovery, only rely on
+  the game's resolved versions, browser README and installed declarations.
+  No invented APIs. Include redacted evidence, priority, consequences, status
+  and next actions. Unverified evidence stays unverified. Keep host checks
+  in authorized Sandbox/Preview. No deployment. Keep user-facing criteria
+  outside the block concise. Avoid duplicating the technical guides.
+- Inside this single block include clear labels and each literal public URL:
+  https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/game-integration/SKILL.md
+  https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/sdk-integration-self-check-prompt.md
+  https://registry.npmjs.org/@randseed%2fgame-sdk
+  https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/room-host-v1.md
+  https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/game-data-v1.md
+  All five actual GETs were public, HTTP 200, under Planner review.
+  For the browser API use the registry's readme field for discovery and
+  installed @randseed/game-sdk README and TypeScript declarations for actual
+  API usage. CreatorGuide.tsx lines 562-568 uses the same installed contract.
+  Resolve further relative links against their document URLs. Do not rely
+  on unreleased server-sdk-reference.md as a public API doc URL, invent an
+  api-doc path, assume user has Gamecreator/SDK files, or fetch and run code.
+  Keep the existing server reference as a local navigation link.
+- Include a focused offline node:test regression, automatically selected by
+  existing npm test. Extract the single copyable block irrespective of the
+  rest of the README and ensure complete exact links are inside, the GitHub
+  paths point to real docs and the prompt still asks for integration and
+  verification. No brittle prose snapshot or runtime network dependency.
+  Verify the focused Node test, diff, fixtures and Markdown links. Also
+  inspect actual rendered output using the local MarkdownIt previously
+  installed at /tmp/gc-languages-plan-1213/node_modules/markdown-it, with
+  a temporary verification if needed. No new package. Return exact commit,
+  measured lines, documentation and regression evidence. Planner repeats
+  on the delivered snapshot, checks rendered copy vs source, public URL
+  availability and negative regressions for missing in-block docs.
