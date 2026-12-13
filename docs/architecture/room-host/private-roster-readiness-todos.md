@@ -116,5 +116,19 @@ storage, payment, authentication or deployment changes are involved.
   formatting, migration preflight, shared fixture checks and a package dry run.
   Both real services accepted conforming private requests and rejected the
   older missing-roster HTTP request with `400 WRONG_ROSTER`.
+- [x] SDK-CLI on `45f92b9`. The installable `randseed-room` executable
+  in `96206af` distinguishes identity, manifest and local lifecycle checks.
+  An SDK tick can succeed while a missing game-over route breaks host
+  readiness. Check the game result for every tested tick. Exercise public
+  omission and private post-event rosters, rejoin and the final empty tick.
+  The 132 Node tests, migration preflight and shared fixtures passed.
+  In a loopback-only network, a fresh offline install of the packed SDK
+  passed all three commands against both real language examples. Both
+  rejected the wrong expected Game ID. No target credentials are required.
+- [x] CLI-TEMPLATES on `96206af`. The language guides, integration skill
+  and short AI prompt now distinguish SDK opt-in from schema selection.
+  Documentation checks passed at `831171d`. Starting each example from
+  the checkout with the documented local ID and port and invoking all
+  three CLI subcommands succeeded for Node and Rust.
 - [ ] Verify the new host through real HTTP and Stream callbacks, then
   validate an adapted game on the target deployment before release.
