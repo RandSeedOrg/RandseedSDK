@@ -463,3 +463,67 @@ operations or runtime tests for docs-only support guidance.
   validation. Planner repeats, reviews every changed hunk against carrier
   docs, checks generated Creator module parity, and checks no runtime changes.
   Commit only listed paths with an LA-01 trailer. No push or deployment.
+
+## Short repository landing page — LA-03 and LA-04
+
+The user explicitly asked for a simple, readable homepage explaining all
+three priorities prominently. Move technical instructions to an AI-readable
+guide and keep them linked. LA-01 language policy remains in force, as
+does RD-01 onboarding. The SDK's 300 changed-line limit requires staging the
+reference before shortening the homepage. Both new Builder worktrees start
+at fetched origin/main e9548a4, importing only the prior task-owned
+integration snapshot. No API, command, calculation, state, implementation
+or release change. No runtime tests for documentation-only changes.
+Use the existing role workflow, AGENTS and SDK instructions, no tracker
+edits. Commit only assigned paths and include the TODO trailer.
+
+### LA-03 — move technical reference
+
+After LA-01. Builder reference owns README.md (~310 to ~240 lines) and new
+protocol/server-sdk-reference.md (~220 lines). Copy the detailed material
+from the current README starting at Run local Room preflight through the
+end into this new technical reference. Retain runtime and protocol detail,
+interface matrix, game data, examples and caveats, adjusting relative links.
+Give the new file a title and brief link back to SDK adoption scan instructions.
+The adoption scan CLI is already documented in
+protocol/sdk-integration-self-check-prompt.md#sdk-adoption-scan. Replace the
+last ~65-70 README lines (e.g. the long tick/command details and data
+continuity section) by short links to the corresponding new guide sections
+and preserve their existing anchors. Do not remove other front-page sections
+yet. Keep total changes <=300, adjusting where that cut starts if necessary.
+LA-04 removes the remaining overlap after the technical navigation is locked.
+Verify links and fixtures and changed-line budget. Planner compares all
+technical material, code examples and anchors before assigning LA-04.
+
+### LA-04 — simple user homepage
+
+After LA-03. Builder home owns only README.md (~240 to ~45 lines) and,
+only if needed for a missing guide link, protocol/game-integration/SKILL.md
+(~105 to ~107). Replace the front page with simple English in the repo's
+language. Target about 200-300 words and <=55 lines with no shell commands,
+long table or audit checklist. Existing technical details are in the new
+protocol/server-sdk-reference.md, protocol/sdk-integration-self-check-prompt.md
+and the game integration skill. Retain prior navigation and old heading
+anchors via compact HTML anchor links where needed. Use the existing short
+guide links and one copyable, executable AI prompt with reviewed skill path
+and a public skill URL usable for discovery, asking AI to assess actual game
+requirements, follow that skill and verify against the resolved SDK,
+including saves, impact and next steps with no automatic deployment.
+
+Near the very top make the following easy to scan: supported server SDKs
+Node.js/TypeScript and Rust; Go, .NET/C# and C++ are To be supported; three
+priority labels Required, Recommended, Optional with concrete game examples
+and consequences. Required covers startup/core operations and promised
+saves, e.g. a Room that cannot start. Recommended covers missing secondary
+features or data, e.g. missing post-match reports. Optional adds value
+without harming normal play, e.g. Sandbox diagnostics. Explain in plain
+terms that platform.data requires GAME_DATA_STORE_ENABLED=true on the host
+and a memory fallback risks losing saves on restart or release. Keep a brief
+Publish > Version History pointer for compatible Creator builds, distinguish
+a setting from real retention and link the persistence check. Keep Node,
+Rust, browser, technical reference, AI Skill, scan and full matrix discoverable.
+Preserve the Room workflow, approved private-delivery checks and evidence
+details via maintained guides, with no implication of actual deployment.
+Verify links and fixtures and <=300 changed lines. Planner reviews home,
+follows the linked AI path, checks old heading links, runs the documented
+scanner from the dedicated guide and re-verifies language metadata.
