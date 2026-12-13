@@ -24,8 +24,17 @@ unavailable evidence `UNVERIFIED`.
 - **Authoritative multiplayer migration:** use the
   [migration guide](../ai-multiplayer-migration.md). For human Room inputs,
   [choose guarded or strict per action](../ai-multiplayer-migration.md#choose-guarded-or-strict-room-actions).
-- **Game-owned data, events, or reports:** use the
-  [data integration guide](../game-data-integration.md).
+- **Game-owned data, events, or reports.** Assess whether progression,
+  inventory, rankings, or other records need to survive a restart or release.
+  Check the game rules even when the implementation has no storage calls.
+  For games using `platform.data` or needing durable records, run the
+  [required persistence check](../game-data-integration.md#required-persistence-check).
+  Have the deployment owner confirm `GAME_DATA_STORE_ENABLED=true` on the
+  target host for `platform.data`, then verify readback after a restart and a
+  new release in an authorized environment. Room-memory fallback can lose
+  data, and local Room preflight leaves target persistence `UNVERIFIED`.
+  Mark persistence `N/A` with a reason when neither condition applies.
+  For events and reports, see the [data integration guide](../game-data-integration.md).
 - **SDK integration or audit:** use the
   [integration and acceptance guide](../sdk-integration-self-check-prompt.md).
   Run the [Room preflight](../room-preflight.md) against the current game's
@@ -71,6 +80,10 @@ required roster can fail with `400 WRONG_ROSTER` and blocks release. See
 - Do not create platform endpoints, publish packages, deploy, test Public games,
   or exercise real-money flows without separate authorization. Never include
   credentials or private player data in reports.
-- Report applicable checks as `PASS`, `FAIL`, `UNVERIFIED`, or `N/A`, with
-  evidence and artifact identity. Do not equate queue acceptance or a timeout
-  with an action's authoritative outcome.
+- Report each interface as `required`, `recommended`, or `optional`. Describe
+  what fails, which secondary data or functionality is lost, or what extra
+  value the interface adds. Follow the [interface priorities](../sdk-integration-self-check-prompt.md#interface-priorities).
+- Record `PASS`, `FAIL`, `UNVERIFIED`, or `N/A` with evidence and artifact
+  identity. An applicable `required` check that fails or lacks evidence
+  blocks acceptance. Do not equate queue acceptance or a timeout with an
+  action's authoritative outcome.

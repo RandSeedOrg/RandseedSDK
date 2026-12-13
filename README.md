@@ -25,8 +25,15 @@ synthetic data. Read RANDSEED_GAME_ID and PORT from the environment the
 platform injects in deployed games. Never hardcode those values. Use private
 Room opt-in only for a compatible host. Mark Room checks N/A for a static
 single-player game without a Room. Verify target-host behavior only in
-authorized Preview. Do not deploy. Report PASS, FAIL, UNVERIFIED, or N/A with
-the artifact version and redacted evidence.
+authorized Preview. Do not deploy.
+
+Identify which data must survive restarts and releases, even if the game has
+no storage calls. For platform.data, confirm GAME_DATA_STORE_ENABLED=true on
+the target host and verify readback after a restart and a new release.
+Classify each interface as required, recommended, or optional and explain
+the impact if it is missing. Report PASS, FAIL, UNVERIFIED, or N/A with the
+artifact version and redacted evidence. Block acceptance for required checks
+that fail or lack evidence.
 ```
 
 | What you need | Files to open |
@@ -36,6 +43,7 @@ the artifact version and redacted evidence.
 | Node.js Server SDK | [Git installation and migration](./node/README.md#install-from-github) · [authoritative Room example](./node/examples/authoritative-room.mjs) |
 | Rust Server SDK | [Guide](./rust/randseed-game-sdk/README.md) · [authoritative Room example](./rust/randseed-game-sdk/examples/authoritative_room.rs) |
 | Room Host protocol and checks | [Room Host v1](./protocol/room-host-v1.md) · [local preflight](./protocol/room-preflight.md) · [CLI source](./node/bin/room-check.mjs) · [SDK integration and Sandbox acceptance](./protocol/sdk-integration-self-check-prompt.md) |
+| Assess interface requirements and persistence | [Interface priorities](./protocol/sdk-integration-self-check-prompt.md#interface-priorities) · [required persistence check](./protocol/game-data-integration.md#required-persistence-check) |
 
 ### Run local Room preflight
 
@@ -133,19 +141,20 @@ this repository.
 
 ### Where to find the concrete interfaces
 
-The route list below describes how the room host calls a game server. The
-following table maps capabilities to the interfaces game code implements or
-calls:
+Assign each interface a priority based on the game's needs and record the
+consequence of omitting it. See [interface priorities](./protocol/sdk-integration-self-check-prompt.md#interface-priorities).
 
-| Capability | Interface used by game code |
-| --- | --- |
-| Room lifecycle (all five languages) | Implement `GameServer` in [Node.js](./node/README.md), [`roomhost.GameServer`](./go/README.md), [`GameServer`](./rust/randseed-game-sdk/README.md), [`IGameServer`](./dotnet/README.md), or [`randseed::Game`](./cpp/README.md). These provide the manifest, init, tick, join/leave, game-over, and trusted-command callbacks. |
-| Deterministic randomness (all five) | Read the host-injected `options.randomSeed`, then use `ChaCha20Rng` and `deriveSeed` (language naming varies). This is a library API, **not an HTTP VRF endpoint**: the platform obtains and injects the VRF seed; game code does not call the VRF canister through this SDK. |
-| Session Stream (Node.js, Rust) | WebSocket `/stream` with `hydrate` and `step`; game tick results may include `actionResults`. See [Session Stream v1](./protocol/session-stream-v1.md). |
-| Result Units (all five) | Declare `resultDefinition` in the manifest and return `resultUnits` from lifecycle callbacks. They emit validated result events; they are not a results query API. |
-| Agent integration (Node.js, Rust) | Optional `GameServer` callbacks and `/agent/capabilities`, `/agent/player-contract`, and `/agent/player-view`. These are host-facing contracts, not direct player APIs. |
-| Room services (Node.js, Rust) | `PlatformClient`: `sql`, `kvGet`/`kvPut`/`kvDelete`, `broadcast`, `send`, and `getPlayers`. These call host-provided room services; their storage scope is described below. |
-| In-game purchases (Node.js, Rust) | `PlatformClient.purchase` submits one server-authored, room-scoped purchase and preserves stable platform codes plus safe display messages. Game, room, payer, and owner identity are derived or verified by the host; item fulfillment is separate from the payment receipt. |
+| Capability | Interface used by game code | Priority and impact |
+| --- | --- | --- |
+| Browser Room connection | The browser Game SDK's `RoomClient` receives authoritative state and sends player actions. | `required` for browser Room games. A failed connection can leave players without an initial snapshot or working actions. |
+| Room lifecycle (all five languages) | Implement `GameServer` in [Node.js](./node/README.md), [`roomhost.GameServer`](./go/README.md), [`GameServer`](./rust/randseed-game-sdk/README.md), [`IGameServer`](./dotnet/README.md), or [`randseed::Game`](./cpp/README.md). These provide the manifest, init, tick, join/leave, and game-over callbacks, plus trusted commands where implemented. | `required` for Room games. Missing or broken core callbacks can prevent room startup, actions, or match completion. |
+| Deterministic randomness (all five) | Use `ChaCha20Rng` and `deriveSeed` with the host-injected `options.randomSeed`. The platform obtains the VRF seed and game code consumes it through library APIs. | `required` when simulation or replay depends on seeded random outcomes. Replaying the same inputs can produce different results without deterministic randomness. |
+| Session Stream (Node.js, Rust) | WebSocket `/stream` with `hydrate` and `step`. Tick results may include `actionResults`. See [Session Stream v1](./protocol/session-stream-v1.md). | `required` if the game relies on Stream for core gameplay or recovery. `optional` when HTTP covers those needs and Stream adds a lower-latency transport. |
+| Result Units (all five) | Declare `resultDefinition` in the manifest and return `resultUnits` from lifecycle callbacks to emit validated result events. | `recommended` for secondary reporting. The reporting pipeline misses those events if the game omits the interface. |
+| Game-owned data (Node.js, Rust) | `platform.data` reads and writes durable documents for the game and environment. The target host must have `GAME_DATA_STORE_ENABLED=true`. | `required` when used. Unavailable storage prevents durable loads and saves. A room-memory fallback can lose progress, inventory, and rankings on restart or release. |
+| Agent integration (Node.js, Rust) | Host-facing `GameServer` callbacks and `/agent/capabilities`, `/agent/player-contract`, and `/agent/player-view`. | `optional` when Agent assistance is an enhancement. It adds features such as Copilot while baseline gameplay remains intact without it. |
+| Room services (Node.js, Rust) | `PlatformClient` provides `sql`, `kvGet`/`kvPut`/`kvDelete`, `broadcast`, `send`, and `getPlayers`. Room storage scope is described below. | `required` when a core operation depends on a service. `recommended` when it supports secondary features, such as a status panel that would lose its live online-player list. |
+| In-game purchases (Node.js, Rust) | `PlatformClient.purchase` submits a server-authored, room-scoped purchase and preserves stable platform codes and safe display messages. The host derives or verifies identities, and item fulfillment follows a separate flow. | `required` if core gameplay depends on purchases. `recommended` for a secondary shop whose offers would be unavailable. |
 
 ## Room-host protocol
 
@@ -219,6 +228,14 @@ room-local map. Neither is a cross-room leaderboard store. Result Unit archive
 queries are platform-internal; the Server SDK does not expose a general
 game-facing query API. Use only a game-level service explicitly documented by
 the target host for cross-release data.
+
+Assess persistence needs even if the source contains no storage calls. For
+games using `platform.data`, have the deployment owner confirm
+`GAME_DATA_STORE_ENABLED=true` on the target host and verify that a synthetic
+record survives a restart and a new runtime release in authorized Preview.
+Local Room preflight leaves this target-host check `UNVERIFIED`. Missing
+durable storage or missing verification blocks acceptance when the check
+applies. Follow the [required persistence check](./protocol/game-data-integration.md#required-persistence-check).
 
 Read the [version 1 protocol](./protocol/room-host-v1.md). Every language
 implementation in this repository is tested against the shared
