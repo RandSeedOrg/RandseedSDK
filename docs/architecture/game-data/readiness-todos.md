@@ -680,3 +680,46 @@ No changes to runtime, API contracts, language status or deployment.
 Accepted for local fast-forward to task/shared-review-1213. No live GitHub
 button, AI session in a separate game, Sandbox or release was exercised.
 Remote changes, external review and publication need separate authorization.
+
+## PR #40 — independent scanner tests (R40-01)
+
+The user requested fixes for [scanner parity](https://github.com/RandSeedOrg/RandseedSDK/pull/40#discussion_r4905286899)
+and [generator behavior](https://github.com/RandSeedOrg/RandseedSDK/pull/40#discussion_r4905286915).
+Both refer to the same coverage gap. The original test derives both the
+scanner body and reported digest from the checked-in module. A different
+body and matching digest could pass. It never runs the sync script.
+
+**Scope.** Only offline Node tests. Preserve the single v18 source, CLI,
+generator, package, workflows and docs. No runtime state or contract changes,
+no network dependency, no full second copy of the reviewed scanner.
+The existing npm test glob in the Node SDK CI job includes both files.
+Fresh Planner and Builder worktrees start at fetched main e9548a4, then
+fast-forward to the assigned PR #40 snapshot d17ac619f34035631e48f6b3953f6502d20f6aac.
+Planner owns this tracker. Builder generator owns only the two test files.
+Do not edit other work, push, post or resolve reviews in this slice. Delivery
+to the existing PR follows integrated review. No merge, release or deploy.
+
+- [ ] **R40-01**. In node/test/sdk-adoption.test.mjs (131 to ~136 lines)
+  retain the computed-body and report consistency check and also bind the
+  report to the independently reviewed v18 SHA-256
+  d668f0052f17ea40b9dcc5e1b5ac5ecf5faaecb57e0155103d0faaa5fc024724.
+  Planner independently confirmed it from lines 618–742 of the v18
+  sdk_adoption_report step in docs/templates/randseed-deploy.yml after
+  removing ten leading spaces, including the final LF. Explain provenance
+  in a short test comment. Review source changes before updating this pin.
+- In new node/test/sync-sdk-adoption.test.mjs (~100 lines), exercise the
+  actual sync script via Node subprocess in a temporary scripts/protocol
+  tree, never writing the tracked module. Use a small hand-authored v18
+  template fixture independent of generated output with distinct surrounding
+  step and entrypoint sentinels. Check extraction against expected body and
+  digest, excluding unrelated content. Check --write then matching --check,
+  changed valid template yielding a nonzero --check with no changes to the
+  original output, then --write and --check for the updated body. Reject
+  wrong version and malformed extraction boundary without clobbering the
+  last good output. Cover LF/CRLF normalization. Check diagnostics for
+  intended failure causes. Never execute template code. Clean up temp files.
+- Verify with git diff --check and node --test node/test/sdk-adoption.test.mjs
+  node/test/sync-sdk-adoption.test.mjs. Keep the total change below 300
+  lines and each function within 60 lines and three nesting levels.
+  Planner verifies integration, full npm test, negative mutations and
+  --check against the real reviewed template before updating PR #40.
