@@ -417,3 +417,9 @@ math, idempotency, schema or dependency changes. No tracker edits by Builder.
   Gamecreator Builder workflow. Commit the three paths only with an RD-01
   TODO trailer. Planner repeats all checks, reviews instructions against
   actual UI and CLI, and runs the documented commands in a disposable fixture.
+
+RD-01 local checkpoint. Builder ee49980 integrated as c180370 after
+e17c3a3. Planner reviewed all three guides, confirmed 81 local links and
+both anchors in each guide, fixture consistency, diff cleanliness and the
+documented game-root scan with and without a supplied build directory.
+The earlier 4c437ce did not include this follow-up. No publication.
