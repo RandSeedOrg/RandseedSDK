@@ -40,6 +40,15 @@ separate legal synthetic scenario.
 
 The CLI reports local evidence and leaves the target host `UNVERIFIED`.
 
+If the game uses `platform.data` or promises data that survives restarts and
+releases, durable storage is `required`. For `platform.data`, have the
+deployment owner confirm `GAME_DATA_STORE_ENABLED=true` on the target host.
+In an authorized target environment, verify that a synthetic record can be
+read after a container restart and from a new room on a new runtime release.
+A missing durable path, disabled store, or lost record is `FAIL`. Missing
+target evidence is `UNVERIFIED`. Both outcomes block release acceptance
+when persistence is required. Follow the [required persistence check](./game-data-integration.md#required-persistence-check).
+
 Use game-specific tests for non-idle actions and checks of each recipient's
 view contents.
 
