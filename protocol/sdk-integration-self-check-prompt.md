@@ -9,9 +9,14 @@
 > matching authoritative template and opt in to the active roster. For a Room
 > game, run `randseed-room doctor`, `validate`, and `integration` on your own
 > disposable local artifact. Check startup, reconnect, critical actions, and
-> private delivery in authorized Preview. Report PASS, FAIL, UNVERIFIED, or N/A
-> with redacted evidence and artifact identity. Reconcile uncertain actions
-> before retrying.
+> private delivery in authorized Preview. Identify data that must survive
+> restarts and releases, even if the game has no storage calls yet. For
+> `platform.data`, confirm the target host has `GAME_DATA_STORE_ENABLED=true`
+> and verify cross-release readback. Classify the interfaces as required,
+> recommended, or optional and describe the impact of each gap. Report PASS,
+> FAIL, UNVERIFIED, or N/A with redacted evidence and artifact identity.
+> Block acceptance when an applicable required check fails or lacks evidence.
+> Reconcile uncertain actions before retrying.
 
 Open the [integration skill](./game-integration/SKILL.md) and
 [Room preflight](./room-preflight.md) for the exact steps.
@@ -27,6 +32,27 @@ You may inspect and change the game repository when asked to integrate it. This
 prompt does not authorize changes to RandSeed platform services, creation of
 diagnostic endpoints, publishing SDK packages, deployment, or testing against
 Public games or real-money flows.
+
+## Interface priorities
+
+Classify each interface by what the game needs it to do. A capability can
+have different priorities in different games.
+
+| Priority | When it applies | Impact when missing or broken |
+| --- | --- | --- |
+| `required` | The game relies on it for launch, a core operation, or data it promises to retain. | A Room game without a working `RoomClient` connection and Room Host lifecycle can fail to launch or accept actions. A game that depends on `platform.data` can fail to load or save progression, and a memory fallback can lose it on restart or release. |
+| `recommended` | The core game remains playable and a secondary feature or its data has value. | Without Result Units used only for post-match reporting, the game can still complete matches, but the reporting pipeline receives no result events from that integration. |
+| `optional` | An enhancement adds value and baseline gameplay and promised data remain intact without it. | The Sandbox Room diagnostics panel can help an owner investigate connection timing. Its absence leaves the game playable. |
+
+Use `PASS` for verified behavior, `FAIL` for a confirmed gap or broken
+behavior, `UNVERIFIED` for insufficient evidence, and `N/A` for an
+inapplicable check. Explain each `N/A`. An applicable `required` check
+with `FAIL` or `UNVERIFIED` blocks acceptance. Record what fails, what data
+or functionality is missing, or what value the enhancement adds, along with
+evidence and an action for each gap.
+
+For a game that needs cross-release data, follow the required persistence
+check in the [game data integration guide](./game-data-integration.md#required-persistence-check).
 
 ### 1. Establish scope and deployment provenance
 
@@ -65,6 +91,10 @@ Public games or real-money flows.
   versions. List conflicts between documentation, types, source, and deployed
   behavior; do not guess fields, silently relax validation, or call a
   development-only capability generally supported.
+- Identify which player or game data is expected to survive a container restart
+  or runtime release. Check the persistence path even if the source has no
+  `platform.data` calls. Record why the check is `N/A` for a game with no
+  such requirement or use of `platform.data`.
 
 ### 2. Audit the browser Game SDK (when applicable)
 
@@ -132,6 +162,11 @@ Public games or real-money flows.
   leave behavior, recovery, and state migration where applicable. Do not
   introduce a separate authoritative timer, process-global match state, or
   unrecorded nondeterministic input.
+- **Game-owned data:** When the game relies on `platform.data`, confirm
+  the target host has `GAME_DATA_STORE_ENABLED=true`. Check the game's
+  actual durable path and how startup and storage-dependent operations behave
+  when storage is unavailable. Follow the
+  [required persistence check](./game-data-integration.md#required-persistence-check).
 - **Actions, conflict, and retry:** List each critical action and its expected
   terminal evidence. Distinguish a confirmed rejection, ordinary conflict,
   uncertain network outcome, queued request, and business rejection. Never
@@ -218,9 +253,16 @@ normal authoritative action evidence described above.
 
 ### 5. Produce the acceptance report
 
-- For each check, report only `PASS`, `FAIL`, `UNVERIFIED`, or `N/A`, with
-  source location, command or browser evidence, timestamp, and deployment/
-  artifact identity. No actual evidence means no `PASS`.
+- For each interface, report its priority and the concrete game impact if it
+  is missing. Use `PASS`, `FAIL`, `UNVERIFIED`, or `N/A` for the outcome,
+  with source location, command or browser evidence, timestamp, and deployment
+  or artifact identity. Include remediation for applicable gaps.
+- State whether acceptance is blocked. For example, if an inventory read
+  receives HTTP 503 `GAME_DATA_DISABLED` from the target host, report
+  inventory storage as `required` with outcome `FAIL`. Players cannot load
+  or save durable inventory. Have the deployment owner enable
+  `GAME_DATA_STORE_ENABLED=true`, then verify cross-release readback before
+  accepting the release.
 - For failures, include the game commit, SDK/protocol versions, Sandbox
   deployment ID, scenario, failure stage, action name, HTTP status/error code,
   expected tick when applicable, retry initiator/count, final receipt, and

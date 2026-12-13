@@ -36,6 +36,49 @@ identical-request rules; do not blindly retry or assume the write failed.
 Do not store secrets, private player snapshots, profiles, principals, identity
 linkage, or client-reported ranking claims.
 
+## Required persistence check
+
+Apply this check when the game uses `platform.data` or promises data that
+survives restarts and releases, such as player progression, inventory, or
+all-time rankings. Identify that need from the game rules and user flows even
+if the code has no storage calls. Verify the actual game-level durable path.
+Mark the check `N/A` with a reason when neither condition applies.
+
+1. For `platform.data`, have the deployment owner confirm that the target
+   host has `GAME_DATA_STORE_ENABLED=true`. Confirm the resolved SDK and
+   deployed host support the API. Settings in the game container, SDK exports,
+   and local preflight results leave target-host persistence `UNVERIFIED`.
+2. In an authorized, disposable target environment, register a compatible
+   schema for `platform.data`. Write a synthetic record through the game's
+   normal durable path and capture its write receipt. Read the record back
+   using its stable key. With `platform.data`, use the same collection and
+   verify the stored value against the write and the revision against the
+   receipt.
+3. Restart the container and reread the record. Create a new room under an
+   authorized newer runtime release for the same game and full deployment
+   and execution environment.
+   Read the same record again and verify its key, value, and revision before
+   any game code overwrites it. For isolation, verify that a separate game and
+   a separate execution environment cannot read that record through their own
+   normal paths. Only use game and environment scopes you are authorized to test.
+4. Exercise the disabled and unavailable cases with a test double or an
+   authorized disposable host. Gamecreator returns HTTP 503
+   `GAME_DATA_DISABLED` when the gate is off. For this response, stop the
+   affected operation and surface the configuration issue to the operator.
+   Treat it as nonretryable until the host configuration is fixed. Verify
+   that startup reports failure if it requires the store, and that later
+   storage-dependent actions report failure without claiming a durable save
+   or treating a failed read as a missing record.
+
+Record `FAIL` when an applicable durable path is missing, the host is known
+to have the gate off, the game silently falls back to memory or room-local
+state, or the data is lost in the check. A game that falls back to memory
+can appear to save successfully and lose those writes on container restart.
+Room-local records also may not follow the game to a new runtime release.
+Record `UNVERIFIED` when the target evidence is unavailable. Either result
+blocks acceptance for a required capability. See
+[interface priorities](./sdk-integration-self-check-prompt.md#interface-priorities).
+
 ## Events and reports
 
 Game-authored event definitions, event ingestion, report projections, Owner
