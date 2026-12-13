@@ -47,7 +47,7 @@ Report commit, check exit, actual file counts and relevant limitations.
 
 ## DR-01 — lock acceptance criteria and storage audit
 
-Ready, no dependencies. Builder matrix. Contract documentation:
+Locally verified, no dependencies. Builder matrix. Contract documentation:
 `protocol/sdk-integration-self-check-prompt.md` (234 to ~280) and
 `protocol/game-data-integration.md` (62 to ~100). Add a compact reusable
 interface matrix under heading "Interface priorities" in the self-check
@@ -75,9 +75,16 @@ Planner reviews each scenario against actual guides after integration.
 
 ## DR-02 — discoverability
 
-Queued after DR-01. Builder entry. Documentation entry points:
+Locally verified after DR-01. Builder entry. Documentation entry points:
 `README.md` (246 to ~260) and `protocol/game-integration/SKILL.md` (76 to ~88).
-Update the copyable prompt, capability/interface and data guidance and skill
+In the README concrete interface table give each family its applicable
+priority and concise effect of omission or benefit, including a new game
+data row. Keep the contract conditional on actual needs, e.g. optional
+Agent support can add assistance, reporting-only Result Units can be
+recommended, active Room lifecycle and required saves are required.
+Respect language and feature scope, do not require optional callbacks
+such as Node onCommand in every game. Update the copyable prompt,
+capability/interface and data guidance and skill
 selection/report so every integration detects durable needs even when existing
 code lacks a data call. Surface the mandatory host switch, restart risk,
 the three levels with impact, separate status and release block. Use concise
@@ -87,7 +94,7 @@ Verify git diff --check, fixture check and named entry-point checks.
 
 ## DR-03 — Room preflight
 
-Queued after DR-01. Builder preflight. Application:
+Locally verified after DR-01. Builder preflight. Application:
 `node/bin/room-check.mjs` (124 to ~133) and
 `node/test/room-check.test.mjs` (107 to ~125). Give explicit local preflight
 output for durable games, platform.data required, host GAME_DATA_STORE_ENABLED=true
@@ -101,7 +108,7 @@ helpers or separate focused test. Verify npm run build and Room CLI tests.
 
 ## DR-04 — Node diagnostics
 
-Queued after DR-01. Builder node. Application: `node/src/game-data.ts`
+Locally verified after DR-01. Builder node. Application: `node/src/game-data.ts`
 (137 to ~145), `node/test/game-data.test.mjs` (166 to ~194). On
 GAME_DATA_DISABLED only, give concise safe developer guidance naming required
 host GAME_DATA_STORE_ENABLED=true, unavailable durable operations and loss on
@@ -112,7 +119,7 @@ negative control. Verify npm run build and game data tests.
 
 ## DR-05 — Rust diagnostics
 
-Queued after DR-01. Builder rust. Application:
+Locally verified after DR-01. Builder rust. Application:
 `rust/randseed-game-sdk/src/errors.rs` (255 to ~266) and
 `rust/randseed-game-sdk/tests/game_data.rs` (174 to ~222).
 Same disabled guidance as DR-04 via existing creator_message and Display
@@ -124,7 +131,7 @@ Verify cargo fmt --all -- --check and cargo test --locked -p randseed-game-sdk
 
 ## DR-06 — preflight and protocol reference
 
-Queued after DR-01. Builder references. Documentation:
+Locally verified after DR-01. Builder references. Documentation:
 `protocol/room-preflight.md` (66 to ~76) and `protocol/game-data-v1.md`
 (223 to ~234). Link DR-01 criteria from local workflow and game-data protocol.
 Clarify required switch, 503 GAME_DATA_DISABLED, safe stop, memory loss after
@@ -134,3 +141,52 @@ API and host boundaries. Verify git diff --check, fixture and link checks.
 Planner final review covers full diff, changed callers, CLI tests and simulated
 disabled transport in both SDKs, npm test, npm pack --dry-run, fixture checks,
 Rust fmt and game_data, plus relative links and acceptance walkthrough.
+
+## Dispatch checkpoint
+
+DR-01 matrix integrated as 1b3ea71 from 2afbd37, no earlier imports.
+Diff, fixture, both section anchors, disabled error and local links passed.
+The priorities, storage workflow and worked failure agree with the contract.
+DR-02 through DR-06 followed this check. Each Builder worktree started at e9548a4
+and imported only 2afbd37 by fast-forward before dispatch. Node worktrees
+have isolated npm ci dependencies. Keep Rust output in the local target dir.
+
+## Local verification checkpoint
+
+Six dispatches. Integration branch `task/data-readiness-1213`, reviewed at
+`1588ccb35b126f077b0f2e7ed9182d39c63c5bb7` before this tracking-only update.
+Each file was compared with its Builder commit. No other changes were imported.
+
+| Slice | Builder commit | Integrated | Final lines in assigned order | Focused checks, all exit 0 |
+| --- | --- | --- | --- | --- |
+| DR-01 | 2afbd37 | 1b3ea71 | 276, 105 | Fixtures, anchors and disabled code |
+| DR-02 | cb586e1 | 1588ccb | 263, 89 | Fixtures, gate, local links |
+| DR-03 | 8f4182b | f911c72 | 129, 132 | Build and 16 Room CLI tests |
+| DR-04 | 1a469d9 | 483b0c8 | 141, 200 | Build and 10 game data tests |
+| DR-05 | 74323c7 | d1fd8f8 | 267, 231 | Rust format and 2 game data tests |
+| DR-06 | 2ba276b | e686589 | 75, 232 | Fixtures, gate, local links |
+
+- Node v24.14.1 and npm 11.11.0. `npm test` on f911c72 passed 135/135,
+  including CLI loopback with a misleading local flag and a disabled write.
+  `npm pack --dry-run --json` on 1588ccb rebuilt successfully and included
+  the CLI, game data JS and all updated guides in the 62-file package.
+- Cargo 1.100.1 with worktree-local target. `cargo fmt --all -- --check`,
+  `cargo test --locked --offline -p randseed-game-sdk --test game_data` and
+  `cargo test --workspace --locked --offline` passed at d1fd8f8, including
+  all 77 Rust tests and a disabled read over local HTTP. Both SDKs preserve
+  nonretryable disabled failures, retryable ordinary 503 responses and
+  redaction. Later guidance changes did not change either suite's inputs.
+- `node scripts/check-fixtures.mjs`, `git diff --check` against the base,
+  and checks of 74 relative links and both new anchors passed. No max-lines
+  lint configured. The CLI main is 44 lines, its new test is 24, Node error
+  constructor 8 and tests 21 and 11. Rust helper and changed methods are
+  under 12 lines each, new test 54. No new nesting beyond three levels.
+  Existing long CLI and Rust test bodies were left alone.
+- Initial integrated review passed. Required missing storage, disabled host,
+  silent room fallback and loss block acceptance. Absent target proof blocks
+  acceptance separately from local CLI success. No storage need or API use
+  allows a reasoned N/A. Reporting and Agent examples explain secondary loss
+  and added value. HTTP and callback contracts are unchanged.
+- No application deployment or actual target restart or release was tested.
+  Target retention remains UNVERIFIED. No external delivery was authorized.
+  Next workflow step is an authorized task branch push and PR to main.
