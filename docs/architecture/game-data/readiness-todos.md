@@ -190,3 +190,152 @@ Each file was compared with its Builder commit. No other changes were imported.
 - No application deployment or actual target restart or release was tested.
   Target retention remains UNVERIFIED. No external delivery was authorized.
   Next workflow step is an authorized task branch push and PR to main.
+
+## Follow-up milestone — reuse the admin review scanner
+
+The user requested one implementation assessment for authors, AI and review.
+No new mandatory declaration, deployment gate, approval change or report schema.
+New SDK worktrees start at fetched e9548a4 and fast-forward only to approved
+local SDK snapshot 04e1941. Gamecreator worktrees start at fetched origin/dev
+97da17f7bec584dd045af1cbaac0c79a7fb03a74, no imports. Planner checkouts are
+/tmp/rs-shared-review-1213 and /tmp/gc-shared-review-1213 for this session.
+See Gamecreator docs/architecture/creator/public-game-admin-review-plan.md,
+docs/architecture/agent/agent-backend.md and docs/templates/randseed-deploy.yml
+step sdk_adoption_report. The immutable Private Preview report has 13 ordered
+v1 marks. The Worker checks identity and overrides browser.agent_sdk based
+on the uploaded artifact. Admin handles older 12-item snapshots. There is
+no platform.data item. Browser saves and Room carryover are distinct.
+
+- [x] Single domain: implementation evidence. Authoritative source remains
+  the reviewed v18 workflow. The SDK packages a generated, pinned core.
+  Never load code from a game checkout, workflow, app dependencies or remote
+  URLs during a local scan. Only maintainer regeneration reads the trusted
+  Gamecreator template. Keep admin approval and host evidence separate.
+- N/A for stateful commands, monetary math or storage changes. The local
+  check reads files and emits JSON only. No secrets, source bodies or local
+  absolute paths in evidence. Use Node built-ins, no dependencies.
+- [x] Budgets below. Limit new functions to 60 lines and three control
+  levels. Do not rewrite pre-existing workflow code in generated output.
+- [x] Lock exact scanner with parity checks. Exercise static, full-stack,
+  incomplete, artifact and data signals. No live host or release claims.
+
+All follow-up Builders use the provided separate clean worktrees, preserve
+others' changes and edit only allowed paths. Follow original Gamecreator
+Builder/workflow instructions. No tracker edits. Include a TODO trailer.
+Use scoped escalation when git metadata or subprocess restrictions demand
+it. No pushing, PR, release or deployment. Report snapshot, lines, evidence.
+
+### SR-01 — serial contract lock (Builder core)
+
+No dependency. In SDK add scripts/sync-sdk-adoption.mjs (0 to ~80) and
+protocol/sdk-adoption.generated.cjs (0 to ~135). Generate by extracting the
+exact deindented Node scanner from the reviewed Gamecreator template above.
+One occurrence of sdk_adoption_report under v18. From const fs declaration
+through end of makeReport before the final try block, retaining all rules,
+file filters, four marks, order and evidence selection verbatim. Export
+collectSources, collectAgentArtifactFiles, makeReport, workflowVersion (18),
+sourceSha256 (hex SHA-256 of normalized extracted scanner text including one
+final LF), and a getter for scanIncomplete. Generated output must be marked
+generated with provenance. Use separate module loaded only by the SDK CLI.
+Maintainer script: node scripts/sync-sdk-adoption.mjs --check <template-file>
+or --write <template-file> on a trusted checkout. Never evaluate the YAML.
+Reject missing/ambiguous boundaries/version; --check must fail on drift
+without writing. Do not embed local paths. Preserve exact source, keep
+generated file plus generator below 300 total lines.
+Builder verification below generates, checks, exercises a static + full-stack
+fixture and tests drift via a modified template in /tmp. Planner repeats
+and compares reviewed source text, then verifies local CLI against real
+workflow using the same game artifacts in SR-04.
+
+### SR-02 — SDK local evidence (Builder cli)
+
+After SR-01. Two SDK files: protocol/sdk-adoption.mjs (0 to ~110)
+and node/test/sdk-adoption.test.mjs (0 to ~130). Execute as
+`node /path/to/reviewed-sdk/protocol/sdk-adoption.mjs --build-dir dist`
+from game root, Node 20+. Use imported ./sdk-adoption.generated.cjs
+exactly once per process with cwd, collectSources(process.cwd()),
+collectAgentArtifactFiles(), makeReport(fullstack, sources, artifacts).items.
+Trusted core exports workflowVersion, sourceSha256 and scanIncomplete
+(boolean getter). Do not implement another 13-item scanner or read the
+game's workflow. No network, writes, source execution, arbitrary script
+loading or untrusted process.env report paths. Explicit --build-dir is
+optional, set BUILD_DIR only from it, not inherited env. If absent or
+missing, agent scan stays not_verifiable. Reject paths outside game root
+including symlinks and invalid/unknown options. Static if no
+randseed.fullstack.json, full-stack for a valid backend object (avoid
+symlink configuration reads, fail invalid manifest safely). Fixed terse
+stderr + nonzero on invalid inputs or a failed scan, no source content.
+
+One JSON stdout object: workflowVersion, sourceSha256, fullstack, items
+(the unchanged v1 13 items), gameData {mark, evidence, applicability,
+host}. No deployment identity, upload or approval. Extra local hint ONLY:
+look for direct Node platform.data access and Rust platform.data() access
+among the same JS/TS/Rust sources, bounded to 3 paths. Distinguish partial
+or absent server inputs (not_verifiable), not_detected and detected.
+Use not_applicable for a confirmed static game for this server interface
+only. Never equate missing evidence with inapplicability. Do not conflate
+browser progress, persistentTable or room storage with platform.data.
+Keep gameData.applicability and .host at UNVERIFIED, for separate human
+or AI assessment. Do not infer approval, need, host health or persistence.
+Builder tests spawn CLI with synthetic static and Node/Rust full-stack
+fixtures, incomplete or missing evidence, excludes tests/examples, local
+flags and identities ignored, invalid input/symlink, no game code
+execution, artifact marker presence/absence. Use Node built-ins. Total
+under 300 lines. Verify git diff --check, generated parity check and
+node --test node/test/sdk-adoption.test.mjs with subprocess permission.
+Planner repeats via npm test and compares SDK and workflow in SR-04.
+
+### SR-03 — author and AI guidance (Builder guide)
+
+After SR-01, SDK protocol/game-integration/SKILL.md (89 to ~102) and
+protocol/sdk-integration-self-check-prompt.md (276 to ~310). Expose SR-02
+invocation and source-checkout/installed paths, including cross-language use
+and safe fallback when an older SDK lacks the tool. Both entry points must
+route to the same rules; keep details in the self-check guide. Preserve
+priority vs status, outcomes and all prior acceptance responsibilities.
+Explain exact v18 source versus installed workflow / local digest,
+13 static marks (detected, not_detected, not_verifiable, not_applicable),
+the worker's authoritative uploaded Agent artifact check, non-blocking
+review evidence versus independent applicability and target behavior. Include
+gameData local-only hint, false positives/negatives (e.g. wrappers/comments
+or language coverage), distinction from browser saves, retention even without
+matching imports, and explicit conditions for required/unknown/N/A. Keep
+this distinct from admin decisions and release gates. Document for SDK
+maintainers how to --check/--write from a trusted reviewed Gamecreator
+template and rerun cross-check before release; never use a game's workflow.
+Verify git diff --check, node scripts/check-fixtures.mjs, local link and
+CLI name checks. No new tests needed for prose; Planner checks examples
+against integrated CLI and dry-packed file list.
+
+### SR-04 — Creator AI and fidelity (Builder creator)
+
+After SR-01 in Gamecreator. docs/guides/sdk-integration-self-check-prompt.md
+(172 to ~198) and scripts/test-game-workflow.mjs (880 to ~950).
+Add the same SR-02 command to the copyable Creator prompt and report steps.
+App reads that file directly. Preserve pinned existing compatibility guidance.
+Use a separate reviewed SDK checkout that contains the optional tool, gracefully
+leave equivalent scan unverified when missing; never fetch or execute a
+game-provided scanner. Describe v18 exact review evidence and four marks,
+local/installed version skew, agent override, extra gameData evidence,
+need vs host verification vs approval, three priorities and restart risk.
+No gate or report schema changes. Add a regression smoke check on the
+workflow's sdk_adoption_report scanner SHA-256 with actionable guidance
+for syncing the public SDK on change. Run it without requiring a sibling
+repo in CI. Use the reviewed SR-01 signature, see Planner tracker below.
+Add an opt-in local cross-repo test using RANDSEED_SDK_ROOT (explicit
+trusted checkout) to compare v18 items with actual local CLI across synthetic
+static/full-stack and browser artifact samples. Reuse existing workflow test
+harness where practical, preserve old test semantics, avoid enlarging legacy
+long callbacks. Use yaml parser already available. No embedded second set of
+rules. Verify git diff --check, node --test scripts/test-game-workflow.mjs
+and run the cross-repo test once CLI exists if available to Builder. Planner
+must run the opt-in test against integrated CLI and sdk:release:test.
+
+SR-01 lock: workflowVersion 18, scanner SHA-256
+d668f0052f17ea40b9dcc5e1b5ac5ecf5faaecb57e0155103d0faaa5fc024724.
+Normalize extracted scanner by deindenting the ten template spaces and
+using one final LF. For parsed YAML run text, take from the first const fs
+through the end of makeReport before the top-level try that reads the
+manifest. SDK Builder worktrees import a8b44a2 after 04e1941. The SDK
+CLI, guides and Creator parity check use this locked interface. SR-04
+Builder may leave optional opt-in run to Planner as the CLI is parallel.
