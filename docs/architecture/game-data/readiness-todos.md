@@ -371,3 +371,49 @@ in Gamecreator. A mandatory capability declaration remains out of scope.
 This is a local checkpoint. No package publication, branch push, PR or live
 target action was authorized. Release adoption and live durability remain
 UNVERIFIED.
+
+## README follow-up — RD-01
+
+The user asked about the missing README entry for the shared SDK check and
+Sandbox feedback. The previous 1588ccb covered priorities and storage only.
+Fill this documentation delivery gap within the existing approved contract.
+Fresh Planner and Builder snapshots start at fetched origin/main
+e9548a483ff2d4b11504a082d27f39741b75af00 and fast-forward only to
+4c437ce92539b603313dba7201317887957c8118. Integrate back to the local
+task/shared-review-1213 delivery branch. No external action.
+
+Only Builder readme_entry may edit README.md (263 to ~295 lines),
+node/README.md (565 to ~575) and rust/randseed-game-sdk/README.md
+(481 to ~490). Keep existing examples and links. The project has one root
+README and the Node/Rust guides describe game-owned data. C++, Go and .NET
+have no corresponding platform.data API. No behavior, release gate, state,
+math, idempotency, schema or dependency changes. No tracker edits by Builder.
+
+- In the English root README, add the shared scan to the copyable AI prompt
+  and show the first-use command near onboarding. Run from game root with
+  Node 20+, a separate trusted reviewed SDK checkout containing the script,
+  and optionally an installed reviewed Git SDK. Use actual browser build
+  directory, omit --build-dir if absent. No release, public main or existing
+  package availability claims. Explain fallback on older revisions.
+- Link protocol/sdk-integration-self-check-prompt.md#sdk-adoption-scan and
+  protocol/game-data-integration.md#required-persistence-check. Explain
+  the 13 shared v18 implementation marks, differing installed revisions,
+  browser Agent artifact override, and separate Node/Rust gameData hint.
+  Missing marks do not decide applicability. No acceptance or durability
+  claim from code or enabled setting. Keep guidance short.
+- Describe Creator Publish > Version History on compatible versions, when
+  Sandbox upload is ready. Distinguish this build's scan from the bound
+  host setting on eligible full-stack rows. Explain disabled, unverified,
+  enabled, reload and cross-restart/release readback. Keep Sandbox usable.
+  Do not imply approval, new formal gates or that this is deployed. Refer to
+  /tmp/gc-shared-review-1213/docs/architecture/creator/sandbox-sdk-feedback-todos.md
+  for reviewed behavior. Never include workstation paths in public guides.
+- Add a concise pointer in each Node/Rust Game Data section to both guides,
+  requiring GAME_DATA_STORE_ENABLED=true when used. Explain room memory risk
+  and verification. No duplicate detailed instructions in language guides.
+- Builder checks diff, relative Markdown links, both named anchors and fixture
+  consistency. Focused docs checks are sufficient as code is unchanged.
+  Follow AGENTS.md, .github/copilot-instructions.md and the original
+  Gamecreator Builder workflow. Commit the three paths only with an RD-01
+  TODO trailer. Planner repeats all checks, reviews instructions against
+  actual UI and CLI, and runs the documented commands in a disposable fixture.
