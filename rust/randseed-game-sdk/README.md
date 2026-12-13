@@ -219,6 +219,12 @@ Records are shared across rooms and runtime releases of the same game and
 environment, while games and public/preview/sandbox plus dev/test/production
 environments remain isolated.
 
+When you use `platform.data()`, confirm `GAME_DATA_STORE_ENABLED=true` on the target
+host. Saves kept only in room memory can disappear on restart. Gather code
+evidence and verify synthetic readback after a restart and from a new release.
+See the [SDK adoption scan](../../protocol/sdk-integration-self-check-prompt.md#sdk-adoption-scan)
+and the [required persistence check](../../protocol/game-data-integration.md#required-persistence-check).
+
 The feature is forward-only: game code must explicitly write new records. It
 does not import Room SQLite/snapshots/KV, old Result Units, Blackjack archives,
 legacy client boards, profiles, principals, or R2 replay data. A store call and

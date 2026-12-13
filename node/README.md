@@ -320,6 +320,12 @@ browser, room ID, or runtime version—derives the game/environment scope from
 verified room admission. Public, preview, and sandbox environments, as well as
 dev, test, and production deployments, are isolated.
 
+When you use `platform.data`, confirm `GAME_DATA_STORE_ENABLED=true` on the target
+host. Saves kept only in room memory can disappear on restart. Gather code
+evidence and verify synthetic readback after a restart and from a new release.
+See the [SDK adoption scan](../protocol/sdk-integration-self-check-prompt.md#sdk-adoption-scan)
+and the [required persistence check](../protocol/game-data-integration.md#required-persistence-check).
+
 This is forward-only. Only values that game code explicitly writes are stored;
 there is no automatic copy of Room SQLite, snapshots, KV, old Result Units,
 Blackjack results, legacy client-reported boards, profiles, principals, or R2

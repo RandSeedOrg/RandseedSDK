@@ -19,17 +19,26 @@ servers, verify the public repository URL and reviewed commit in the game
 lockfile and check the installed APIs and CLI. Open the relevant guides
 relative to the skill URL.
 
+From the game root, run the shared SDK adoption scan in
+protocol/sdk-integration-self-check-prompt.md#sdk-adoption-scan. Use Node.js 20+,
+a trusted reviewed SDK checkout, and the game's actual browser build directory
+if available. You can use the script from an installed reviewed Git SDK when
+present. If it is missing, use the separate checkout. If the scan is unavailable,
+record UNVERIFIED and continue. Check missing marks against the game's needs
+and record the installed SDK revisions separately from the scanner revision.
+
 For a Room game, run doctor, validate, and integration with the CLI from the
 SDK's protocol/room-preflight.md against my disposable local artifact with
 synthetic data. Read RANDSEED_GAME_ID and PORT from the environment the
 platform injects in deployed games. Never hardcode those values. Use private
 Room opt-in only for a compatible host. Mark Room checks N/A for a static
-single-player game without a Room. Verify target-host behavior only in
-authorized Preview. Do not deploy.
+single-player game without a Room. Use only authorized Sandbox or Preview
+for target-host checks. Verify private Room delivery in Preview. Do not deploy.
 
 Identify which data must survive restarts and releases, even if the game has
 no storage calls. For platform.data, confirm GAME_DATA_STORE_ENABLED=true on
-the target host and verify readback after a restart and a new release.
+the target host and verify readback after a restart and a new release in the
+same authorized Sandbox or Preview environment.
 Classify each interface as required, recommended, or optional and explain
 the impact if it is missing. Report PASS, FAIL, UNVERIFIED, or N/A with the
 artifact version and redacted evidence. Block acceptance for required checks
@@ -44,6 +53,42 @@ that fail or lack evidence.
 | Rust Server SDK | [Guide](./rust/randseed-game-sdk/README.md) · [authoritative Room example](./rust/randseed-game-sdk/examples/authoritative_room.rs) |
 | Room Host protocol and checks | [Room Host v1](./protocol/room-host-v1.md) · [local preflight](./protocol/room-preflight.md) · [CLI source](./node/bin/room-check.mjs) · [SDK integration and Sandbox acceptance](./protocol/sdk-integration-self-check-prompt.md) |
 | Assess interface requirements and persistence | [Interface priorities](./protocol/sdk-integration-self-check-prompt.md#interface-priorities) · [required persistence check](./protocol/game-data-integration.md#required-persistence-check) |
+
+### Run the SDK adoption scan
+
+From your game's root, use Node.js 20+ and a separate trusted, reviewed
+RandseedSDK checkout that contains `protocol/sdk-adoption.mjs`.
+
+```sh
+node /path/to/reviewed-sdk/protocol/sdk-adoption.mjs --build-dir dist
+```
+
+Replace `dist` with the actual browser build directory inside the game root,
+or omit `--build-dir` when there is no local build. An installed Server SDK at
+a reviewed Git revision can also supply the script under
+`node_modules/@randseed/server-sdk/protocol/`. If an older SDK lacks the script,
+use the reviewed checkout. If the scan is unavailable, record `UNVERIFIED` and
+continue the applicable checks.
+
+The scanner reports the 13 implementation marks shared with the v18 deployment
+workflow. Record the game's resolved SDK revisions and compare the scanner's
+`workflowVersion` and `sourceSha256` with the workflow used for the build.
+Creator sets the browser Agent SDK mark from the uploaded browser artifact.
+These marks are advisory. Assess applicability from the game's needs even if a
+mark is missing. The separate Node.js and Rust `gameData` hint leaves
+applicability and host support `UNVERIFIED`. See the
+[SDK adoption scan guide](./protocol/sdk-integration-self-check-prompt.md#sdk-adoption-scan).
+
+On compatible Creator and Play versions, open **Publish → Version History**
+when the Sandbox upload is ready. Open **View SDK implementation scan for this
+build** on the row when available. Eligible full-stack rows also show the current
+game data setting of the bound Sandbox host. If your game uses `platform.data`,
+ask the host owner to set `GAME_DATA_STORE_ENABLED=true` when it shows disabled.
+Reload Version History when the setting is unverified. Enabled confirms the
+setting alone. Verify a synthetic save by reading it after a restart and again
+from a new release in the same authorized environment. Sandbox remains usable
+while you investigate these diagnostics. Follow the
+[required persistence check](./protocol/game-data-integration.md#required-persistence-check).
 
 ### Run local Room preflight
 
@@ -232,7 +277,8 @@ the target host for cross-release data.
 Assess persistence needs even if the source contains no storage calls. For
 games using `platform.data`, have the deployment owner confirm
 `GAME_DATA_STORE_ENABLED=true` on the target host and verify that a synthetic
-record survives a restart and a new runtime release in authorized Preview.
+record survives a restart and a new runtime release in the same authorized
+Sandbox or Preview environment.
 Local Room preflight leaves this target-host check `UNVERIFIED`. Missing
 durable storage or missing verification blocks acceptance when the check
 applies. Follow the [required persistence check](./protocol/game-data-integration.md#required-persistence-check).
