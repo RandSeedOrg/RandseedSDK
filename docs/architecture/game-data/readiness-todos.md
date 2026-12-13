@@ -423,3 +423,43 @@ e17c3a3. Planner reviewed all three guides, confirmed 81 local links and
 both anchors in each guide, fixture consistency, diff cleanliness and the
 documented game-root scan with and without a supplied build directory.
 The earlier 4c437ce did not include this follow-up. No publication.
+
+## Language availability — LA-01
+
+The user wants Go, .NET/C# and C++ marked "To be supported", retaining the
+directories and reference sources. Only Node.js/TypeScript and Rust remain
+supported server SDKs. This concerns onboarding, AI and Creator metadata.
+Keep all technical parser aliases, fixtures, old game compatibility and CI.
+No runtime, API or support timeline changes. Keep RD-01 content intact.
+Fresh Planner and Builder trees from origin/main e9548a4 imported only
+69e0e0bfad471b98165e2893777257ead53fa9cf. No publishing.
+
+Builder languages owns only the root README.md (309 lines), go/README.md
+(215), dotnet/README.md (95), cpp/README.md (155), protocol/room-host-v1.md
+(824), protocol/game-integration/SKILL.md (100),
+protocol/sdk-integration-self-check-prompt.md (329),
+protocol/ai-multiplayer-migration.md (183) and
+metadata/gamecreator-server-sdk-guide.json (259). Allow about ten extra
+lines per file. Follow AGENTS.md and SDK Copilot instructions. Do not edit
+the tracker or any code. Existing cross-language API and fixture descriptions
+may stay as reference where identified as such. No changes to SDK scanning,
+Game Data behavior, manifests, or old code. No state transitions, numeric
+operations or runtime tests for docs-only support guidance.
+
+- Use the exact phrase To be supported for the three in the root README,
+  language READMEs near the top and AI entry points. Keep their code and
+  reference docs. Direct new projects to Node.js/TypeScript or Rust. No
+  promises or dates. Retire all five-language public support claims, broad
+  capability matrices and direct recommendations to install planned SDKs.
+  Preserve accurate distinctions for existing artifacts and room protocol.
+- Use the existing metadata node object plus only Rust in languages. Add
+  toBeSupported as an array of name/path pairs for Go (go), .NET/C# (dotnet),
+  C++ (cpp). Update badge, summary (explicit To be supported) and descriptions.
+  roomHostV1.privatePlayerViews.supportedBy contains only Node.js/TypeScript and
+  Rust. Preserve existing technical references where useful for legacy
+  compatibility, without implying endorsement. Gamecreator will separately
+  render this source file using its established generator.
+- Verify diff, local Markdown links, fixtures, metadata shape and Gamecreator
+  validation. Planner repeats, reviews every changed hunk against carrier
+  docs, checks generated Creator module parity, and checks no runtime changes.
+  Commit only listed paths with an LA-01 trailer. No push or deployment.
