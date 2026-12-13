@@ -247,73 +247,9 @@ Units. For the exact request and response shapes, see the
 [Room Host Protocol](./protocol/room-host-v1.md#tick).
 
 Configure integer limits satisfying `1 <= minPlayers <= maxPlayers <= 100`.
-`minPlayers` is the assigned-player threshold at which the RandSeed platform
-may start a match; `maxPlayers` is the room's seat capacity, not a required
-fill target. If the roster must be a fixed size, set both values to that size.
-A zero-player start is unsupported; a solo game uses `minPlayers: 1`.
-Additional players can join after startup only while the game reports
-`joinable: true` and seats remain below `maxPlayers`. The supported SDKs enforce
-manifest roster bounds at `/init`. Gamecreator also enforces those bounds and
-owns matchmaking and startup timing. This start threshold is separate from
-`wait_for_ready`, which coordinates the existing roster between completed and
-next matches.
-
-For startup, disconnect, reconnect, game-state retention, private views, and
-next-match behavior, see
-[Room lifecycle and recovery](./protocol/room-host-v1.md#room-lifecycle-and-recovery).
-The host provides recovery mechanisms; game rules decide whether an offline
-player waits, times out, or is removed. No general disconnect-wait policy is
-currently exposed by the server SDK.
+See [tick, command, and recovery details](./protocol/server-sdk-reference.md#tick-and-command-callbacks)
+for roster limits, startup, disconnect, reconnect, and next-match behavior.
 
 ### Data continuity across releases
 
-Room state and match carryover are not a cross-release data store. A new
-runtime version does not automatically migrate an existing room's state,
-history, rankings, or inventory. Store long-lived player/game data in an
-explicit durable game-level service and define its identity, retention, schema
-migrations, and old-data backfill. Result Units are an event contract, not a
-statistics database or query API; verify archive commitment and query support
-before relying on them for rankings. See
-[Cross-release data continuity](./protocol/room-host-v1.md#cross-release-data-continuity).
-The Node.js and Rust `PlatformClient` APIs expose host-mediated SQL and
-key-value operations, but they are not automatically game-wide storage. In
-the current Gamecreator host, `platform.db/sql` accesses the active GameRoom
-Durable Object's database, while `platform.kv` is an ephemeral in-memory
-room-local map. Neither is a cross-room leaderboard store. Result Unit archive
-queries are platform-internal; the Server SDK does not expose a general
-game-facing query API. Use only a game-level service explicitly documented by
-the target host for cross-release data.
-
-Assess persistence needs even if the source contains no storage calls. For
-games using `platform.data`, have the deployment owner confirm
-`GAME_DATA_STORE_ENABLED=true` on the target host and verify that a synthetic
-record survives a restart and a new runtime release in the same authorized
-Sandbox or Preview environment.
-Local Room preflight leaves this target-host check `UNVERIFIED`. Missing
-durable storage or missing verification blocks acceptance when the check
-applies. Follow the [required persistence check](./protocol/game-data-integration.md#required-persistence-check).
-
-Read the [version 1 protocol](./protocol/room-host-v1.md). Every language
-implementation in this repository is tested against the shared
-[room-host fixture](./protocol/fixtures/room-host-v1.json), including
-deterministic `ChaCha20Rng`, `deriveSeed`, and legacy `Mulberry32` vectors.
-Node.js, Rust, and the Go reference implementation also validate the same
-[private-view vectors](./protocol/fixtures/room-host-private-v1.json). Result Unit
-declarations and events are also validated
-against the shared [Result Unit fixture](./protocol/fixtures/game-result-event-v1.json).
-Stateful WebSocket recovery and action receipt behavior follow
-[`Session Stream v1`](./protocol/session-stream-v1.md) and its shared
-[stream fixture](./protocol/fixtures/session-stream-v1.json). Stable SDK error
-codes and retryability are defined in the shared
-[error fixture](./protocol/fixtures/sdk-error-codes-v1.json).
-The shared protocol defines optional `resultDefinition` and `resultUnits`
-fields. Verify persistence or archival independently of event emission.
-
-The room host owns scheduling, authoritative persistence, player identity,
-and recovery. Game code must calculate from the supplied state and context;
-it must not run a separate authoritative timer or rely on process-global match
-state. For verifiable randomness, the trusted room host injects one 256-bit
-`random_oracle` VRF root seed per match via `options.randomSeed` (kept
-confidential during live play and publicized after settlement); game containers
-derive simulation streams locally with `ChaCha20Rng` / `deriveSeed` and do not
-call VRF canisters directly.
+See [storage scope and persistence checks](./protocol/server-sdk-reference.md#data-continuity-across-releases).
