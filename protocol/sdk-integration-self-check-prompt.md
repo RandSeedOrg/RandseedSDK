@@ -5,9 +5,11 @@
 <a id="prompt"></a>
 
 > Inspect this game's source, lockfiles, and build. Follow the RandSeed Game
-> Integration skill for its resolved SDKs. For a new private Room, use the
-> matching authoritative template and opt in to the active roster. For a Room
-> game, run `randseed-room doctor`, `validate`, and `integration` on your own
+> Integration skill for its resolved SDKs. Run the shared SDK adoption scan
+> below when available. Report its code evidence separately from what this
+> game needs and what you verify on the target host. For a new private Room,
+> use the matching authoritative template and opt in to the active roster.
+> For a Room game, run `randseed-room doctor`, `validate`, and `integration` on your own
 > disposable local artifact. Check startup, reconnect, critical actions, and
 > private delivery in authorized Preview. Identify data that must survive
 > restarts and releases, even if the game has no storage calls yet. For
@@ -32,6 +34,55 @@ You may inspect and change the game repository when asked to integrate it. This
 prompt does not authorize changes to RandSeed platform services, creation of
 diagnostic endpoints, publishing SDK packages, deployment, or testing against
 Public games or real-money flows.
+
+## SDK adoption scan
+
+Run with Node.js 20+ from the game root. Use the installed Server SDK at a
+reviewed Git revision, or a separate reviewed RandseedSDK checkout for any
+game language or delivery mode.
+
+```sh
+node node_modules/@randseed/server-sdk/protocol/sdk-adoption.mjs --build-dir dist
+node /path/to/reviewed-sdk/protocol/sdk-adoption.mjs --build-dir dist
+```
+
+Choose one command. Point `--build-dir` at the game's browser build directory,
+or omit it when there is no local artifact to inspect. The tool reads files
+without executing the game or its workflow. If an older SDK lacks the tool,
+use a separate reviewed checkout that includes it. If neither is available,
+record the shared scan as `UNVERIFIED` and continue the applicable audit.
+
+The 13 `items` reuse the code from Gamecreator's `sdk_adoption_report` step
+in `docs/templates/randseed-deploy.yml` v18. Record `workflowVersion` and
+`sourceSha256` with the local evidence and check which workflow ran for the
+reviewed build before comparing reports. Gamecreator verifies the Agent SDK
+marker in the uploaded browser artifact and sets its own `browser.agent_sdk`
+mark. Adoption marks are non-blocking evidence. Approval and release
+acceptance follow their existing checks.
+
+| Scan mark | Meaning |
+| --- | --- |
+| `detected` | The scanner matched a pattern in an inspected file. |
+| `not_detected` | The scanner inspected input and found no matching pattern. |
+| `not_verifiable` | The scanner lacked usable input or could not complete the relevant inspection. |
+| `not_applicable` | The scanner skipped an item for the detected delivery mode. |
+
+The local `gameData` field looks for direct `platform.data` use in Node.js and
+Rust source. Comments can match and wrappers can hide calls. Its
+`applicability` and `host` fields remain `UNVERIFIED` in the scan. Browser
+cloud saves and room-local storage have separate contracts. Assess retention from
+game rules and user flows, including games with no detected storage calls.
+Treat the durability check as required when the game uses `platform.data` or
+promises retention across restarts or releases. Use `UNVERIFIED` when the need
+or target evidence is unknown and `N/A` only when the capability is confirmed
+inapplicable. Follow the [required persistence check](./game-data-integration.md#required-persistence-check)
+for live host configuration and readback evidence. The local hint stays
+outside the existing review report.
+
+When maintaining RandseedSDK, regenerate via
+`node scripts/sync-sdk-adoption.mjs --write /path/to/reviewed/Gamecreator/docs/templates/randseed-deploy.yml`.
+Use the reviewed Gamecreator template, then run the same command with
+`--check` and verify both scanners against the same fixtures before release.
 
 ## Interface priorities
 
@@ -253,6 +304,8 @@ normal authoritative action evidence described above.
 
 ### 5. Produce the acceptance report
 
+- Record implementation evidence from the shared scan, why each interface is
+  applicable to this game, and what was verified on the target host.
 - For each interface, report its priority and the concrete game impact if it
   is missing. Use `PASS`, `FAIL`, `UNVERIFIED`, or `N/A` for the outcome,
   with source location, command or browser evidence, timestamp, and deployment

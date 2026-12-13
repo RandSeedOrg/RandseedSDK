@@ -19,6 +19,17 @@ installed APIs and CLI. A docs revision, floating `main`, package version
 the game's Node SDK identity or contract. Mark mismatches `FAIL` and
 unavailable evidence `UNVERIFIED`.
 
+## Run the SDK adoption scan
+
+For an SDK integration or audit, run `sdk-adoption.mjs` from the game root
+using the installed, reviewed Server SDK or a separate reviewed RandseedSDK
+checkout. The [SDK adoption scan instructions](../sdk-integration-self-check-prompt.md#sdk-adoption-scan)
+give both commands. The scanner shares the Gamecreator v18 review rules and
+reads source and browser build files without running game code. If neither
+SDK location provides it, record the shared scan as `UNVERIFIED` and proceed
+with the interface and behavior checks. Record scan evidence, applicability
+to the game, and target-host behavior separately.
+
 ## Choose workflows
 
 - **Authoritative multiplayer migration:** use the
