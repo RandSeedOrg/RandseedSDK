@@ -11,12 +11,13 @@ Copy this prompt into your coding assistant from your game's repository.
 
 ```text
 Help me integrate or audit this game for RandSeed. Inspect its source,
-lockfiles, and build to identify its deployment mode and resolved SDK versions.
-Start with this pinned public copy of the RandSeed Game Integration skill.
-https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/c3ab507583f7d211d0252ade4f05ee298c65dfba/protocol/game-integration/SKILL.md
-Open the applicable guides relative to the skill URL. Use the installed
-@randseed/game-sdk types for the browser. Use the Node.js or Rust Server SDK
-guide when the game's server uses that SDK.
+lockfiles, and build to identify its deployment mode and installed SDKs.
+Start with the public RandSeed Game Integration skill (documentation only).
+https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/game-integration/SKILL.md
+Use the installed npm @randseed/game-sdk types for the browser. For Node.js
+servers, verify the public repository URL and reviewed commit in the game
+lockfile and check the installed APIs and CLI. Open the relevant guides
+relative to the skill URL.
 
 For a Room game, run doctor, validate, and integration with the CLI from the
 SDK's protocol/room-preflight.md against my disposable local artifact with
@@ -30,15 +31,15 @@ the artifact version and redacted evidence.
 
 | What you need | Files to open |
 | --- | --- |
-| Pick the right workflow | [Game Integration skill](./protocol/game-integration/SKILL.md) · [raw skill at the reviewed commit](https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/c3ab507583f7d211d0252ade4f05ee298c65dfba/protocol/game-integration/SKILL.md) |
-| Browser Game SDK and `RoomClient` | [`@randseed/game-sdk` on npm](https://www.npmjs.com/package/@randseed/game-sdk) · [public multiplayer migration guide](./protocol/ai-multiplayer-migration.md). Check the types exported by the package version resolved in your game's lockfile. |
-| Node.js Server SDK | [Guide](./node/README.md) · [authoritative Room example](./node/examples/authoritative-room.mjs) |
+| Pick the right workflow | [Game Integration skill](./protocol/game-integration/SKILL.md) · [raw skill on main](https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/game-integration/SKILL.md) |
+| Browser Game SDK and `RoomClient` | [`@randseed/game-sdk` on npm](https://www.npmjs.com/package/@randseed/game-sdk) · [public multiplayer migration guide](./protocol/ai-multiplayer-migration.md). Check the types exported by the package version resolved in your game's lockfile. See [startup and browser migration](./protocol/room-host-v1.md#startup-and-browser-migration). Browser observation defaults to v1. Opt in to `observationProtocol: 2` only in isolated Dev Preview with v2 admission enabled. The host’s Room Host HTTP v1 and optional Session Stream v1 contracts are independent of this browser setting. |
+| Node.js Server SDK | [Git installation and migration](./node/README.md#install-from-github) · [authoritative Room example](./node/examples/authoritative-room.mjs) |
 | Rust Server SDK | [Guide](./rust/randseed-game-sdk/README.md) · [authoritative Room example](./rust/randseed-game-sdk/examples/authoritative_room.rs) |
 | Room Host protocol and checks | [Room Host v1](./protocol/room-host-v1.md) · [local preflight](./protocol/room-preflight.md) · [CLI source](./node/bin/room-check.mjs) · [SDK integration and Sandbox acceptance](./protocol/sdk-integration-self-check-prompt.md) |
 
 ### Run local Room preflight
 
-In a RandseedSDK checkout with Node.js 20+ and port `8080` free, run
+In a reviewed RandseedSDK checkout with Node.js 20+ and port `8080` free, run
 `npm ci` from the repository root. Set a synthetic local ID and start one
 server. The Rust example also requires Rust and Cargo.
 
@@ -76,7 +77,7 @@ required roster blocks release.
 
 | Language | SDK location | `backend.runtime` | Install and verify |
 | --- | --- | --- | --- |
-| Node.js / TypeScript | [Node.js guide](./node/README.md) | `nodejs-22` / `nodejs-24` | Install from GitHub at a reviewed commit. |
+| Node.js / TypeScript | [Node.js guide](./node/README.md) | `nodejs-22` / `nodejs-24` | Install from the public Git repository root at a reviewed full commit SHA. |
 | Go | [`go/`](./go/) | `go` (shared `native` image) | `go get github.com/randseedorg/randseedsdk/go/roomhost@v0.1.0`; `go test ./...` |
 | Rust | [Rust guide](./rust/randseed-game-sdk/README.md) | `rust` (shared `native` image) | Use a pinned Cargo Git dependency or a pinned checkout. |
 | C# | [`dotnet/`](./dotnet/) | `dotnet-8` | `dotnet run --project dotnet/verification` |

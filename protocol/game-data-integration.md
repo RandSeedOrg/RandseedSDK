@@ -43,9 +43,8 @@ reads, and DataPlugin are separate capabilities, not consequences of enabling
 the document store. The game defines its event fields, dimensions, and metrics.
 Confirm the resolved SDK and deployed environment support each requested
 capability and its authorization; do not invent methods or assume SDK source
-on another branch is released. Consult the current
-[Gamecreator data guide](https://github.com/RandSeedOrg/Gamecreator/blob/dev/docs/guides/game-owned-persistent-data.md)
-and its linked event/report contract for rollout requirements and limitations.
+on another branch is released. Check the resolved SDK's documentation and the
+target deployment's documented event and report support.
 Do not assume historical backfill or that a document write creates a report.
 When support or deployment evidence is missing, report `UNVERIFIED` rather
 than claiming availability.

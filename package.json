@@ -1,6 +1,6 @@
 {
   "name": "@randseed/server-sdk",
-  "version": "0.2.0-beta.0",
+  "version": "0.0.0-git",
   "private": true,
   "description": "RandSeed Node.js game server SDK",
   "type": "module",

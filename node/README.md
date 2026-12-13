@@ -5,17 +5,53 @@ and is maintained in the public [RandseedSDK repository](https://github.com/Rand
 
 ## Install from GitHub
 
-From the Node.js game-server project, install the package directly from this repository:
+Install `@randseed/server-sdk` from the root of the public
+RandseedSDK Git repository. Review a commit that provides the APIs your game
+needs and use its full 40-character SHA. The root package contains the
+Node.js SDK, including its ESM entry point and TypeScript declarations.
+Use the separate `@randseed/game-sdk` npm package for browser code.
+
+Run this from your game server project for a new install or to replace a
+registry install, an outdated Git dependency, or a floating branch in an
+existing lockfile. Substitute the reviewed SHA before running the command.
 
 ```sh
-npm install "github:RandSeedOrg/RandseedSDK#<reviewed-commit-sha>"
+npm install "git+https://github.com/RandSeedOrg/RandseedSDK.git#<reviewed-full-commit-sha>"
+npm ci
 ```
 
-Replace the placeholder with a reviewed Git commit and commit the game
-lockfile. The package supports ESM on Node.js 20 or later and includes
-TypeScript declarations. For hosting, choose the platform's fixed `nodejs-22`
-or `nodejs-24` runtime and bundle your entrypoint and SDK into the deployment's
-single-file ESM artifact. Keep browser code on `@randseed/game-sdk` from npm.
+After `npm ci`, verify the public GitHub repository and exact full commit
+SHA resolved for `@randseed/server-sdk` in the game lockfile. npm may normalize
+the HTTPS input to `github:RandSeedOrg/RandseedSDK#<sha>` in `package.json` and
+`git+ssh://git@github.com/RandSeedOrg/RandseedSDK.git#<sha>` in
+`package-lock.json`. Compare the repository identity and the full resolved
+SHA across these URL forms. Commit both files together.
+
+The private root package's `0.0.0-git` version is a metadata placeholder.
+Different sources or commits can report the same version. Treat the skill
+URL and its revision as documentation references only. Use the resolved
+Git source and installed artifacts for SDK identity and contracts. A
+Gamecreator workspace package alone cannot establish them.
+
+Check the installed exports and declarations for the APIs your game uses.
+For example, verify the server runner and executable from the game project.
+
+```sh
+node --input-type=module -e 'import { createGameServer } from "@randseed/server-sdk"; if (typeof createGameServer !== "function") process.exit(1)'
+test -x ./node_modules/.bin/randseed-room
+```
+
+Confirm that the binary resolves to the installed SDK's
+`node/bin/room-check.mjs`. Older artifacts can lack the CLI. Use the
+[preflight guide](../protocol/room-preflight.md) for the reviewed checkout
+fallback and record which commit supplied the CLI.
+
+The SDK supports Node.js 20 or later. For hosting, choose fixed runtime
+`nodejs-22` or `nodejs-24` and rebuild the game entrypoint and SDK into a
+single-file ESM bundle. Run `doctor`, `validate`, and `integration` against
+your disposable local Room artifact before claiming local alignment.
+Record observed mismatches as `FAIL` and missing evidence as `UNVERIFIED`.
+Target-host readiness requires separate Preview evidence.
 
 ## Minimal server (JavaScript)
 
@@ -129,20 +165,8 @@ is independent of `playerViewSchemaVersion`, which defaults to `1` in private
 mode. An explicit schema version of `1` is accepted only with private mode.
 Other versions, `null` declarations, and `playerViewMode: "public"` are invalid.
 
-Legacy private manifest with default projection schema v1. Omission of
-`activeRosterVersion` selects legacy host behavior and fails CLI readiness.
-
-```json
-{
-  "title": "Hidden Hand",
-  "version": "1.0.0",
-  "minPlayers": 2,
-  "maxPlayers": 4,
-  "tickRateHz": 5,
-  "persistentTable": false,
-  "playerViewMode": "private"
-}
-```
+Omitting `activeRosterVersion` selects legacy host behavior and fails
+CLI readiness.
 
 A valid `optionsSchema` is a JSON Schema object or boolean (not `null`, an
 array, string, or number). For example:
@@ -514,7 +538,7 @@ It does not expose a direct VRF canister client (the trusted room host injects
 `options.randomSeed` at match init).
 
 For an existing browser game migration, use
-[Part I of the @Randseed Multiplayer Integration Prompt](../protocol/randseed-multiplayer-integration-prompt.md#part-i-migrate-a-browser-game-to-authoritative-multiplayer)
+[the multiplayer migration guide](../protocol/ai-multiplayer-migration.md)
 and the [Node example](./examples/authoritative-room.mjs).
 
 The Tier B helpers require storage of `match_config_json` and `commands_json`

@@ -37,8 +37,8 @@ views.
    different canary secrets, test both recipients, test reconnect and leave,
    restart from a checkpoint, and replay the exact ordered event log.
 6. **Run the relevant checks.** Run the game's migration and recovery tests.
-   The SDK repository's preflight commands below check SDK examples and are
-   not a substitute for tests of the game.
+   Run [Room preflight](./room-preflight.md) against the game's own disposable
+   server and verify the target deployment in authorized Preview.
 
 ### State and action mapping
 
@@ -69,11 +69,17 @@ same intent?** Use `guardedHumanActions` only if you can state those conditions
 explicitly and the authoritative game server can verify the snapshot's
 `actionGuard` before applying any side effects. Keep the action strict if it
 depends on an exact frame or you cannot define or verify its preconditions.
-Do not opt in solely to reduce `409` responses. See the
-[Room SDK guide](https://github.com/RandSeedOrg/Gamecreator/blob/dev/docs/guides/game-room-sdk.md#submit-actions-not-identity-or-state)
-for the manifest contract and examples.
+Do not opt in solely to reduce `409` responses. Before opting in, verify
+support for the manifest field and action payload in the target host and
+the resolved SDKs. Use strict actions when that support is unverified.
 
 ### Event ordering, reconnects, and replay
+
+Wait for `RoomClient.connect()` to complete before enabling Room actions.
+The browser SDK validates the first authoritative snapshot and acknowledges
+first observation when the host requires it. Warming a runtime or receiving
+a room assignment can precede readiness. Show matching and startup feedback
+while the SDK connects. See [startup and browser migration](./room-host-v1.md#startup-and-browser-migration).
 
 The room host owns tick scheduling. In a Session Stream step it validates the
 message and projected roster, applies lifecycle events in their array order,
@@ -122,11 +128,16 @@ initialize a match.
 
 ### Per-seat privacy
 
-Declare `playerViewMode: "private"` when each active seat must receive a
-recipient-specific projection. Every state transition must return
-`playerViews` with exactly one key for each resulting active roster seat. The
-host sends each map entry only to that authenticated seat. A missing or extra
-key is an error; canonical state is never a fallback.
+When each active seat needs its own projection, declare
+`playerViewMode: "private"` and `activeRosterVersion: 1` and verify target
+host support. In Rust, opt in through `GameServer::active_roster_v1`.
+The optional `playerViewSchemaVersion` defaults to `1` independently.
+Each transition must return `playerViews` keyed by the resulting active
+roster. The final Leave and the following private tick use an explicit
+`players: []` roster and return `playerViews: {}`. Reconnect can reactivate an
+assigned seat without allocating a new one. The SDK rejects missing or extra
+view keys. The host sends each view only to its authenticated recipient. See
+[private room-host player views](./room-host-v1.md#private-room-host-player-views).
 
 Treat view generation as an allow-list, not a copy-and-delete filter. Build
 each player's object from public fields plus only that player's private fields.
@@ -156,8 +167,9 @@ sanitized; never put credentials, private state, or stack traces in an error.
 
 ### Example and preflight commands
 
-Run these commands from the RandseedSDK repository root when validating SDK
-changes or examples; use the game's own commands for its integration.
+Use [Room preflight](./room-preflight.md) against the game's runtime. Run the
+following commands from the RandseedSDK repository root to validate SDK
+changes or examples.
 
 ```sh
 npm run sdk:preflight

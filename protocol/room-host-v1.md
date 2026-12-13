@@ -147,8 +147,8 @@ be the JSON number `1` when `playerViewMode` is `"private"`. An explicit
 `null`, unsupported value, or schema version without private mode is invalid.
 The canonical vectors are
 [`room-host-private-v1.json`](./fixtures/room-host-private-v1.json).
-The implementation and readiness notes for this clarification are tracked in
-the [private-roster readiness brief](../docs/architecture/room-host/private-roster-readiness-todos.md).
+Use [Room preflight](./room-preflight.md) to check a local runtime before
+verifying the target host.
 
 Public wire manifest (private-view fields omitted):
 
@@ -163,21 +163,7 @@ Public wire manifest (private-view fields omitted):
 }
 ```
 
-Private mode with the v1 default (no schema version required):
-
-```json
-{
-  "title": "Hidden Hand",
-  "version": "1.0.0",
-  "minPlayers": 2,
-  "maxPlayers": 4,
-  "tickRateHz": 5,
-  "persistentTable": false,
-  "playerViewMode": "private"
-}
-```
-
-Private mode with the optional explicit v1 declaration:
+Private manifest with active-roster v1 and the default projection schema.
 
 ```json
 {
@@ -188,11 +174,27 @@ Private mode with the optional explicit v1 declaration:
   "tickRateHz": 5,
   "persistentTable": false,
   "playerViewMode": "private",
-  "playerViewSchemaVersion": 1
+  "activeRosterVersion": 1
 }
 ```
 
-Private games may declare `"activeRosterVersion": 1` in the manifest to
+Private manifest with active-roster v1 and an explicit projection schema.
+
+```json
+{
+  "title": "Hidden Hand",
+  "version": "1.0.0",
+  "minPlayers": 2,
+  "maxPlayers": 4,
+  "tickRateHz": 5,
+  "persistentTable": false,
+  "playerViewMode": "private",
+  "playerViewSchemaVersion": 1,
+  "activeRosterVersion": 1
+}
+```
+
+New private games declare `"activeRosterVersion": 1` in the manifest to
 require a host that maintains an authoritative active roster independently of
 assigned seats. The only supported value is the JSON number `1`, and it
 requires `"playerViewMode": "private"`. An explicit `null` is invalid.
@@ -535,29 +537,26 @@ change the host-to-container request and response shapes above.
   `joinable: true` and remaining capacity.
 - Browser `RoomClient.warm()` prepares a container; a ready warm receipt is
   not proof that a match is initialized or that a player is connected.
-- The startup and first-observation rollout requires browser
-  `@randseed/game-sdk` 0.4.0 or a compatible later release. Once published,
-  update the browser dependency and lockfile, rebuild, and redeploy every
-  affected room game. An existing deployed bundle remains unchanged until
-  rebuilt. Coordinate the game release with the target platform environment.
-  Static games without rooms do not need this migration.
-- The browser SDK and platform handle first-snapshot acknowledgement. Do not
-  implement it in a game-server callback or imitate a protocol header in an
-  older browser SDK. This rollout does not require a Server SDK upgrade.
-  See the
-  [browser room SDK guide](https://github.com/RandSeedOrg/Gamecreator/blob/dev/docs/game-room-sdk.md)
-  for the platform rollout and client behavior.
-
-After confirming that version 0.4.0 is published, a game using npm can update
-its browser dependency with:
-
-```sh
-npm install --save-exact @randseed/game-sdk@0.4.0
-```
-
-Commit the dependency and lockfile, then run the game's normal build and
-deployment workflow. A package update alone does not replace an already
-deployed or immutable game release.
+- Wait for `RoomClient.connect()` and its first validated authoritative
+  snapshot before enabling actions. When the host issues a first-observation
+  identity, the browser SDK acknowledges it after snapshot validation and
+  before reporting the connection ready. The acknowledgement belongs to the
+  browser SDK and platform.
+- Browser observation v1 is the default. Leave `observationProtocol` unset and
+  use a compatible browser release that supports the ACK, introduced in
+  `0.4.0`. Only opt in to `observationProtocol: 2` in an isolated Dev Preview
+  where the operator has enabled v2 admission, with a compatible browser
+  release that supports it (introduced in `0.15.0`). The SDK handles negotiation
+  and reconnect. Use the platform-provided Game ID and the SDK's protocol
+  handling without a caller-supplied `gameId`, custom headers, or a manual
+  fallback. Both browser protocols use Room Host HTTP v1 and the same Session
+  Stream v1 contract. Both use the same active-roster and projection rules.
+- For an existing Room game, use a
+  [published browser SDK](https://www.npmjs.com/package/@randseed/game-sdk)
+  compatible with the target host. Check the version in the lockfile and the
+  bundle served by the target environment. If you update the SDK, rebuild and
+  release the browser bundle through the game's normal workflow. See the
+  [multiplayer migration guide](./ai-multiplayer-migration.md).
 
 ### Disconnect and reconnect
 
