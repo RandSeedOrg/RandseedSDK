@@ -88,3 +88,33 @@ remote review and checks pending.
 - User-reported online deployment success is not independent validation of the
   game adapter, live host protocol, or other deployments. Deployment acceptance
   and general platform compatibility remain **UNVERIFIED**.
+
+## Opt-in private roster follow-up
+
+The approved follow-up extends the existing active-roster contract in
+[Room Host v1](../../../protocol/room-host-v1.md#private-room-host-player-views).
+It leaves public servers and legacy manifests unchanged. A new private package
+can explicitly request `activeRosterVersion: 1`. The host owns the ordered
+active roster and assigned seats, including after eviction. No SDK-owned
+storage, payment, authentication or deployment changes are involved.
+
+| Current membership | Event | Guard | Result | Required view keys |
+| --- | --- | --- | --- | --- |
+| Uninitialized | Init | Valid assigned seats | All assigned seats active | Initial roster |
+| Inactive or assigned | Join | Existing seat or valid admission | Active once | Post-Join roster |
+| Active | Leave | Authorized departure | Inactive, seat retained | Remaining active seats |
+| Empty | Tick | Valid next tick without input | Empty | Explicit empty map |
+
+- [x] SDK-SERVER-GUIDE on `0b43df9`. Local consumer preflight checks health
+  identity, manifest, initialization, tick and the final departure. The
+  known older host shape is a negative diagnostic. Reports leave target
+  acceptance unverified.
+- [x] SDK-ROSTER on `a03ea7e`. Node and Rust examples declare the capability.
+  Tests cover legacy omission, invalid declarations and private projections.
+  Both SDKs retain strict validation of supplied post-event membership.
+  The local SDK revision `de9dd3d` passed 117 Node and 76 Rust tests,
+  formatting, migration preflight, shared fixture checks and a package dry run.
+  Both real services accepted conforming private requests and rejected the
+  older missing-roster HTTP request with `400 WRONG_ROSTER`.
+- [ ] Verify the new host through real HTTP and Stream callbacks, then
+  validate an adapted game on the target deployment before release.
