@@ -1,4 +1,5 @@
 import http from "node:http";
+import { startCallbackTiming, type CallbackTiming } from "./callbackTiming.js";
 import type {
   GameCommand,
   GameManifest,
@@ -290,11 +291,13 @@ function sendJson(
   statusCode: number,
   body: unknown,
   extraHeaders?: Record<string, string>,
+  timing?: CallbackTiming,
 ): void {
   const payload = JSON.stringify(body);
   if (payload === undefined) {
     throw new Error("Response is not JSON serializable.");
   }
+  timing?.enter("response");
   res.writeHead(statusCode, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(payload, "utf8"),
@@ -331,6 +334,7 @@ export function createGameServer(
 
   const server = http.createServer(async (req, res) => {
     const method = req.method || "GET";
+    let timing: CallbackTiming | undefined;
 
     try {
       const pathname = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`).pathname;
@@ -463,22 +467,27 @@ export function createGameServer(
       }
 
       if (method === "POST" && pathname === "/tick") {
+        timing = startCallbackTiming("tick", res);
         const body = validateTickRequest(await readJsonBody(req));
+        timing.enter("manifest");
         const manifest = await getManifest();
+        timing.enter("request");
         requireProjectionRoster(body.players, manifest, true);
         if (body.players !== undefined
           && body.ctx.inputs.some(input => !body.players!.includes(input.playerId))) {
           throw new RequestError(400, "WRONG_ROSTER", "Every input playerId must belong to the active roster.");
         }
         const callbackPlayers = body.players === undefined ? undefined : [...body.players];
+        timing.enter("callback");
         const result = await callGame(() => game.tick(body.ctx, body.state, callbackPlayers));
+        timing.enter("result");
         validateGameTickResult(
           result,
           body.ctx.inputs,
           body.players,
           manifest.playerViewMode === "private",
         );
-        sendJson(res, 200, result);
+        sendJson(res, 200, result, undefined, timing);
         return;
       }
 
@@ -511,10 +520,13 @@ export function createGameServer(
       }
 
       if (method === "POST" && pathname === "/isGameOver") {
+        timing = startCallbackTiming("isGameOver", res);
         const { state } = validateStateRequest(await readJsonBody(req));
+        timing.enter("callback");
         const result = await callGame(() => game.isGameOver(state));
+        timing.enter("result");
         validateGameResult(result);
-        sendJson(res, 200, result);
+        sendJson(res, 200, result, undefined, timing);
         return;
       }
 
@@ -546,6 +558,7 @@ export function createGameServer(
       });
     } catch (error) {
       if (res.destroyed || res.writableEnded) return;
+      timing?.fail();
       if (error instanceof RequestError) {
         sendJson(res, error.statusCode, {
           code: error.code,

@@ -552,6 +552,34 @@ are rejected rather than silently dropping data. Replay execution covers ticks
 through the last recorded input or command; applications must record their
 final tick separately if simulation continues after the last event.
 
+## Game server callback timing
+
+To collect callback timing in the game server process, install a reviewed Git
+commit of the SDK that includes this diagnostic and rebuild your server bundle.
+The SDK emits warnings for HTTP `POST /tick` and `POST /isGameOver` when a
+request is still pending after about one second, or when a slow request finishes,
+fails, or closes early. Fast successful requests are silent.
+
+```text
+[server-sdk] callback timing {"callback":"tick","outcome":"pending","phase":"callback","elapsedMs":1001,"phaseMs":{"request":2,"manifest":1,"callback":998,"result":0,"response":0}}
+```
+
+The durations are monotonic milliseconds measured in Node.js. `request` covers
+body reading and request validation, `manifest` covers the tick manifest and
+its validation, and `callback` covers the game function. `result` covers
+result validation and JSON serialization, and `response` covers writing and
+waiting for the HTTP response to finish or close.
+
+`pending` identifies the phase active when the warning ran. Terminal events
+report `finished`, `failed` with the failure phase, or `aborted` with the
+phase active at early close. A blocked JavaScript event loop can delay or
+prevent the pending warning, so check terminal phase durations too. Node's
+`finish` event means the response was handed to the operating system.
+Only the receiving caller can establish whether it received the response body.
+A warning or early close leaves the game callback running if it already started.
+Compare callback names and timing with the Room Host logs surrounding the same
+incident. Timing records contain only fixed labels and numeric durations.
+
 ## Developer-initiated room timing diagnostics
 
 `runSerialBenchmark` measures a game-supplied callback serially in the current
