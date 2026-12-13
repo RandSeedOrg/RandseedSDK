@@ -35,7 +35,18 @@ SDK location provides it, record the shared scan as `UNVERIFIED` and proceed
 with the interface and behavior checks. Record scan evidence, applicability
 to the game, and target-host behavior separately.
 
+On compatible Creator and Play versions, open **Publish → Version History**
+when the Sandbox upload is ready. Use **View SDK implementation scan for
+this build** to see the build's adoption marks. Eligible full-stack rows
+also show the current game data setting of the bound Sandbox host. If the
+game uses `platform.data` and the setting is disabled, contact the host
+owner. Reload Version History if the setting is unverified. When enabled,
+still verify retention in the [required persistence check](../game-data-integration.md#required-persistence-check).
+
 ## Choose workflows
+
+See the [Server SDK reference](../server-sdk-reference.md) for fixed
+runtimes, concrete interfaces, and Room and data contracts.
 
 - **Authoritative multiplayer migration:** use the
   [migration guide](../ai-multiplayer-migration.md). For human Room inputs,
