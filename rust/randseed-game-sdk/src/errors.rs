@@ -4,6 +4,17 @@
 
 use thiserror::Error;
 
+const GAME_DATA_DISABLED: &str = "GAME_DATA_DISABLED";
+
+fn game_data_disabled_hint(code: &str) -> &'static str {
+    if code != GAME_DATA_DISABLED {
+        return "";
+    }
+    " Durable game data is unavailable. Ask the deployment owner to set \
+     GAME_DATA_STORE_ENABLED=true on the target host. Data kept only in room \
+     memory can be lost on restart or release."
+}
+
 /// Stable cross-language error codes used by the Room Host and Session Stream protocols.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -148,7 +159,7 @@ pub enum SdkError {
     },
 
     /// A game-owned data request failed with a sanitized stable service code.
-    #[error("Game data request failed (HTTP {status}, {code}).")]
+    #[error("Game data request failed (HTTP {status}, {code}).{hint}", hint = game_data_disabled_hint(.code))]
     PlatformData {
         /// HTTP status from the game-data service.
         status: u16,
@@ -206,7 +217,7 @@ impl SdkError {
     pub fn retryable(&self) -> bool {
         match self {
             Self::PlatformData { status, code } => {
-                *status == 429 || (*status >= 500 && *status < 507 && code != "GAME_DATA_DISABLED")
+                *status == 429 || (*status >= 500 && *status < 507 && code != GAME_DATA_DISABLED)
             }
             Self::PlatformPurchase { http_status, .. } => {
                 *http_status == 429 || (*http_status >= 500 && *http_status < 507)
@@ -228,6 +239,7 @@ impl SdkError {
         match self {
             Self::Protocol { message, .. } => message.clone(),
             Self::Validation(message) => message.clone(),
+            Self::PlatformData { code, .. } if code == GAME_DATA_DISABLED => self.to_string(),
             Self::PlatformData { code, .. } => format!("Game data request failed ({}). Check the schema, document revision, game status, and documented limits.", code),
             _ => self.code().creator_action().to_string(),
         }

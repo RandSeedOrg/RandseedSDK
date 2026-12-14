@@ -5,13 +5,22 @@
 <a id="prompt"></a>
 
 > Inspect this game's source, lockfiles, and build. Follow the RandSeed Game
-> Integration skill for its resolved SDKs. For a new private Room, use the
-> matching authoritative template and opt in to the active roster. For a Room
-> game, run `randseed-room doctor`, `validate`, and `integration` on your own
+> Integration skill for its resolved SDKs. Use Node.js/TypeScript or Rust for a
+> new game server. Go, .NET/C#, and C++ are **To be supported**. Audit existing
+> integrations against their actual artifacts and host. Run the shared SDK
+> adoption scan below when available. Report its code evidence separately from
+> what this game needs and what you verify on the target host. For a new private Room,
+> use the matching authoritative template and opt in to the active roster.
+> For a Room game, run `randseed-room doctor`, `validate`, and `integration` on your own
 > disposable local artifact. Check startup, reconnect, critical actions, and
-> private delivery in authorized Preview. Report PASS, FAIL, UNVERIFIED, or N/A
-> with redacted evidence and artifact identity. Reconcile uncertain actions
-> before retrying.
+> private delivery in authorized Preview. Identify data that must survive
+> restarts and releases, even if the game has no storage calls yet. For
+> `platform.data`, confirm the target host has `GAME_DATA_STORE_ENABLED=true`
+> and verify cross-release readback. Classify the interfaces as required,
+> recommended, or optional and describe the impact of each gap. Report PASS,
+> FAIL, UNVERIFIED, or N/A with redacted evidence and artifact identity.
+> Block acceptance when an applicable required check fails or lacks evidence.
+> Reconcile uncertain actions before retrying.
 
 Open the [integration skill](./game-integration/SKILL.md) and
 [Room preflight](./room-preflight.md) for the exact steps.
@@ -28,6 +37,76 @@ prompt does not authorize changes to RandSeed platform services, creation of
 diagnostic endpoints, publishing SDK packages, deployment, or testing against
 Public games or real-money flows.
 
+## SDK adoption scan
+
+Run with Node.js 20+ from the game root. Use the installed Server SDK at a
+reviewed Git revision, or a separate reviewed RandseedSDK checkout for any
+game language or delivery mode.
+
+```sh
+node node_modules/@randseed/server-sdk/protocol/sdk-adoption.mjs --build-dir dist
+node /path/to/reviewed-sdk/protocol/sdk-adoption.mjs --build-dir dist
+```
+
+Choose one command. Point `--build-dir` at the game's browser build directory,
+or omit it when there is no local artifact to inspect. The tool reads files
+without executing the game or its workflow. If an older SDK lacks the tool,
+use a separate reviewed checkout that includes it. If neither is available,
+record the shared scan as `UNVERIFIED` and continue the applicable audit.
+
+The 13 `items` reuse the code from Gamecreator's `sdk_adoption_report` step
+in `docs/templates/randseed-deploy.yml` v18. Record `workflowVersion` and
+`sourceSha256` with the local evidence and check which workflow ran for the
+reviewed build before comparing reports. Gamecreator verifies the Agent SDK
+marker in the uploaded browser artifact and sets its own `browser.agent_sdk`
+mark. Adoption marks are non-blocking evidence. Approval and release
+acceptance follow their existing checks.
+
+| Scan mark | Meaning |
+| --- | --- |
+| `detected` | The scanner matched a pattern in an inspected file. |
+| `not_detected` | The scanner inspected input and found no matching pattern. |
+| `not_verifiable` | The scanner lacked usable input or could not complete the relevant inspection. |
+| `not_applicable` | The scanner skipped an item for the detected delivery mode. |
+
+The local `gameData` field looks for direct `platform.data` use in Node.js and
+Rust source. Comments can match and wrappers can hide calls. Its
+`applicability` and `host` fields remain `UNVERIFIED` in the scan. Browser
+cloud saves and room-local storage have separate contracts. Assess retention from
+game rules and user flows, including games with no detected storage calls.
+Treat the durability check as required when the game uses `platform.data` or
+promises retention across restarts or releases. Use `UNVERIFIED` when the need
+or target evidence is unknown and `N/A` only when the capability is confirmed
+inapplicable. Follow the [required persistence check](./game-data-integration.md#required-persistence-check)
+for live host configuration and readback evidence. The local hint stays
+outside the existing review report.
+
+When maintaining RandseedSDK, regenerate via
+`node scripts/sync-sdk-adoption.mjs --write /path/to/reviewed/Gamecreator/docs/templates/randseed-deploy.yml`.
+Use the reviewed Gamecreator template, then run the same command with
+`--check` and verify both scanners against the same fixtures before release.
+
+## Interface priorities
+
+Classify each interface by what the game needs it to do. A capability can
+have different priorities in different games.
+
+| Priority | When it applies | Impact when missing or broken |
+| --- | --- | --- |
+| `required` | The game relies on it for launch, a core operation, or data it promises to retain. | A Room game without a working `RoomClient` connection and Room Host lifecycle can fail to launch or accept actions. A game that depends on `platform.data` can fail to load or save progression, and a memory fallback can lose it on restart or release. |
+| `recommended` | The core game remains playable and a secondary feature or its data has value. | Without Result Units used only for post-match reporting, the game can still complete matches, but the reporting pipeline receives no result events from that integration. |
+| `optional` | An enhancement adds value and baseline gameplay and promised data remain intact without it. | The Sandbox Room diagnostics panel can help an owner investigate connection timing. Its absence leaves the game playable. |
+
+Use `PASS` for verified behavior, `FAIL` for a confirmed gap or broken
+behavior, `UNVERIFIED` for insufficient evidence, and `N/A` for an
+inapplicable check. Explain each `N/A`. An applicable `required` check
+with `FAIL` or `UNVERIFIED` blocks acceptance. Record what fails, what data
+or functionality is missing, or what value the enhancement adds, along with
+evidence and an action for each gap.
+
+For a game that needs cross-release data, follow the required persistence
+check in the [game data integration guide](./game-data-integration.md#required-persistence-check).
+
 ### 1. Establish scope and deployment provenance
 
 - Record the game source commit and inspect the actual lockfile(s), manifests,
@@ -37,8 +116,8 @@ Public games or real-money flows.
   full commit SHA from the game lockfile. Verify the installed API exports,
   declarations, and CLI path. The documentation revision, a moving branch,
   a package version such as `0.0.0-git`, or a Gamecreator workspace cannot
-  stand in for this evidence. For other server SDKs, record the resolved
-  package version or Git revision as applicable.
+  stand in for this evidence. For Rust and existing integrations in other
+  languages, record the resolved package version or Git revision as applicable.
 - If a Node game uses an old lockfile or the npm registry package, follow the
   [Git migration steps](../node/README.md#install-from-github). Pin a reviewed
   commit, commit the updated dependency and lockfile, run `npm ci`, and
@@ -65,6 +144,10 @@ Public games or real-money flows.
   versions. List conflicts between documentation, types, source, and deployed
   behavior; do not guess fields, silently relax validation, or call a
   development-only capability generally supported.
+- Identify which player or game data is expected to survive a container restart
+  or runtime release. Check the persistence path even if the source has no
+  `platform.data` calls. Record why the check is `N/A` for a game with no
+  such requirement or use of `platform.data`.
 
 ### 2. Audit the browser Game SDK (when applicable)
 
@@ -99,10 +182,9 @@ Public games or real-money flows.
 
 ### 3. Audit the server SDK and Room contract (only when applicable)
 
-- Use the SDK language and runtime discovered in the game repository. Check
-  the matching official SDK guide, protocol, types, manifest, and build
-  artifact; do not rely on a language-specific assumption or copy another
-  game's implementation.
+- Audit the SDK language and runtime discovered in the game repository. Check
+  the matching SDK guide or language reference, protocol, types, manifest,
+  and build artifact against the actual integration.
 - For a new private Room on a compatible host, use the
   [Node template](../node/README.md#run-the-authoritative-private-room-template)
   with `playerViewMode: "private"` and `activeRosterVersion: 1`, or the
@@ -132,6 +214,11 @@ Public games or real-money flows.
   leave behavior, recovery, and state migration where applicable. Do not
   introduce a separate authoritative timer, process-global match state, or
   unrecorded nondeterministic input.
+- **Game-owned data:** When the game relies on `platform.data`, confirm
+  the target host has `GAME_DATA_STORE_ENABLED=true`. Check the game's
+  actual durable path and how startup and storage-dependent operations behave
+  when storage is unavailable. Follow the
+  [required persistence check](./game-data-integration.md#required-persistence-check).
 - **Actions, conflict, and retry:** List each critical action and its expected
   terminal evidence. Distinguish a confirmed rejection, ordinary conflict,
   uncertain network outcome, queued request, and business rejection. Never
@@ -218,9 +305,18 @@ normal authoritative action evidence described above.
 
 ### 5. Produce the acceptance report
 
-- For each check, report only `PASS`, `FAIL`, `UNVERIFIED`, or `N/A`, with
-  source location, command or browser evidence, timestamp, and deployment/
-  artifact identity. No actual evidence means no `PASS`.
+- Record implementation evidence from the shared scan, why each interface is
+  applicable to this game, and what was verified on the target host.
+- For each interface, report its priority and the concrete game impact if it
+  is missing. Use `PASS`, `FAIL`, `UNVERIFIED`, or `N/A` for the outcome,
+  with source location, command or browser evidence, timestamp, and deployment
+  or artifact identity. Include remediation for applicable gaps.
+- State whether acceptance is blocked. For example, if an inventory read
+  receives HTTP 503 `GAME_DATA_DISABLED` from the target host, report
+  inventory storage as `required` with outcome `FAIL`. Players cannot load
+  or save durable inventory. Have the deployment owner enable
+  `GAME_DATA_STORE_ENABLED=true`, then verify cross-release readback before
+  accepting the release.
 - For failures, include the game commit, SDK/protocol versions, Sandbox
   deployment ID, scenario, failure stage, action name, HTTP status/error code,
   expected tick when applicable, retry initiator/count, final receipt, and

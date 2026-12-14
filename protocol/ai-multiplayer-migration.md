@@ -6,6 +6,11 @@ the migration incremental: preserve rendering and input UX in the browser,
 move gameplay decisions and mutable match state to the server, and use the
 browser `RoomClient` as the only client-to-room boundary.
 
+Use [Node.js/TypeScript](../node/README.md) or [Rust](../rust/randseed-game-sdk/README.md)
+for a new authoritative server. Go, .NET/C#, and C++ are **To be supported**.
+For an existing integration, use its reference docs to verify the installed
+SDK and target host.
+
 The paired executable examples are
 [`authoritative-room.mjs`](../node/examples/authoritative-room.mjs) and
 [`authoritative_room.rs`](../rust/randseed-game-sdk/examples/authoritative_room.rs).

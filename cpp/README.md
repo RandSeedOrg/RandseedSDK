@@ -1,5 +1,9 @@
 # RandSeed C++ Room Host SDK
 
+**To be supported.** This guide documents the C++ reference implementation and
+existing integrations. For a new game server, use [Node.js/TypeScript](../node/README.md)
+or [Rust](../rust/randseed-game-sdk/README.md).
+
 This C++20 SDK implements the game-container side of the
 [Room Host v1 protocol](../protocol/room-host-v1.md). It provides a game
 callback interface, arbitrary JSON state and payloads, a bounded HTTP host for

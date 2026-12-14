@@ -6,6 +6,10 @@ import { validateGameResult, validateGameStateResult, validateGameTickResult } f
 
 const TIMEOUT_MS = 15_000;
 const TARGET = "Target host UNVERIFIED.";
+const PERSISTENCE_GUIDANCE =
+  "For games using platform.data, required host setting GAME_DATA_STORE_ENABLED=true is UNVERIFIED. " +
+  "Release acceptance requires verified host configuration and readback after a restart and a new release. " +
+  "Data kept only in room memory can be lost.";
 class CheckFailure extends Error {}
 
 function requireCheck(ok, reason) {
@@ -115,6 +119,7 @@ async function main() {
       }
     }
     console.log(`PASS LOCAL ${command}. ${TARGET}`);
+    console.log(PERSISTENCE_GUIDANCE);
   } catch (error) {
     console.error(`FAIL LOCAL ${stage} (${error instanceof CheckFailure ? error.message : reason}). ${TARGET}`);
     process.exitCode = 1;

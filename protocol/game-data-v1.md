@@ -3,11 +3,13 @@
 ## Status and scope
 
 This versioned Server SDK contract defines explicit game-authored JSON documents
-for a host that implements it. The current Gamecreator implementation remains
-disabled by default (`GAME_DATA_STORE_ENABLED=false`); only use it after the
-deployment owner confirms the gate is enabled. `DataPlugin` is a separate,
-disabled capability. SDK source/API presence is not a rollout or production
-availability guarantee.
+for a host that implements it. Gamecreator disables `platform.data` by default.
+Games that use it require `GAME_DATA_STORE_ENABLED=true` on the target host.
+Ask the deployment owner to confirm the setting and verify readback after a
+restart and a new release in an authorized target environment. Follow the
+[required persistence check](./game-data-integration.md#required-persistence-check).
+`DataPlugin` is a separate, disabled capability. SDK source/API presence is not
+a rollout or production availability guarantee.
 
 The host derives canonical `gameId` and the complete deployment plus execution
 environment exclusively from a verified durable Room admission and startup
@@ -125,6 +127,13 @@ original receipt. Reusing the key with changed content returns
 `DATA_REVISION_CONFLICT`.
 
 ## Errors and recovery
+
+When the host setting is off, Gamecreator returns HTTP 503
+`GAME_DATA_DISABLED`. Surface the configuration failure and stop the affected
+startup or gameplay operation if it depends on the store. Retry only after
+the deployment owner enables the store on the target host. Falling back to
+room memory can make a save appear successful and lose it on container
+restart, including when a new release restarts the container.
 
 A failed `get` is not the same as a successful `get` returning `null`; do not
 treat a read error as evidence that a record is absent. A mutation error is not

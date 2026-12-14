@@ -10,6 +10,11 @@ deployment mode, installed SDKs, and requested capabilities. Read the
 applicable guides and use contracts and types matching the installed
 artifacts. The skill on `main` is a documentation entry point.
 
+For new game servers, use [Node.js/TypeScript](../../node/README.md) or
+[Rust](../../rust/randseed-game-sdk/README.md). Go, .NET/C#, and C++ are
+**To be supported**. For an existing integration in one of those languages,
+use its reference docs and verify the resolved artifacts and target host.
+
 For the browser, use the npm `@randseed/game-sdk` resolved by the game. For
 Node.js servers, follow the [Git installation and migration guide](../../node/README.md#install-from-github).
 Check that the game lockfile resolves `@randseed/server-sdk` to the public
@@ -19,13 +24,44 @@ installed APIs and CLI. A docs revision, floating `main`, package version
 the game's Node SDK identity or contract. Mark mismatches `FAIL` and
 unavailable evidence `UNVERIFIED`.
 
+## Run the SDK adoption scan
+
+For an SDK integration or audit, run `sdk-adoption.mjs` from the game root
+using the installed, reviewed Server SDK or a separate reviewed RandseedSDK
+checkout. The [SDK adoption scan instructions](../sdk-integration-self-check-prompt.md#sdk-adoption-scan)
+give both commands. The scanner shares the Gamecreator v18 review rules and
+reads source and browser build files without running game code. If neither
+SDK location provides it, record the shared scan as `UNVERIFIED` and proceed
+with the interface and behavior checks. Record scan evidence, applicability
+to the game, and target-host behavior separately.
+
+On compatible Creator and Play versions, open **Publish → Version History**
+when the Sandbox upload is ready. Use **View SDK implementation scan for
+this build** to see the build's adoption marks. Eligible full-stack rows
+also show the current game data setting of the bound Sandbox host. If the
+game uses `platform.data` and the setting is disabled, contact the host
+owner. Reload Version History if the setting is unverified. When enabled,
+still verify retention in the [required persistence check](../game-data-integration.md#required-persistence-check).
+
 ## Choose workflows
+
+See the [Server SDK reference](../server-sdk-reference.md) for fixed
+runtimes, concrete interfaces, and Room and data contracts.
 
 - **Authoritative multiplayer migration:** use the
   [migration guide](../ai-multiplayer-migration.md). For human Room inputs,
   [choose guarded or strict per action](../ai-multiplayer-migration.md#choose-guarded-or-strict-room-actions).
-- **Game-owned data, events, or reports:** use the
-  [data integration guide](../game-data-integration.md).
+- **Game-owned data, events, or reports.** Assess whether progression,
+  inventory, rankings, or other records need to survive a restart or release.
+  Check the game rules even when the implementation has no storage calls.
+  For games using `platform.data` or needing durable records, run the
+  [required persistence check](../game-data-integration.md#required-persistence-check).
+  Have the deployment owner confirm `GAME_DATA_STORE_ENABLED=true` on the
+  target host for `platform.data`, then verify readback after a restart and a
+  new release in an authorized environment. Room-memory fallback can lose
+  data, and local Room preflight leaves target persistence `UNVERIFIED`.
+  Mark persistence `N/A` with a reason when neither condition applies.
+  For events and reports, see the [data integration guide](../game-data-integration.md).
 - **SDK integration or audit:** use the
   [integration and acceptance guide](../sdk-integration-self-check-prompt.md).
   Run the [Room preflight](../room-preflight.md) against the current game's
@@ -71,6 +107,10 @@ required roster can fail with `400 WRONG_ROSTER` and blocks release. See
 - Do not create platform endpoints, publish packages, deploy, test Public games,
   or exercise real-money flows without separate authorization. Never include
   credentials or private player data in reports.
-- Report applicable checks as `PASS`, `FAIL`, `UNVERIFIED`, or `N/A`, with
-  evidence and artifact identity. Do not equate queue acceptance or a timeout
-  with an action's authoritative outcome.
+- Report each interface as `required`, `recommended`, or `optional`. Describe
+  what fails, which secondary data or functionality is lost, or what extra
+  value the interface adds. Follow the [interface priorities](../sdk-integration-self-check-prompt.md#interface-priorities).
+- Record `PASS`, `FAIL`, `UNVERIFIED`, or `N/A` with evidence and artifact
+  identity. An applicable `required` check that fails or lacks evidence
+  blocks acceptance. Do not equate queue acceptance or a timeout with an
+  action's authoritative outcome.

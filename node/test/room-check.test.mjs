@@ -105,3 +105,28 @@ test("Room CLI checks a disposable HTTP game", async t => {
     });
   }
 });
+
+test("Room CLI leaves the required platform.data host check unverified", async t => {
+  const requests = [];
+  const server = createServer((req, res) => {
+    requests.push(`${req.method} ${req.url}`);
+    res.end(JSON.stringify({ status: "ok", gameId: "local-game" }));
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+
+  const env = {
+    PORT: String(server.address().port),
+    RANDSEED_GAME_ID: "local-game",
+    GAME_DATA_STORE_ENABLED: "true",
+  };
+  const { stdout, stderr } = await exec(process.execPath, [cli, "doctor"], { env });
+
+  assert.deepEqual(requests, ["GET /health"]);
+  assert.equal(stderr, "");
+  assert.match(stdout, /PASS LOCAL doctor\. Target host UNVERIFIED\./);
+  assert.match(stdout, /For games using platform\.data, required host setting GAME_DATA_STORE_ENABLED=true is UNVERIFIED\./);
+  assert.match(stdout, /Release acceptance requires verified host configuration and readback after a restart and a new release\./);
+  assert.match(stdout, /Data kept only in room memory can be lost\./);
+});

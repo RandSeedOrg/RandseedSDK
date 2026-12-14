@@ -1,7 +1,7 @@
 {
   "repositoryUrl": "https://github.com/RandSeedOrg/RandseedSDK",
-  "badge": "5 backend languages",
-  "summary": "Authoritative game-server SDKs for multiplayer rooms, available in Node.js/TypeScript, Go, Rust, C#, and C++. They share the Room Host Protocol v1. The browser-only @randseed/game-sdk is a separate client package.",
+  "badge": "2 supported server SDKs",
+  "summary": "Use Node.js/TypeScript or Rust for new authoritative multiplayer servers. Both SDKs implement Room Host Protocol v1. Go, .NET/C#, and C++ are To be supported, with reference source available. The browser uses the separate @randseed/game-sdk client package.",
   "node": {
     "heading": "Node.js SDK (GitHub)",
     "installCommand": "npm install github:RandSeedOrg/RandseedSDK#main",
@@ -16,11 +16,11 @@
     },
     {
       "name": "Deterministic VRF & ChaCha20Rng",
-      "description": "Each match receives one 256-bit random_oracle root seed (options.randomSeed) paired with cross-language ChaCha20Rng and SHA-256 domain-separated deriveSeed across all 5 backend SDKs."
+      "description": "Each match receives one 256-bit random_oracle root seed (options.randomSeed). The Node.js and Rust SDKs provide ChaCha20Rng and SHA-256 domain-separated deriveSeed for deterministic simulation."
     },
     {
       "name": "Room player limits",
-      "description": "Configure integers with 1 <= minPlayers <= maxPlayers <= 100. minPlayers counts assigned players, not connected WebSockets; maxPlayers is seat capacity, not a fill target. Node.js, Rust, Go, and .NET enforce init bounds; set both equal for an exact roster."
+      "description": "Configure integers with 1 <= minPlayers <= maxPlayers <= 100. minPlayers counts assigned players, not connected WebSockets; maxPlayers is seat capacity, not a fill target. Node.js and Rust enforce these bounds at init. Set both equal for an exact roster."
     },
     {
       "name": "Room client migration",
@@ -40,7 +40,7 @@
     },
     {
       "name": "Private player views",
-      "description": "Node.js, Rust, and Go implement the general room-host v1 HTTP contract. Private mode defaults to schema v1 when the version is omitted; explicit 1 is optional and only valid with private mode. Exact roster coverage, JSON validity, and per-view/map limits are enforced; missing views never fall back to canonical state. Go does not add stream or Agent support."
+      "description": "Node.js and Rust implement private views for Room Host v1. Private mode defaults to schema v1 when the version is omitted. Explicit 1 is optional and only valid with private mode. The SDKs enforce exact roster coverage, JSON validity, and per-view and map limits. The trusted host delivers only the authenticated recipient's view."
     },
     {
       "name": "Match results",
@@ -125,18 +125,20 @@
       ]
     }
   ],
-  "otherLanguagesHeading": "Other backend SDKs",
+  "otherLanguagesHeading": "Rust server SDK",
   "languages": [
+    {
+      "name": "Rust",
+      "path": "rust"
+    }
+  ],
+  "toBeSupported": [
     {
       "name": "Go",
       "path": "go"
     },
     {
-      "name": "Rust",
-      "path": "rust"
-    },
-    {
-      "name": "C#",
+      "name": ".NET/C#",
       "path": "dotnet"
     },
     {
@@ -149,8 +151,7 @@
       "protocolVersion": 1,
       "supportedBy": [
         "Node.js/TypeScript",
-        "Rust",
-        "Go"
+        "Rust"
       ],
       "unsupportedGoCapabilities": [
         "Session Stream",
