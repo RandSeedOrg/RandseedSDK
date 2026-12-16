@@ -124,6 +124,7 @@ before acceptance. Compare the documented name and signature with the
 exported implementation or declarations. Specify the level and its trigger,
 what fails or is lost when omitted, supported languages and host/version
 requirements, and an applicable verification command or explicit
-`UNVERIFIED` status. Update the homepage and language guide entry points when
-their quick-start or copyable prompts need the new information. Keep platform
-deployment, package publication, and game acceptance evidence separate.
+`UNVERIFIED` status. Update the root [README](../README.md) and its copyable
+prompt in the same PR, plus affected language entry points. Apply the
+[required SDK interface review skill](../.github/skills/sdk-interface-review/SKILL.md)
+before acceptance. Keep deployment, publication, and game evidence separate.

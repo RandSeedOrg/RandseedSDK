@@ -1,5 +1,9 @@
 # Game server implementation guidance
 
+For public SDK interface changes, follow the required
+[SDK interface review skill](./.github/skills/sdk-interface-review/SKILL.md)
+during implementation and review.
+
 Before changing room-game state or results:
 
 - Distinguish room recovery from cross-release persistence. Room callback state,

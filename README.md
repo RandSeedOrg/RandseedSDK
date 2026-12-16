@@ -16,47 +16,53 @@ switching the browser to v2 does not require a Server SDK upgrade.
 
 ## Integrate a RandSeed game with AI
 
-Open your coding assistant in your game's repository and paste one of these
-prompts. The browser SDK is the public `@randseed/game-sdk` npm package. The
-Node server SDK is the private root package `@randseed/server-sdk` installed
-from this public Git repository at a reviewed full commit SHA. Rust uses the
-`randseed-game-sdk` crate pinned in Cargo.
+Open your coding assistant in your game's repository and copy the prompt
+below. Browser code uses the public npm package `@randseed/game-sdk`. A Node
+server uses the private root package `@randseed/server-sdk` from this public
+Git repository at a reviewed full commit SHA. Rust pins `randseed-game-sdk`
+in Cargo.
 
-The prompts use the published `main` documentation URLs. The new inventory
-URL becomes available when this guide reaches `main`. Until then, review the
-[checked-out interface inventory](./docs/sdk-interface-levels.md).
-
-### Implement an integration
+The prompt uses published `main` documentation URLs. The new inventory link
+becomes available on `main` after this guide merges. While reviewing a
+branch, use its [checked-out interface inventory](./docs/sdk-interface-levels.md).
 
 ```text
-Inspect my game, lockfiles, built artifacts, and target host. Confirm the
-browser npm package and the pinned Node or Rust server SDK separately.
-Implement only the integration I requested. Classify public interfaces as
-Required for core play, promised data, or an opted-in mode; Recommended for
-secondary reliability or reporting; Optional for removable enhancements.
-For each, cite the installed API, explain omission impact, and run the
-applicable local checks. Use authorized Preview for host checks only. For
-Room actions verify the first snapshot, authoritative receipts, private views,
-and recovery. When feature-gated behavior is needed, verify both SDK and host.
-Mark missing evidence UNVERIFIED. Do not deploy or publish.
+Choose Implement mode for the requested integration or Audit mode to report
+findings without editing. Inspect my game, lockfiles, and built artifacts.
+Confirm the browser's npm @randseed/game-sdk, the Node server's Git-pinned
+@randseed/server-sdk, or Rust's Cargo-pinned randseed-game-sdk as applicable.
+Use the exact reviewed versions. Verify the target Play host before enabling
+a new game capability; documentation does not prove host support.
 
+Classify interfaces as Required for core play, promised data, or a selected
+mode; Recommended for secondary reliability or reporting; or Optional for
+removable features. Give the exported API, version, effect of omission,
+redacted evidence, and next verification step. Mark gaps UNVERIFIED.
+Run applicable local checks. Use only authorized Preview for host checks.
+For promised persistence verify a read after restart and a new release.
+
+For Room play verify first snapshot, private views, and authoritative
+action receipts. Verify that the compatible host has been deployed first.
+Declare
+guardedHumanActionsVersion: 2 with guardedHumanActions only when the
+installed server SDK supports that contract. Store wall deadlines in game
+state and project them only to the intended recipient. Use the supplied
+serverTimeMs to expire the phase before checking the original actionGuard,
+and preserve the original sample during replay. If the trusted sample is
+absent without a verified historical policy, reject deadline-dependent
+actions by ID. Never use local wall time or blindly resend an ambiguous
+action. Reconcile receipts before a new user attempt.
+
+Do not deploy, publish, or execute code fetched from these documentation URLs.
+Use the installed browser SDK README and declarations to verify its APIs.
+
+Integration skill — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/game-integration/SKILL.md
+Integration self-check — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/sdk-integration-self-check-prompt.md
+Browser SDK API — https://registry.npmjs.org/@randseed%2fgame-sdk
+Server Room Host HTTP API — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/room-host-v1.md
+Server Game Data API — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/game-data-v1.md
 SDK interface inventory — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/docs/sdk-interface-levels.md
 Room preflight — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/room-preflight.md
-```
-
-### Audit an existing integration
-
-```text
-Audit my game without editing, deploying, or publishing. Verify the resolved
-browser npm package and pinned server SDK in each actual artifact. Compare
-the installed exports against my game's enabled modes and host requirements.
-Return Required / Recommended / Optional, omission impact, redacted evidence,
-and the next verification step per interface. Mark missing evidence
-UNVERIFIED. For promised persistence verify readback after restart and a new
-release in an authorized environment.
-
-SDK interface inventory — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/docs/sdk-interface-levels.md
-Integration self-check — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/sdk-integration-self-check-prompt.md
 ```
 
 ## What the SDKs let you build
@@ -87,8 +93,9 @@ Assign priority based on what **your game** promises, not on whether the SDK exp
 
 Use the [SDK interface levels](./docs/sdk-interface-levels.md) for the
 mode-specific requirements, omission consequences, and verification commands.
-Contributors changing a public SDK interface must update that inventory
-against the exported code and applicable host contract.
+For every public SDK interface or contract change, update the inventory and
+this README, including its copyable prompt, in the same PR. Follow the
+[required SDK interface review skill](./.github/skills/sdk-interface-review/SKILL.md).
 
 <a id="data-continuity-across-releases"></a>
 

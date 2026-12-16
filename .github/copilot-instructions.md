@@ -12,11 +12,11 @@ conflict rather than silently relaxing the requirement.
 
 ## Public SDK interface documentation
 
-Every public SDK addition or contract change must update the
-[SDK interface levels](../docs/sdk-interface-levels.md). Verify the documented
-interface against the exported code and record its level (Required,
-Recommended, or Optional), omission consequence, compatibility conditions,
-and acceptance evidence.
+For any public SDK addition or contract change, implementation and review
+must use the [SDK interface review skill](skills/sdk-interface-review/SKILL.md).
+In the same PR, update the [SDK interface levels](../docs/sdk-interface-levels.md)
+and the root [README](../README.md), including its copyable prompt. The skill
+defines the required evidence and when to block acceptance.
 
 ## Requirement-to-Implementation Gate
 
