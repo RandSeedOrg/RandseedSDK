@@ -29,10 +29,15 @@ branch, use its [checked-out interface inventory](./docs/sdk-interface-levels.md
 ```text
 Choose Implement mode for the requested integration or Audit mode to report
 findings without editing. Inspect my game, lockfiles, and built artifacts.
-Confirm the browser's npm @randseed/game-sdk, the Node server's Git-pinned
-@randseed/server-sdk, or Rust's Cargo-pinned randseed-game-sdk as applicable.
-Use the exact reviewed versions. Verify the target Play host before enabling
-a new game capability; documentation does not prove host support.
+For each artifact in use, verify the exact reviewed dependency:
+- Browser: check the installed npm @randseed/game-sdk declarations and the
+  version used to build the published browser bundle.
+- Node: check the Git-pinned @randseed/server-sdk commit in the lockfile and
+  confirm the packaged server artifact uses that dependency.
+- Rust: check the randseed-game-sdk revision in Cargo.lock and confirm the
+  server executable was built with that revision.
+Verify the target Play host before enabling a new game capability.
+Documentation does not establish host support.
 
 Classify interfaces as Required for core play, promised data, or a selected
 mode; Recommended for secondary reliability or reporting; or Optional for
@@ -41,12 +46,14 @@ redacted evidence, and next verification step. Mark gaps UNVERIFIED.
 Run applicable local checks. Use only authorized Preview for host checks.
 For promised persistence verify a read after restart and a new release.
 
-For Room play verify first snapshot, private views, and authoritative
-action receipts. Verify that the compatible host has been deployed first.
-Declare
-guardedHumanActionsVersion: 2 with guardedHumanActions only when the
-installed server SDK supports that contract. Store wall deadlines in game
-state and project them only to the intended recipient. Use the supplied
+For Room play verify the first snapshot and authoritative action receipts.
+Verify private views when the game depends on hidden information.
+Before opting into guarded v2, verify that the compatible host has been
+deployed and the installed server SDK supports it. In Node, declare
+guardedHumanActionsVersion: 2 with the guardedHumanActions list in the
+manifest. In Rust, override guarded_human_actions_v2 on GameServer or
+TypedGameServer and return the supported action list. Store wall deadlines
+in game state and project them only to the intended recipient. Use the supplied
 serverTimeMs to expire the phase before checking the original actionGuard,
 and preserve the original sample during replay. If the trusted sample is
 absent without a verified historical policy, reject deadline-dependent
