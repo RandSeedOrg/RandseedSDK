@@ -1782,3 +1782,113 @@ async fn typed_and_untyped_callbacks_receive_host_time_over_http_step_and_replay
     )
     .await;
 }
+
+struct GuardDeclarationFixture(Option<Vec<String>>);
+
+#[async_trait]
+impl TypedGameServer for GuardDeclarationFixture {
+    type State = CounterState;
+    type ViewContext = CounterViewCtx;
+
+    fn guarded_human_actions_v2(&self) -> Option<&[String]> {
+        self.0.as_deref()
+    }
+
+    async fn manifest(&self) -> Result<GameManifest, SdkError> {
+        TypedCounterGame.manifest().await
+    }
+
+    async fn init_typed(
+        &self,
+        config: MatchConfig,
+    ) -> Result<TypedInitResult<Self::State>, SdkError> {
+        TypedCounterGame.init_typed(config).await
+    }
+
+    async fn step_typed(
+        &self,
+        ctx: TickContext,
+        state: &mut Self::State,
+        view_ctx: &mut Self::ViewContext,
+        emit_views: bool,
+    ) -> Result<TypedTickResult, SdkError> {
+        TypedCounterGame
+            .step_typed(ctx, state, view_ctx, emit_views)
+            .await
+    }
+
+    async fn is_game_over_typed(&self, state: &Self::State) -> Result<GameResult, SdkError> {
+        TypedCounterGame.is_game_over_typed(state).await
+    }
+}
+
+async fn assert_manifest_and_hydrate(
+    router: axum::Router,
+    declaration: Option<&[String]>,
+    expected_valid: bool,
+) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let manifest = reqwest::get(format!("http://{address}/manifest"))
+        .await
+        .unwrap();
+    let status = manifest.status();
+    let manifest: serde_json::Value = manifest.json().await.unwrap();
+    let mut socket = connect_raw_websocket(address).await;
+    send_websocket_json(
+        &mut socket,
+        &json!({
+            "type": "hydrate", "matchId": "guard-manifest", "tickRateHz": 20, "tick": 0,
+            "state": {"tick": 0, "score": 0, "players": ["p1"]}, "players": ["p1"],
+        }),
+    )
+    .await;
+    let hydrate = read_websocket_json(&mut socket).await;
+    server.abort();
+
+    if expected_valid {
+        assert_eq!(status, 200);
+        assert_eq!(
+            manifest.get("guardedHumanActionsVersion"),
+            declaration.map(|_| json!(2)).as_ref()
+        );
+        assert_eq!(
+            manifest.get("guardedHumanActions"),
+            declaration.map(|actions| json!(actions)).as_ref()
+        );
+        assert_eq!(hydrate["type"], "hydrated");
+    } else {
+        assert_eq!(status, 500);
+        assert_eq!(manifest["code"], "INVALID_MANIFEST");
+        assert_eq!(hydrate["code"], "INVALID_MANIFEST");
+    }
+}
+
+#[tokio::test]
+async fn guarded_manifest_validation_matches_http_on_value_and_typed_stream_hydrate() {
+    for (actions, expected_valid) in [
+        (None, true),
+        (Some(vec!["settle".to_string()]), true),
+        (Some(Vec::new()), false),
+        (
+            Some(vec!["settle".to_string(), "settle".to_string()]),
+            false,
+        ),
+    ] {
+        let fixture = Arc::new(GuardDeclarationFixture(actions.clone()));
+        let value = randseed_game_sdk::TypedGameAdapter(fixture.clone());
+        assert_manifest_and_hydrate(
+            create_game_router(Arc::new(value), Some("guard-manifest".into())),
+            actions.as_deref(),
+            expected_valid,
+        )
+        .await;
+        assert_manifest_and_hydrate(
+            create_typed_game_router(fixture, Some("guard-manifest".into())),
+            actions.as_deref(),
+            expected_valid,
+        )
+        .await;
+    }
+}

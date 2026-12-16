@@ -6,6 +6,10 @@ const MAX_GUARDED_ACTIONS: usize = 64;
 const MAX_GUARDED_NAME_BYTES: usize = 64;
 const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 
+pub(crate) fn validate_guarded_declaration(actions: Option<&[String]>) -> Result<(), SdkError> {
+    actions.map_or(Ok(()), validate_guarded_actions)
+}
+
 pub(crate) fn validate_guarded_actions(actions: &[String]) -> Result<(), SdkError> {
     let mut distinct = HashSet::new();
     let valid = (1..=MAX_GUARDED_ACTIONS).contains(&actions.len())

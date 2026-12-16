@@ -1115,6 +1115,11 @@ impl<G: GameServer> ActiveStreamSession for ValueStreamSession<G> {
                         SdkError::protocol(SdkErrorCode::InvalidManifest),
                     );
                 }
+                if let Err(error) = crate::room_authority::validate_guarded_declaration(
+                    self.game.guarded_human_actions_v2(),
+                ) {
+                    return error_frame(Some(tick), error);
+                }
                 if let Err(error) = validate_active_roster(&players, &manifest)
                     .and_then(|_| validate_resync_players(&resync_players, &players))
                 {
@@ -1596,6 +1601,11 @@ impl<T: TypedGameServer> ActiveStreamSession for TypedStreamSession<T> {
                         Some(tick),
                         SdkError::protocol(SdkErrorCode::InvalidManifest),
                     );
+                }
+                if let Err(error) = crate::room_authority::validate_guarded_declaration(
+                    self.game.guarded_human_actions_v2(),
+                ) {
+                    return error_frame(Some(tick), error);
                 }
                 if let Err(error) = validate_active_roster(&players, &manifest)
                     .and_then(|_| validate_resync_players(&resync_players, &players))

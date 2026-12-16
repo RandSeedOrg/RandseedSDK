@@ -453,10 +453,10 @@ async fn handle_manifest<G: GameServer>(
                     .into_response();
             }
             let guarded_human_actions_v2 = state.game.guarded_human_actions_v2();
-            if let Some(actions) = guarded_human_actions_v2 {
-                if let Err(error) = crate::room_authority::validate_guarded_actions(actions) {
-                    return map_error_to_response(error).into_response();
-                }
+            if let Err(error) =
+                crate::room_authority::validate_guarded_declaration(guarded_human_actions_v2)
+            {
+                return map_error_to_response(error).into_response();
             }
             let body = GameManifestResponse {
                 manifest: &manifest,
