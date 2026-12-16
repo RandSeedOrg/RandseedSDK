@@ -9,6 +9,8 @@ const docPaths = [
   "protocol/sdk-integration-self-check-prompt.md",
   "protocol/room-host-v1.md",
   "protocol/game-data-v1.md",
+  "docs/sdk-interface-levels.md",
+  "protocol/room-preflight.md",
 ];
 const browserDocs = "https://registry.npmjs.org/@randseed%2fgame-sdk";
 

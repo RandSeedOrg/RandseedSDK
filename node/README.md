@@ -3,6 +3,12 @@
 The Node.js SDK implements the shared [Room Host Protocol v1](../protocol/room-host-v1.md)
 and is maintained in the public [RandseedSDK repository](https://github.com/RandSeedOrg/RandseedSDK).
 
+Use the [SDK interface levels](../docs/sdk-interface-levels.md) to decide
+which callbacks, helpers, and host checks apply to your game. A Room server
+implements the core `GameServer` callbacks; private views, semantic receipts,
+persistent game data, and Agent support become required when the game
+depends on them.
+
 ## Install from GitHub
 
 Install `@randseed/server-sdk` from the root of the public

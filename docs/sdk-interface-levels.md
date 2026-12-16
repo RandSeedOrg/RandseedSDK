@@ -1,0 +1,130 @@
+# SDK interface levels
+
+Use the game's intended features and its exact installed SDK versions to
+classify interfaces. An optional SDK method becomes required when the game
+depends on its result. A type being exported does not make it a feature the
+game needs to implement.
+
+| Level | How to apply it |
+| --- | --- |
+| **Required** | Core play, a selected mode's contract, or promised data depends on it. Acceptance remains open when it fails or evidence is missing. |
+| **Recommended** | Baseline play and promised data still work. Record the lost reliability, operability, or secondary functionality and how to verify it. |
+| **Optional** | The game can omit the enhancement while retaining its intended behavior. When it opts in, apply that interface's contract and verification checks. |
+
+## Package and host boundaries
+
+- **Browser** uses the public npm package `@randseed/game-sdk`. Check the
+  exact package and lockfile in the built browser artifact. Verify the bundled
+  declaration and runtime behavior through the target Player Shell. Updating
+  the platform or registry does not upgrade a deployed game bundle.
+- **Node.js/TypeScript server** uses `@randseed/server-sdk` from the root of
+  this public Git repository at a reviewed full commit SHA. The root package
+  has `private: true` and its `0.0.0-git` version is a placeholder. Verify the
+  source and full revision in the lockfile and confirm the built ESM entry
+  point and declarations. [Node.js install guide](../node/README.md#install-from-github)
+- **Rust server** uses the `randseed-game-sdk` crate. Pin a reviewed Git
+  revision in Cargo and commit the lockfile, or use a pinned local checkout
+  for development. Verify the actual Linux x86_64 executable shipped with
+  the configured runtime. [Rust install guide](../rust/randseed-game-sdk/README.md#install-from-github)
+- These tables cover the supported Node.js and Rust server targets. Go, .NET,
+  and C++ retain reference implementations for existing integrations. Check
+  the [supported runtime list](../protocol/server-sdk-reference.md#supported-server-languages--fixed-runtimes)
+  before selecting a new target.
+
+The browser SDK is a separate package. `RuntimeClient` is required when the
+game relies on Shell features such as display, progress storage, or owner
+reports. `AgentGameBridge` is optional unless the game advertises
+single-player Agent support. Archive reads use `fetchMatchReplay` and
+`fetchPlayerMatchHistory` only when the game offers those views. Optional
+browser integrations can be omitted when the associated feature is out of
+scope. Use the actual [browser package documentation](https://www.npmjs.com/package/@randseed/game-sdk)
+and declarations for the game's pinned version.
+
+## Room lifecycle and game modes
+
+| Interface | Level and when it applies | If omitted or incompatible |
+| --- | --- | --- |
+| Browser `RoomClient` and first authoritative snapshot | **Required** for browser Room play. Use its normal `connect`, snapshot, input, and connection-status flow. Enable gameplay after the first snapshot is published and disable input while disconnected or reconnecting. | Players may see a lobby but cannot act against current state. |
+| Browser `observationProtocol: 2` | **Required** when the selected Play scope expects v2 or the game opts into its v2 features. Verify the deployed bundle and host gate. Existing compatible v1 deployments can omit it. | Negotiation can fail before allocation. Changing this setting does not change the Room Host server protocol. |
+| Node `createGameServer` and `GameServer` | **Required** for a Node Room. Implement `manifest`, `init`, `tick`, `onPlayerJoin`, `onPlayerLeave`, and `isGameOver`. The SDK serves health and lifecycle routes. | The host cannot validate, start, advance, or finish the game. |
+| Rust `GameServer` and its runner/router | **Required** for an untyped Rust Room. Implement `manifest`, `init`, `tick`, `on_player_join`, `on_player_leave`, and `is_game_over`. Use `run_game_server` or `create_game_router`. The `*_ext` methods retain host request context when needed. | The required trait implementation fails to compile or the host cannot complete a lifecycle step. |
+| Rust `TypedGameServer` and Session Stream | **Optional** as an alternative runner when HTTP covers the game's needs. Once selected, implement `manifest`, `init_typed`, `step_typed` and `is_game_over_typed`; implement lifecycle hooks when game state or projections depend on roster changes. Use `run_typed_game_server` or `create_typed_game_router`. | The typed runner cannot execute missing required methods. A game that depends on Stream loses startup or recovery on an incompatible host. |
+| Manifest, match setup, and tick/result types | **Required** for Room play. `GameManifest` supplies metadata and seat/rate limits, `MatchConfig` supplies host identity and setup, and `TickContext` and result types carry the current simulation step. Use `optionsSchema`/`options_schema` where options need a declared shape and validate the values your rules depend on. | An invalid manifest or result fails admission or dispatch. A missing game-specific option check can accept invalid configuration. |
+| `joinable` and next-match policy | **Required** when the rules promise late seats, ready-up, or particular match rollover behavior. Keep assigned seats distinct from active players and handle rejoin. | New seats may be unavailable or a completed match may not reopen as intended. |
+| Private player views and active roster | **Required** for hidden-information games. Configure private mode, declare the active-roster capability on a supported runner, and return exact recipient views for the active roster. Test Join, Leave, rejoin and the empty roster. Check the Rust runner limitation in its guide. | A missing or malformed view or roster fails closed. An incorrectly authored private projection can reveal another player's information. |
+| Trusted commands | **Optional**. Implement `onCommand` or `on_command`/`on_command_ext` when the game uses host commands. Handle each authenticated command through the same authoritative state rules. | A game feature that relies on a command cannot run until its handler exists. |
+| Semantic actions and receipts | **Required** when the game reports the outcome of an individual action. Return `actionResults`/`action_results` keyed to each submitted `actionId` and distinguish applied from rejected or unresolved. | HTTP queue acceptance or a newer tick gives no proof of execution. Blindly repeating an ambiguous action can duplicate its effect. |
+| Guarded human actions and host time | **Optional** for games that can identify and validate the player's unchanged intent. Where both host and installed SDK support guarded v2, set Node manifest fields `guardedHumanActionsVersion: 2` and `guardedHumanActions`. In Rust, override `GameServer::guarded_human_actions_v2` or `TypedGameServer::guarded_human_actions_v2` with the supported action list. Keep frame-sensitive actions strict. Use the original server-time sample for wall deadlines. | A versionless list retains legacy behavior. An unsupported declaration or missing required time leaves the new path unverified. If the game cannot establish a deadline-dependent action's eligibility, reject that action by ID. |
+
+See the [Room Host protocol](../protocol/room-host-v1.md) and
+[Session Stream protocol](../protocol/session-stream-v1.md) for wire
+messages and platform behavior. `/health`, `/manifest`, `/init`, `/tick`,
+`/stream`, and the Agent host routes are served by the runtime or SDK for
+the host; browser game code uses the browser SDK.
+
+## Public helpers and mode-specific services
+
+| Export family | Level and when it applies | If omitted or incompatible |
+| --- | --- | --- |
+| Seed helpers and RNG | **Required** when authoritative rules use randomness. Use the supplied `options.randomSeed`, seed derivation and `ChaCha20Rng`; preserve deterministic state/cursor. `Mulberry32` is available for legacy contracts. | Replaying the same inputs can produce different outcomes. |
+| Replay types, validation, and storage helpers | **Required** if the game consumes or produces its own replay artifacts; **Optional** for simple gameplay that leaves storage to the host. Both SDKs export validation and storage-tier helpers. Node also exports execution and Tier B split/assembly helpers. | Recovery or replay files can diverge or become unreadable. The existence of helpers does not prove that a deployed host supports a recovery route. |
+| Game Data | **Required** when the game selects Game Data to provide its promised records or progression. Other supported persistence interfaces may fit a different scope. Use `platform.data` in Node and `PlatformClient::data()` in Rust. Choose schema, get, put/delete or atomic mutate, query and aggregate according to the feature. Verify host enablement, revisions, idempotency, and readback across the boundaries the game promises. | Room memory or room-scoped storage can lose the data the game promised to retain across boundaries. |
+| Room storage and messaging | **Optional**, or **Required** where a core feature depends on them. `PlatformClient` provides SQL, KV get/put/delete, broadcast, directed sends and online roster reads. Rust also exposes `get_players_with_profiles`. Keep the Room storage scope explicit. | The dependent feature loses messages, roster details or scoped persistence. |
+| Result Units | **Recommended** for secondary match reports; **Required** where the result is a promised feature. Declare `resultDefinition` and emit validated `resultUnits`. | Match play can complete without optional reporting, but downstream consumers get no result events. |
+| Agent contracts and views | **Optional** for assistance; **Required** for advertised Agent modes. Use capability and player-contract callbacks, recipient projection helpers and the typed lease/action/receipt contracts. | Agent features become unavailable. Incorrect projections can disclose another seat's state or admit unsupported operations. |
+| Server purchases | **Optional** unless purchase or fulfillment is core. Use `PlatformClient.purchase` on an enabled trusted host, the documented request/receipt types, and the separate idempotent fulfillment flow. | Purchases become unavailable, or a posted payment can be mistaken for completed item delivery. |
+| Validators and structured errors | **Recommended** at custom integration boundaries. Use the exported manifest, roster, tick, JSON, result, replay and Agent validators appropriate to the call. Preserve SDK machine-readable error codes and distinguish an uncertain outcome from a definitive rejection. | Schema errors surface later, diagnostics lose detail, or a caller makes an unsafe retry. |
+| Diagnostics and low-level transport | **Optional**. Node `runSerialBenchmark` and Rust `run_serial_benchmark` help measure game callbacks. Use public Stream message types and helpers such as Node `attachStreamUpgradeHandler` or Rust `create_game_router_with_stream` only for a custom transport. | Benchmark and transport diagnostics are unavailable. A custom protocol path needs its own compatibility verification. |
+
+The exact source inventory is in the [Node package exports](../node/src/index.ts)
+and the [Rust crate exports](../rust/randseed-game-sdk/src/lib.rs). The
+[server interface reference](../protocol/server-sdk-reference.md) links to
+the relevant service contracts.
+
+## Timing and safe recovery
+
+A snapshot's tick identifies the frame a player saw. The host owns advancing
+the logical simulation clock, and the server callback sees the tick it is
+executing. The game owns rules and projections. A later server tick can make an input stale even when the player's view
+was current at the click. Use logical elapsed time for simulation timers.
+Where the host and installed SDK both support the guarded v2 contract,
+Node reads `ctx.serverTimeMs` and Rust reads the optional sample through
+`tick_with_server_time` or `step_typed_with_server_time`. Before using it,
+confirm the installed SDK contains that API and the host emits the
+negotiated field. Compare the sample to the stored deadline and expire the
+old phase before checking the action's exact guard. Project the
+deadline and allowed intents only to authorized recipients. Replay uses the
+recorded sample. If time is absent and no trusted historical policy applies,
+reject deadline-dependent operations by their original IDs. Keep the latest
+authoritative state as the basis for new intent. A definitive pre-enqueue
+stale conflict permits revalidation and a new user attempt. A timeout,
+ambiguous conflict, or queued response still needs receipt reconciliation.
+Use business idempotency for irreversible operations.
+
+## Verification and contributions
+
+1. Verify the pinned lockfile, installed declarations, and actual browser
+   bundle or executable. For a game server running locally, follow
+   [Room preflight](../protocol/room-preflight.md). Use
+   `./node_modules/.bin/randseed-room doctor`, `validate`, and `integration`
+   against a disposable local server with a synthetic Game ID and data.
+   A reviewed SDK checkout can run the same subcommands using
+   `node node/bin/room-check.mjs`.
+2. From this SDK checkout with Node dependencies present, run `npm test`
+   and `npm run sdk:preflight`. For Rust, run `cargo fmt --all --check`
+   and `cargo test --workspace --locked`.
+3. Verify the deployed artifact and host pair in an authorized Preview.
+   Exercise first snapshot, required gameplay, receipt and rejection paths,
+   and relevant reconnects or private projections. For promised persistence,
+   read the same record after restart and a new release. Record the commands,
+   version evidence and the consequence of any `UNVERIFIED` check.
+
+Every public SDK addition or contract change must update this inventory
+before acceptance. Compare the documented name and signature with the
+exported implementation or declarations. Specify the level and its trigger,
+what fails or is lost when omitted, supported languages and host/version
+requirements, and an applicable verification command or explicit
+`UNVERIFIED` status. Update the root [README](../README.md) and its copyable
+prompt in the same PR, plus affected language entry points. Apply the
+[required SDK interface review skill](../.github/skills/sdk-interface-review/SKILL.md)
+before acceptance. Keep deployment, publication, and game evidence separate.

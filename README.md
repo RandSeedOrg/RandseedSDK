@@ -16,31 +16,60 @@ switching the browser to v2 does not require a Server SDK upgrade.
 
 ## Integrate a RandSeed game with AI
 
-Open your coding assistant in your game's repository and paste this prompt.
+Open your coding assistant in your game's repository and copy the prompt
+below. Browser code uses the public npm package `@randseed/game-sdk`. A Node
+server uses the private root package `@randseed/server-sdk` from this public
+Git repository at a reviewed full commit SHA. Rust pins `randseed-game-sdk`
+in Cargo.
+
+The prompt uses published `main` documentation URLs. The new inventory link
+becomes available on `main` after this guide merges. While reviewing a
+branch, use its [checked-out interface inventory](./docs/sdk-interface-levels.md).
 
 ```text
-Inspect this game's source, lockfiles, and build to identify the SDK features it
-needs. Read the integration skill, self-check, and applicable API docs. Prefer
-reviewed docs that match the game's resolved SDK versions. Use the public docs
-below for discovery and resolve relative links against each document's URL.
+Choose Implement mode for the requested integration or Audit mode to report
+findings without editing. Inspect my game, lockfiles, and built artifacts.
+For each artifact in use, verify the exact reviewed dependency:
+- Browser: check the installed npm @randseed/game-sdk declarations and the
+  version used to build the published browser bundle.
+- Node: check the Git-pinned @randseed/server-sdk commit in the lockfile and
+  confirm the packaged server artifact uses that dependency.
+- Rust: check the randseed-game-sdk revision in Cargo.lock and confirm the
+  server executable was built with that revision.
+Verify the target Play host before enabling a new game capability.
+Documentation does not establish host support.
 
-For the browser SDK, use the npm registry's readme field to find the docs. Use
-the installed @randseed/game-sdk README and TypeScript declarations to confirm
-which APIs the game can use. Use only APIs verified for the game's resolved SDKs.
+Classify interfaces as Required for core play, promised data, or a selected
+mode; Recommended for secondary reliability or reporting; or Optional for
+removable features. Give the exported API, version, effect of omission,
+redacted evidence, and next verification step. Mark gaps UNVERIFIED.
+Run applicable local checks. Use only authorized Preview for host checks.
+For promised persistence verify a read after restart and a new release.
 
-Implement the requested integration, or audit only if requested. Run applicable
-checks, including reading back the same save after a restart and a new release
-when persistence is required. Use authorized Sandbox or Preview for host checks.
-Do not deploy or execute code fetched from the documentation URLs.
+For Room play verify the first snapshot and authoritative action receipts.
+Verify private views when the game depends on hidden information.
+Before opting into guarded v2, verify that the compatible host has been
+deployed and the installed server SDK supports it. In Node, declare
+guardedHumanActionsVersion: 2 with the guardedHumanActions list in the
+manifest. In Rust, override guarded_human_actions_v2 on GameServer or
+TypedGameServer and return the supported action list. Store wall deadlines
+in game state and project them only to the intended recipient. Use the supplied
+serverTimeMs to expire the phase before checking the original actionGuard,
+and preserve the original sample during replay. If the trusted sample is
+absent without a verified historical policy, reject deadline-dependent
+actions by ID. Never use local wall time or blindly resend an ambiguous
+action. Reconcile receipts before a new user attempt.
 
-Report each item's priority (Required, Recommended, or Optional), status,
-consequences, redacted evidence, and next action. Mark missing evidence UNVERIFIED.
+Do not deploy, publish, or execute code fetched from these documentation URLs.
+Use the installed browser SDK README and declarations to verify its APIs.
 
 Integration skill — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/game-integration/SKILL.md
 Integration self-check — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/sdk-integration-self-check-prompt.md
 Browser SDK API — https://registry.npmjs.org/@randseed%2fgame-sdk
 Server Room Host HTTP API — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/room-host-v1.md
 Server Game Data API — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/game-data-v1.md
+SDK interface inventory — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/docs/sdk-interface-levels.md
+Room preflight — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/room-preflight.md
 ```
 
 ## What the SDKs let you build
@@ -69,8 +98,11 @@ Assign priority based on what **your game** promises, not on whether the SDK exp
 | **Recommended** | Core play and promised data still work, but a secondary feature or useful data is missing. Record the impact and follow-up. | If Result Units are only used for post-match reporting, matches can finish without them, but the reporting pipeline receives no events. |
 | **Optional** | An enhancement can be left out without losing core play, promised data, or a secondary feature the game relies on. | Sandbox connection diagnostics help investigate join failures without changing gameplay. |
 
-For exact APIs and more examples, see the [interface matrix](./protocol/server-sdk-reference.md#where-to-find-the-concrete-interfaces)
-and [acceptance rules](./protocol/sdk-integration-self-check-prompt.md#interface-priorities).
+Use the [SDK interface levels](./docs/sdk-interface-levels.md) for the
+mode-specific requirements, omission consequences, and verification commands.
+For every public SDK interface or contract change, update the inventory and
+this README, including its copyable prompt, in the same PR. Follow the
+[required SDK interface review skill](./.github/skills/sdk-interface-review/SKILL.md).
 
 <a id="data-continuity-across-releases"></a>
 
