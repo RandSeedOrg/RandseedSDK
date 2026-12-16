@@ -178,6 +178,10 @@ currently exposed by the server SDK.
 
 ### Data continuity across releases
 
+The Player Shell's browser save slots have a separate contract. See the
+[SDK storage overview](../README.md#data-continuity-across-releases) for the
+browser API and its Public, Private Preview, and Sandbox boundaries.
+
 Room state and match carryover are not a cross-release data store. A new
 runtime version does not automatically migrate an existing room's state,
 history, rankings, or inventory. Store long-lived player/game data in an
@@ -192,8 +196,12 @@ the current Gamecreator host, `platform.db/sql` accesses the active GameRoom
 Durable Object's database, while `platform.kv` is an ephemeral in-memory
 room-local map. Neither is a cross-room leaderboard store. Result Unit archive
 queries are platform-internal; the Server SDK does not expose a general
-game-facing query API. Use only a game-level service explicitly documented by
-the target host for cross-release data.
+game-facing query API. GameArchive history and replays describe individual
+matches and do not initialize another Room or populate game documents.
+
+Use [`platform.data`](./game-data-v1.md) for explicitly authored server documents
+shared across Rooms and runtime releases of the same game and full environment.
+The game owns its document keys and schema compatibility.
 
 Assess persistence needs even if the source contains no storage calls. For
 games using `platform.data`, have the deployment owner confirm

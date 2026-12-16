@@ -11,6 +11,9 @@ restart and a new release in an authorized target environment. Follow the
 `DataPlugin` is a separate, disabled capability. SDK source/API presence is not
 a rollout or production availability guarantee.
 
+For browser save slots, Room checkpoints, and archived matches, see the
+[SDK storage overview](../README.md#data-continuity-across-releases).
+
 The host derives canonical `gameId` and the complete deployment plus execution
 environment exclusively from a verified durable Room admission and startup
 fence. The game request cannot select scope: do not send `scope`, `gameId`,
