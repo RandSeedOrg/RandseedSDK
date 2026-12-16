@@ -679,7 +679,11 @@ impl Serialize for GameManifestResponse<'_> {
             + usize::from(manifest.options_schema.is_some())
             + if private { 2 } else { 0 }
             + usize::from(self.active_roster_v1)
-            + if self.guarded_human_actions_v2.is_some() { 2 } else { 0 }
+            + if self.guarded_human_actions_v2.is_some() {
+                2
+            } else {
+                0
+            }
             + usize::from(manifest.result_definition.is_some());
         let mut state = serializer.serialize_struct("GameManifest", fields)?;
         state.serialize_field("title", &manifest.title)?;
@@ -780,7 +784,9 @@ impl<'de> Deserialize<'de> for GameManifest {
         let wire = GameManifestWire::deserialize(deserializer)?;
         if let Some(version) = wire.guarded_human_actions_version.as_ref() {
             if version.as_f64() != Some(2.0) || wire.guarded_human_actions.is_none() {
-                return Err(D::Error::custom("guardedHumanActionsVersion requires version 2 and a list"));
+                return Err(D::Error::custom(
+                    "guardedHumanActionsVersion requires version 2 and a list",
+                ));
             }
         }
         if let Some(actions) = wire.guarded_human_actions.as_deref() {

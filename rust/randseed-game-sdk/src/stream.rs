@@ -473,8 +473,15 @@ impl<T: TypedGameServer> GameServer for TypedGameAdapter<T> {
     }
 
     async fn tick(&self, ctx: TickContext, state: Value) -> Result<TickResult, SdkError> {
-        self.tick_with_server_time(TickRequest { ctx, state, players: Vec::new() }, None)
-            .await
+        self.tick_with_server_time(
+            TickRequest {
+                ctx,
+                state,
+                players: Vec::new(),
+            },
+            None,
+        )
+        .await
     }
 
     async fn tick_with_server_time(
@@ -486,7 +493,13 @@ impl<T: TypedGameServer> GameServer for TypedGameAdapter<T> {
         let mut view_ctx = T::ViewContext::default();
         let out = self
             .0
-            .step_typed_with_server_time(request.ctx, &mut state, &mut view_ctx, true, server_time_ms)
+            .step_typed_with_server_time(
+                request.ctx,
+                &mut state,
+                &mut view_ctx,
+                true,
+                server_time_ms,
+            )
             .await?;
         let next_val = serde_json::to_value(&state)
             .map_err(|e| SdkError::Internal(format!("State serialization failed: {e}")))?;
@@ -991,9 +1004,14 @@ impl<G: GameServer> ValueStreamSession<G> {
             commands: Vec::new(),
         };
         let tick_res = guard_unwind(game.tick_with_server_time(
-            TickRequest { ctx, state: cur_state, players: players.clone() },
+            TickRequest {
+                ctx,
+                state: cur_state,
+                players: players.clone(),
+            },
             server_time_ms,
-        )).await?;
+        ))
+        .await?;
         validate_result_units(tick_res.result_units.as_deref())?;
         validate_action_results_contract(
             tick_res.action_results.as_deref(),
@@ -1474,9 +1492,14 @@ impl<T: TypedGameServer> TypedStreamSession<T> {
             inputs,
             commands: Vec::new(),
         };
-        let tick_out = guard_unwind(
-            game.step_typed_with_server_time(ctx, state, view_ctx, emit_views, server_time_ms),
-        ).await?;
+        let tick_out = guard_unwind(game.step_typed_with_server_time(
+            ctx,
+            state,
+            view_ctx,
+            emit_views,
+            server_time_ms,
+        ))
+        .await?;
         validate_result_units(tick_out.result_units.as_deref())?;
         validate_action_results_contract(
             tick_out.action_results.as_deref(),

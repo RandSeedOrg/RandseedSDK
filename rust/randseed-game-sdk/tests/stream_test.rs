@@ -177,6 +177,11 @@ impl TypedGameServer for TypedCounterGame {
     type State = CounterState;
     type ViewContext = CounterViewCtx;
 
+    fn guarded_human_actions_v2(&self) -> Option<&[String]> {
+        static ACTIONS: std::sync::OnceLock<[String; 1]> = std::sync::OnceLock::new();
+        Some(ACTIONS.get_or_init(|| ["settle".to_string()]))
+    }
+
     fn durability(&self) -> Option<StreamDurability> {
         Some(StreamDurability::Checkpoint)
     }
@@ -430,6 +435,10 @@ fn private_views(state: &serde_json::Value) -> HashMap<String, serde_json::Value
 
 #[async_trait]
 impl GameServer for PrivateViewGame {
+    fn guarded_human_actions_v2(&self) -> Option<&[String]> {
+        static ACTIONS: std::sync::OnceLock<[String; 1]> = std::sync::OnceLock::new();
+        Some(ACTIONS.get_or_init(|| ["settle".to_string()]))
+    }
     async fn manifest(&self) -> Result<GameManifest, SdkError> {
         Ok(GameManifest {
             title: "Private View Test".into(),
@@ -1614,36 +1623,135 @@ async fn assert_clock_callbacks(
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    assert_http_clock(address, &initial, score_key, sample_direction).await;
+    assert_stream_clock(address, &initial, score_key, sample_direction).await;
+}
+
+async fn assert_http_clock(
+    address: SocketAddr,
+    initial: &serde_json::Value,
+    score_key: &str,
+    sample_direction: i64,
+) {
     let endpoint = format!("http://{address}/tick");
     let client = reqwest::Client::new();
-    for invalid in [json!(null), json!(0), json!(-1), json!(1.5), json!("42"), json!(9_007_199_254_740_992u64)] {
-        let mut bad = clock_tick_request(&initial);
+    let manifest: serde_json::Value = client
+        .get(format!("http://{address}/manifest"))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(manifest["guardedHumanActionsVersion"], 2);
+    assert_eq!(manifest["guardedHumanActions"], json!(["settle"]));
+    let legacy = post_clock_tick(&client, &endpoint, clock_tick_request(initial)).await;
+    assert_eq!(legacy["state"].get(score_key), initial.get(score_key));
+    for invalid in [
+        json!(null),
+        json!(0),
+        json!(-1),
+        json!(1.5),
+        json!("42"),
+        json!(9_007_199_254_740_992u64),
+    ] {
+        let mut bad = clock_tick_request(initial);
         bad["ctx"]["serverTimeMs"] = invalid;
-        assert_eq!(client.post(&endpoint).json(&bad).send().await.unwrap().status(), 400);
+        assert_eq!(
+            client
+                .post(&endpoint)
+                .json(&bad)
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            400
+        );
     }
-    let mut tick = clock_tick_request(&initial);
+    let mut tick = clock_tick_request(initial);
     tick["ctx"]["serverTimeMs"] = json!(999);
-    let result: serde_json::Value = client.post(&endpoint).json(&tick).send().await.unwrap()
-        .error_for_status().unwrap().json().await.unwrap();
+    let result = post_clock_tick(&client, &endpoint, tick).await;
     assert_eq!(result["state"][score_key], 999 * sample_direction);
+}
 
+async fn post_clock_tick(
+    client: &reqwest::Client,
+    endpoint: &str,
+    tick: serde_json::Value,
+) -> serde_json::Value {
+    client
+        .post(endpoint)
+        .json(&tick)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap()
+}
+
+async fn assert_stream_clock(
+    address: SocketAddr,
+    initial: &serde_json::Value,
+    score_key: &str,
+    sample_direction: i64,
+) {
     let mut socket = connect_raw_websocket(address).await;
-    send_websocket_json(&mut socket, &json!({
-        "type": "hydrate", "matchId": "clock", "tickRateHz": 1, "tick": 0,
-        "state": initial, "players": ["p1", "p2"],
-        "replay": [{"tick": 1}, {"tick": 2, "serverTimeMs": 999}],
-    })).await;
+    send_websocket_json(
+        &mut socket,
+        &json!({
+            "type": "hydrate", "matchId": "clock", "tickRateHz": 1, "tick": 0,
+            "state": initial, "players": ["p1", "p2"],
+            "replay": [{"tick": 1}, {"tick": 2, "serverTimeMs": 999}],
+        }),
+    )
+    .await;
     assert_eq!(read_websocket_json(&mut socket).await["type"], "hydrated");
-    socket.write_all(&masked_text_frame(
-        r#"{"type":"step","tick":3,"serverTimeMs":1,"serverTimeMs":5000}"#,
-    )).await.unwrap();
-    assert_eq!(read_websocket_json(&mut socket).await["code"], "INVALID_STREAM_MESSAGE");
-    send_websocket_json(&mut socket, &json!({
-        "type": "step", "tick": 3, "serverTimeMs": 5_000, "wantState": true,
-    })).await;
+    socket
+        .write_all(&masked_text_frame(
+            r#"{"type":"step","tick":3,"serverTimeMs":1,"serverTimeMs":5000}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        read_websocket_json(&mut socket).await["code"],
+        "INVALID_STREAM_MESSAGE"
+    );
+    send_websocket_json(
+        &mut socket,
+        &json!({
+            "type": "step", "tick": 3, "serverTimeMs": 5_000, "wantState": true,
+        }),
+    )
+    .await;
     let stepped = read_websocket_json(&mut socket).await;
     assert_eq!(stepped["type"], "stepResult");
     assert_eq!(stepped["state"][score_key], 5_999 * sample_direction);
+    let mut old_host = connect_raw_websocket(address).await;
+    send_websocket_json(
+        &mut old_host,
+        &json!({
+            "type": "hydrate", "matchId": "clock", "tickRateHz": 1, "tick": 0,
+            "state": initial, "players": ["p1", "p2"],
+            "replay": [{"tick": 1}],
+        }),
+    )
+    .await;
+    assert_eq!(read_websocket_json(&mut old_host).await["type"], "hydrated");
+    send_websocket_json(
+        &mut old_host,
+        &json!({
+            "type": "step", "tick": 2, "wantState": true,
+        }),
+    )
+    .await;
+    let legacy = read_websocket_json(&mut old_host).await;
+    assert_eq!(legacy["type"], "stepResult");
+    assert_eq!(legacy["state"].get(score_key), initial.get(score_key));
 }
 
 fn clock_tick_request(initial: &serde_json::Value) -> serde_json::Value {
@@ -1661,11 +1769,16 @@ async fn typed_and_untyped_callbacks_receive_host_time_over_http_step_and_replay
         json!({"tick": 0, "score": 0, "players": ["p1", "p2"]}),
         "score",
         -1,
-    ).await;
+    )
+    .await;
     assert_clock_callbacks(
-        create_game_router(Arc::new(PrivateViewGame { roster_calls: None }), Some("clock".into())),
+        create_game_router(
+            Arc::new(PrivateViewGame { roster_calls: None }),
+            Some("clock".into()),
+        ),
         json!({"tick": 0, "players": ["p1", "p2"], "secrets": {"p1": "a", "p2": "b"}}),
         "server_time_total",
         1,
-    ).await;
+    )
+    .await;
 }

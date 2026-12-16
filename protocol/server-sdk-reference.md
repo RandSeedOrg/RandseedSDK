@@ -167,7 +167,8 @@ const now = ctx.serverTimeMs;
 if (state.phase === "open" && now !== undefined && now >= state.deadlineMs) {
   state = { ...state, phase: "expired", actionGuard: null };
 }
-// Evaluate submitted actions against this updated state and report each outcome.
+// Without a trusted sample or an explicit historical policy, reject deadline-dependent actions by ID. Never use the process clock.
+// Evaluate actions against the updated phase and report each outcome.
 ```
 
 The same callback receives the supplied time over HTTP, live Stream, and

@@ -116,7 +116,10 @@ test("Stream retains the original replay time, validates malformed values, and a
     assert.equal(advanced.type, "stepResult");
     assert.deepEqual(advanced.state, { ...state, phase: "expired" });
     assert.equal(advanced.actionResults[0].code, "ACTION_PRECONDITION_FAILED");
-    assert.deepEqual(seen, [[1, undefined, false], [2, 999, true], [3, 5_000, true]]);
+    const legacyStep = await exchange(socket, { type: "step", tick: 4, wantState: true });
+    assert.equal(legacyStep.type, "stepResult");
+    assert.deepEqual(legacyStep.state, advanced.state);
+    assert.deepEqual(seen, [[1, undefined, false], [2, 999, true], [3, 5_000, true], [4, undefined, false]]);
   } finally {
     socket.close();
   }
