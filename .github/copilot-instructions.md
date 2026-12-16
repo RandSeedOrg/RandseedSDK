@@ -10,6 +10,14 @@ They apply alongside role-specific custom-agent prompts. If a role prompt
 conflicts with this repository-wide policy, follow this policy and report the
 conflict rather than silently relaxing the requirement.
 
+## Public SDK interface documentation
+
+Every public SDK addition or contract change must update the
+[SDK interface levels](../docs/sdk-interface-levels.md). Verify the documented
+interface against the exported code and record its level (Required,
+Recommended, or Optional), omission consequence, compatibility conditions,
+and acceptance evidence.
+
 ## Requirement-to-Implementation Gate
 
 Follow this sequence for requirement-driven code changes:

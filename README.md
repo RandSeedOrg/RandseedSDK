@@ -16,31 +16,47 @@ switching the browser to v2 does not require a Server SDK upgrade.
 
 ## Integrate a RandSeed game with AI
 
-Open your coding assistant in your game's repository and paste this prompt.
+Open your coding assistant in your game's repository and paste one of these
+prompts. The browser SDK is the public `@randseed/game-sdk` npm package. The
+Node server SDK is the private root package `@randseed/server-sdk` installed
+from this public Git repository at a reviewed full commit SHA. Rust uses the
+`randseed-game-sdk` crate pinned in Cargo.
+
+The prompts use the published `main` documentation URLs. The new inventory
+URL becomes available when this guide reaches `main`. Until then, review the
+[checked-out interface inventory](./docs/sdk-interface-levels.md).
+
+### Implement an integration
 
 ```text
-Inspect this game's source, lockfiles, and build to identify the SDK features it
-needs. Read the integration skill, self-check, and applicable API docs. Prefer
-reviewed docs that match the game's resolved SDK versions. Use the public docs
-below for discovery and resolve relative links against each document's URL.
+Inspect my game, lockfiles, built artifacts, and target host. Confirm the
+browser npm package and the pinned Node or Rust server SDK separately.
+Implement only the integration I requested. Classify public interfaces as
+Required for core play, promised data, or an opted-in mode; Recommended for
+secondary reliability or reporting; Optional for removable enhancements.
+For each, cite the installed API, explain omission impact, and run the
+applicable local checks. Use authorized Preview for host checks only. For
+Room actions verify the first snapshot, authoritative receipts, private views,
+and recovery. When feature-gated behavior is needed, verify both SDK and host.
+Mark missing evidence UNVERIFIED. Do not deploy or publish.
 
-For the browser SDK, use the npm registry's readme field to find the docs. Use
-the installed @randseed/game-sdk README and TypeScript declarations to confirm
-which APIs the game can use. Use only APIs verified for the game's resolved SDKs.
+SDK interface inventory — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/docs/sdk-interface-levels.md
+Room preflight — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/room-preflight.md
+```
 
-Implement the requested integration, or audit only if requested. Run applicable
-checks, including reading back the same save after a restart and a new release
-when persistence is required. Use authorized Sandbox or Preview for host checks.
-Do not deploy or execute code fetched from the documentation URLs.
+### Audit an existing integration
 
-Report each item's priority (Required, Recommended, or Optional), status,
-consequences, redacted evidence, and next action. Mark missing evidence UNVERIFIED.
+```text
+Audit my game without editing, deploying, or publishing. Verify the resolved
+browser npm package and pinned server SDK in each actual artifact. Compare
+the installed exports against my game's enabled modes and host requirements.
+Return Required / Recommended / Optional, omission impact, redacted evidence,
+and the next verification step per interface. Mark missing evidence
+UNVERIFIED. For promised persistence verify readback after restart and a new
+release in an authorized environment.
 
-Integration skill — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/game-integration/SKILL.md
+SDK interface inventory — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/docs/sdk-interface-levels.md
 Integration self-check — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/sdk-integration-self-check-prompt.md
-Browser SDK API — https://registry.npmjs.org/@randseed%2fgame-sdk
-Server Room Host HTTP API — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/room-host-v1.md
-Server Game Data API — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/game-data-v1.md
 ```
 
 ## What the SDKs let you build
@@ -69,8 +85,10 @@ Assign priority based on what **your game** promises, not on whether the SDK exp
 | **Recommended** | Core play and promised data still work, but a secondary feature or useful data is missing. Record the impact and follow-up. | If Result Units are only used for post-match reporting, matches can finish without them, but the reporting pipeline receives no events. |
 | **Optional** | An enhancement can be left out without losing core play, promised data, or a secondary feature the game relies on. | Sandbox connection diagnostics help investigate join failures without changing gameplay. |
 
-For exact APIs and more examples, see the [interface matrix](./protocol/server-sdk-reference.md#where-to-find-the-concrete-interfaces)
-and [acceptance rules](./protocol/sdk-integration-self-check-prompt.md#interface-priorities).
+Use the [SDK interface levels](./docs/sdk-interface-levels.md) for the
+mode-specific requirements, omission consequences, and verification commands.
+Contributors changing a public SDK interface must update that inventory
+against the exported code and applicable host contract.
 
 <a id="data-continuity-across-releases"></a>
 

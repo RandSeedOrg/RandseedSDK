@@ -23,6 +23,12 @@ to the same number when the game requires an exact roster size. After startup,
 additional seats are admitted only while the game reports `joinable: true` and
 the roster is below `maxPlayers`.
 
+Use the [SDK interface levels](../../docs/sdk-interface-levels.md) for
+required callbacks, optional helpers, version gates, and verification.
+Choose either the `GameServer` runner or the typed runner. Verify the
+selected runner and host before depending on private rosters, Stream
+recovery, or other opt-in contracts.
+
 ## Requirements
 
 - Rust 2021 edition
