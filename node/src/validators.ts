@@ -6,6 +6,7 @@ import {
   isValidProtocolKey,
 } from "./protocol-identifiers.js";
 import { validateGameResultDefinition } from "./result-units.js";
+import { readServerTime, validateGuardedActions } from "./room-authority.js";
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -65,6 +66,7 @@ export function validateGameManifest(manifest: unknown): asserts manifest is Gam
     throw new Error("GameManifest must be an object.");
   }
   validateJsonValue(manifest);
+  validateGuardedActions(manifest);
   if (!isNonEmptyString(manifest.title)) {
     throw new Error("title must be a non-empty string.");
   }
@@ -270,6 +272,7 @@ export function normalizeTickContext(ctx: unknown): TickContext {
     }
     return normalized;
   });
+  const serverTimeMs = readServerTime(ctx, "INVALID_ACTION");
   const normalizedContext = {
     tick: ctx.tick,
     inputs,
@@ -281,6 +284,7 @@ export function normalizeTickContext(ctx: unknown): TickContext {
         }
       : {}),
     elapsedSeconds: ctx.elapsedSeconds,
+    ...(serverTimeMs === undefined ? {} : { serverTimeMs }),
   };
   validateTickContextShape(normalizedContext);
   return normalizedContext;

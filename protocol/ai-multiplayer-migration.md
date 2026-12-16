@@ -68,15 +68,29 @@ and avoid throwing for an ordinary illegal move.
 
 #### Choose guarded or strict Room actions
 
-For each human Room action, ask: **If this arrives one tick late and the
-conditions the player confirmed have not changed, does it still express the
-same intent?** Use `guardedHumanActions` only if you can state those conditions
-explicitly and the authoritative game server can verify the snapshot's
-`actionGuard` before applying any side effects. Keep the action strict if it
-depends on an exact frame or you cannot define or verify its preconditions.
-Do not opt in solely to reduce `409` responses. Before opting in, verify
-support for the manifest field and action payload in the target host and
-the resolved SDKs. Use strict actions when that support is unverified.
+Keep frame-sensitive actions strict. A v2 opt-in requires
+`guardedHumanActionsVersion: 2` plus declared action names. Use it only when
+the game can validate the exact intent the player confirmed: the same table,
+round, phase, and relevant target or wager. Issue the guard from the player's
+authoritative view and invalidate it when those conditions change. A
+versionless declaration keeps the existing one-tick policy.
+
+If a round uses a wall deadline, use the trusted `serverTimeMs` sampled once
+for the registered host tick, expire the round first, and only then check
+guards on submitted actions. Persist the resulting phase and its deadline
+with game state. Replay uses the original recorded sample. An idle pause can
+defer game callbacks; it does not stop wall time.
+
+An authoritative receipt confirms the outcome of the original action ID.
+A successful or ambiguous submission must not be blindly resubmitted.
+The same ID can only identify an exact original submission within its
+deduplication scope. For irreversible operations, also use the game's
+business idempotency key. A definitive pre-enqueue conflict lets the game
+refresh and revalidate intent before the user makes a new attempt.
+
+Publish server support first. Before activating a newly built game manifest,
+verify its deployed host and server SDK handle the negotiated HTTP and Stream
+fields. Existing manifests keep their behavior. The browser API is unchanged.
 
 ### Event ordering, reconnects, and replay
 

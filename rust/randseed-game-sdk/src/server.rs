@@ -91,6 +91,20 @@ pub trait GameServer: Send + Sync + 'static {
         self.tick(req.ctx, req.state).await
     }
 
+    /// Advertise version 2 guarded admission for these action names.
+    fn guarded_human_actions_v2(&self) -> Option<&[String]> {
+        None
+    }
+
+    /// Process a tick with the original host-sampled Unix time, when supplied.
+    async fn tick_with_server_time(
+        &self,
+        req: TickRequest,
+        _server_time_ms: Option<u64>,
+    ) -> Result<TickResult, SdkError> {
+        self.tick_ext(req).await
+    }
+
     /// Handle a player joining or reconnecting.
     async fn on_player_join(
         &self,
@@ -224,8 +238,20 @@ async fn get_validated_manifest<G: GameServer>(game: &G) -> Result<GameManifest,
 struct ProtocolJson<T>(T);
 
 #[derive(Deserialize)]
+struct TickContextWire {
+    #[serde(flatten)]
+    context: crate::types::TickContext,
+    #[serde(
+        default,
+        rename = "serverTimeMs",
+        deserialize_with = "crate::room_authority::deserialize_server_time"
+    )]
+    server_time_ms: Option<u64>,
+}
+
+#[derive(Deserialize)]
 struct TickRequestWire {
-    ctx: crate::types::TickContext,
+    ctx: TickContextWire,
     state: serde_json::Value,
     #[serde(default, deserialize_with = "deserialize_present_option")]
     players: Option<Option<Vec<String>>>,
@@ -426,9 +452,16 @@ async fn handle_manifest<G: GameServer>(
                 return map_error_to_response(SdkError::protocol(SdkErrorCode::InvalidManifest))
                     .into_response();
             }
+            let guarded_human_actions_v2 = state.game.guarded_human_actions_v2();
+            if let Err(error) =
+                crate::room_authority::validate_guarded_declaration(guarded_human_actions_v2)
+            {
+                return map_error_to_response(error).into_response();
+            }
             let body = GameManifestResponse {
                 manifest: &manifest,
                 active_roster_v1,
+                guarded_human_actions_v2,
             };
             let mut resp = (StatusCode::OK, Json(body)).into_response();
             resp.headers_mut().insert(
@@ -683,7 +716,11 @@ async fn handle_tick<G: GameServer>(
     State(state): State<Arc<AppState<G>>>,
     ProtocolJson(req): ProtocolJson<TickRequestWire>,
 ) -> impl IntoResponse {
-    if let Err(error) = req.ctx.validate() {
+    let TickContextWire {
+        context: ctx,
+        server_time_ms,
+    } = req.ctx;
+    if let Err(error) = ctx.validate() {
         return map_error_to_response(SdkError::protocol_with_message(
             SdkErrorCode::InvalidAction,
             error
@@ -708,7 +745,7 @@ async fn handle_tick<G: GameServer>(
                 .into_response();
         }
         Some(Some(players)) if players.is_empty() => {
-            if !req.ctx.inputs.is_empty() {
+            if !ctx.inputs.is_empty() {
                 return map_error_to_response(SdkError::protocol(SdkErrorCode::WrongRoster))
                     .into_response();
             }
@@ -718,8 +755,7 @@ async fn handle_tick<G: GameServer>(
             if let Err(error) = validate_roster(&players, &manifest, false) {
                 return map_error_to_response(error).into_response();
             }
-            if req
-                .ctx
+            if ctx
                 .inputs
                 .iter()
                 .any(|input| !players.contains(&input.player_id))
@@ -730,15 +766,13 @@ async fn handle_tick<G: GameServer>(
             Some(players)
         }
     };
-    let submitted_action_ids = req
-        .ctx
+    let submitted_action_ids = ctx
         .inputs
         .iter()
         .filter_map(|input| input.action_id.clone())
         .collect::<std::collections::HashSet<_>>();
     if submitted_action_ids.len()
-        != req
-            .ctx
+        != ctx
             .inputs
             .iter()
             .filter(|input| input.action_id.is_some())
@@ -749,11 +783,11 @@ async fn handle_tick<G: GameServer>(
     }
     let roster = players.clone();
     let request = TickRequest {
-        ctx: req.ctx,
+        ctx,
         state: req.state,
         players: players.unwrap_or_default(),
     };
-    match call_game(state.game.tick_ext(request)).await {
+    match call_game(state.game.tick_with_server_time(request, server_time_ms)).await {
         Ok(res) if !result_units_are_valid(res.result_units.as_deref()) => {
             invalid_result_units_response(res.result_units.as_deref())
         }

@@ -177,6 +177,11 @@ impl TypedGameServer for TypedCounterGame {
     type State = CounterState;
     type ViewContext = CounterViewCtx;
 
+    fn guarded_human_actions_v2(&self) -> Option<&[String]> {
+        static ACTIONS: std::sync::OnceLock<[String; 1]> = std::sync::OnceLock::new();
+        Some(ACTIONS.get_or_init(|| ["settle".to_string()]))
+    }
+
     fn durability(&self) -> Option<StreamDurability> {
         Some(StreamDurability::Checkpoint)
     }
@@ -310,6 +315,21 @@ impl TypedGameServer for TypedCounterGame {
         })
     }
 
+    async fn step_typed_with_server_time(
+        &self,
+        ctx: TickContext,
+        state: &mut Self::State,
+        view_ctx: &mut Self::ViewContext,
+        emit_views: bool,
+        server_time_ms: Option<u64>,
+    ) -> Result<TypedTickResult, SdkError> {
+        if let Some(server_time_ms) = server_time_ms {
+            // Keep time samples below the legacy fixture's positive game-over threshold.
+            state.score -= server_time_ms as i64;
+        }
+        self.step_typed(ctx, state, view_ctx, emit_views).await
+    }
+
     async fn on_player_join_typed(
         &self,
         player_id: &str,
@@ -415,6 +435,10 @@ fn private_views(state: &serde_json::Value) -> HashMap<String, serde_json::Value
 
 #[async_trait]
 impl GameServer for PrivateViewGame {
+    fn guarded_human_actions_v2(&self) -> Option<&[String]> {
+        static ACTIONS: std::sync::OnceLock<[String; 1]> = std::sync::OnceLock::new();
+        Some(ACTIONS.get_or_init(|| ["settle".to_string()]))
+    }
     async fn manifest(&self) -> Result<GameManifest, SdkError> {
         Ok(GameManifest {
             title: "Private View Test".into(),
@@ -481,6 +505,18 @@ impl GameServer for PrivateViewGame {
     ) -> Result<TickResult, SdkError> {
         self.record_roster("tick", Some(request.players.clone()));
         self.tick(request.ctx, request.state).await
+    }
+
+    async fn tick_with_server_time(
+        &self,
+        mut request: randseed_game_sdk::TickRequest,
+        server_time_ms: Option<u64>,
+    ) -> Result<TickResult, SdkError> {
+        if let Some(server_time_ms) = server_time_ms {
+            let total = request.state["server_time_total"].as_u64().unwrap_or(0);
+            request.state["server_time_total"] = json!(total + server_time_ms);
+        }
+        self.tick_ext(request).await
     }
 
     async fn on_player_join_ext(
@@ -1576,4 +1612,283 @@ async fn typed_game_router_serves_agent_contract_projection_and_tick_action_resu
     assert_eq!(view_json["publicState"]["score"], 4);
     assert_eq!(view_json["self"]["playerId"], "p1");
     assert_eq!(view_json["self"]["privateState"]["seat"], "p1");
+}
+
+async fn assert_clock_callbacks(
+    router: axum::Router,
+    initial: serde_json::Value,
+    score_key: &str,
+    sample_direction: i64,
+) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    assert_http_clock(address, &initial, score_key, sample_direction).await;
+    assert_stream_clock(address, &initial, score_key, sample_direction).await;
+}
+
+async fn assert_http_clock(
+    address: SocketAddr,
+    initial: &serde_json::Value,
+    score_key: &str,
+    sample_direction: i64,
+) {
+    let endpoint = format!("http://{address}/tick");
+    let client = reqwest::Client::new();
+    let manifest: serde_json::Value = client
+        .get(format!("http://{address}/manifest"))
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(manifest["guardedHumanActionsVersion"], 2);
+    assert_eq!(manifest["guardedHumanActions"], json!(["settle"]));
+    let legacy = post_clock_tick(&client, &endpoint, clock_tick_request(initial)).await;
+    assert_eq!(legacy["state"].get(score_key), initial.get(score_key));
+    for invalid in [
+        json!(null),
+        json!(0),
+        json!(-1),
+        json!(1.5),
+        json!("42"),
+        json!(9_007_199_254_740_992u64),
+    ] {
+        let mut bad = clock_tick_request(initial);
+        bad["ctx"]["serverTimeMs"] = invalid;
+        assert_eq!(
+            client
+                .post(&endpoint)
+                .json(&bad)
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            400
+        );
+    }
+    let mut tick = clock_tick_request(initial);
+    tick["ctx"]["serverTimeMs"] = json!(999);
+    let result = post_clock_tick(&client, &endpoint, tick).await;
+    assert_eq!(result["state"][score_key], 999 * sample_direction);
+}
+
+async fn post_clock_tick(
+    client: &reqwest::Client,
+    endpoint: &str,
+    tick: serde_json::Value,
+) -> serde_json::Value {
+    client
+        .post(endpoint)
+        .json(&tick)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap()
+}
+
+async fn assert_stream_clock(
+    address: SocketAddr,
+    initial: &serde_json::Value,
+    score_key: &str,
+    sample_direction: i64,
+) {
+    let mut socket = connect_raw_websocket(address).await;
+    send_websocket_json(
+        &mut socket,
+        &json!({
+            "type": "hydrate", "matchId": "clock", "tickRateHz": 1, "tick": 0,
+            "state": initial, "players": ["p1", "p2"],
+            "replay": [{"tick": 1}, {"tick": 2, "serverTimeMs": 999}],
+        }),
+    )
+    .await;
+    assert_eq!(read_websocket_json(&mut socket).await["type"], "hydrated");
+    socket
+        .write_all(&masked_text_frame(
+            r#"{"type":"step","tick":3,"serverTimeMs":1,"serverTimeMs":5000}"#,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        read_websocket_json(&mut socket).await["code"],
+        "INVALID_STREAM_MESSAGE"
+    );
+    send_websocket_json(
+        &mut socket,
+        &json!({
+            "type": "step", "tick": 3, "serverTimeMs": 5_000, "wantState": true,
+        }),
+    )
+    .await;
+    let stepped = read_websocket_json(&mut socket).await;
+    assert_eq!(stepped["type"], "stepResult");
+    assert_eq!(stepped["state"][score_key], 5_999 * sample_direction);
+    let mut old_host = connect_raw_websocket(address).await;
+    send_websocket_json(
+        &mut old_host,
+        &json!({
+            "type": "hydrate", "matchId": "clock", "tickRateHz": 1, "tick": 0,
+            "state": initial, "players": ["p1", "p2"],
+            "replay": [{"tick": 1}],
+        }),
+    )
+    .await;
+    assert_eq!(read_websocket_json(&mut old_host).await["type"], "hydrated");
+    send_websocket_json(
+        &mut old_host,
+        &json!({
+            "type": "step", "tick": 2, "wantState": true,
+        }),
+    )
+    .await;
+    let legacy = read_websocket_json(&mut old_host).await;
+    assert_eq!(legacy["type"], "stepResult");
+    assert_eq!(legacy["state"].get(score_key), initial.get(score_key));
+}
+
+fn clock_tick_request(initial: &serde_json::Value) -> serde_json::Value {
+    json!({
+        "ctx": {"tick": 1, "elapsedSeconds": 1, "inputs": []},
+        "players": ["p1", "p2"],
+        "state": initial,
+    })
+}
+
+#[tokio::test]
+async fn typed_and_untyped_callbacks_receive_host_time_over_http_step_and_replay() {
+    assert_clock_callbacks(
+        create_typed_game_router(Arc::new(TypedCounterGame), Some("clock".into())),
+        json!({"tick": 0, "score": 0, "players": ["p1", "p2"]}),
+        "score",
+        -1,
+    )
+    .await;
+    assert_clock_callbacks(
+        create_game_router(
+            Arc::new(PrivateViewGame { roster_calls: None }),
+            Some("clock".into()),
+        ),
+        json!({"tick": 0, "players": ["p1", "p2"], "secrets": {"p1": "a", "p2": "b"}}),
+        "server_time_total",
+        1,
+    )
+    .await;
+}
+
+struct GuardDeclarationFixture(Option<Vec<String>>);
+
+#[async_trait]
+impl TypedGameServer for GuardDeclarationFixture {
+    type State = CounterState;
+    type ViewContext = CounterViewCtx;
+
+    fn guarded_human_actions_v2(&self) -> Option<&[String]> {
+        self.0.as_deref()
+    }
+
+    async fn manifest(&self) -> Result<GameManifest, SdkError> {
+        TypedCounterGame.manifest().await
+    }
+
+    async fn init_typed(
+        &self,
+        config: MatchConfig,
+    ) -> Result<TypedInitResult<Self::State>, SdkError> {
+        TypedCounterGame.init_typed(config).await
+    }
+
+    async fn step_typed(
+        &self,
+        ctx: TickContext,
+        state: &mut Self::State,
+        view_ctx: &mut Self::ViewContext,
+        emit_views: bool,
+    ) -> Result<TypedTickResult, SdkError> {
+        TypedCounterGame
+            .step_typed(ctx, state, view_ctx, emit_views)
+            .await
+    }
+
+    async fn is_game_over_typed(&self, state: &Self::State) -> Result<GameResult, SdkError> {
+        TypedCounterGame.is_game_over_typed(state).await
+    }
+}
+
+async fn assert_manifest_and_hydrate(
+    router: axum::Router,
+    declaration: Option<&[String]>,
+    expected_valid: bool,
+) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let manifest = reqwest::get(format!("http://{address}/manifest"))
+        .await
+        .unwrap();
+    let status = manifest.status();
+    let manifest: serde_json::Value = manifest.json().await.unwrap();
+    let mut socket = connect_raw_websocket(address).await;
+    send_websocket_json(
+        &mut socket,
+        &json!({
+            "type": "hydrate", "matchId": "guard-manifest", "tickRateHz": 20, "tick": 0,
+            "state": {"tick": 0, "score": 0, "players": ["p1"]}, "players": ["p1"],
+        }),
+    )
+    .await;
+    let hydrate = read_websocket_json(&mut socket).await;
+    server.abort();
+
+    if expected_valid {
+        assert_eq!(status, 200);
+        assert_eq!(
+            manifest.get("guardedHumanActionsVersion"),
+            declaration.map(|_| json!(2)).as_ref()
+        );
+        assert_eq!(
+            manifest.get("guardedHumanActions"),
+            declaration.map(|actions| json!(actions)).as_ref()
+        );
+        assert_eq!(hydrate["type"], "hydrated");
+    } else {
+        assert_eq!(status, 500);
+        assert_eq!(manifest["code"], "INVALID_MANIFEST");
+        assert_eq!(hydrate["code"], "INVALID_MANIFEST");
+    }
+}
+
+#[tokio::test]
+async fn guarded_manifest_validation_matches_http_on_value_and_typed_stream_hydrate() {
+    for (actions, expected_valid) in [
+        (None, true),
+        (Some(vec!["settle".to_string()]), true),
+        (Some(Vec::new()), false),
+        (
+            Some(vec!["settle".to_string(), "settle".to_string()]),
+            false,
+        ),
+    ] {
+        let fixture = Arc::new(GuardDeclarationFixture(actions.clone()));
+        let value = randseed_game_sdk::TypedGameAdapter(fixture.clone());
+        assert_manifest_and_hydrate(
+            create_game_router(Arc::new(value), Some("guard-manifest".into())),
+            actions.as_deref(),
+            expected_valid,
+        )
+        .await;
+        assert_manifest_and_hydrate(
+            create_typed_game_router(fixture, Some("guard-manifest".into())),
+            actions.as_deref(),
+            expected_valid,
+        )
+        .await;
+    }
 }

@@ -14,6 +14,7 @@ import type {
   TickContext,
 } from "./types.js";
 import { SDK_ERROR_METADATA, SdkProtocolError } from "./errors.js";
+import { readServerTime } from "./room-authority.js";
 import {
   validateGameResult,
   validateGameStateResult,
@@ -58,6 +59,7 @@ export type StreamStepEvent =
 
 export interface StreamReplayStep {
   tick: number;
+  serverTimeMs?: number;
   inputs?: TickInput[];
   events?: StreamStepEvent[];
 }
@@ -77,6 +79,7 @@ export interface HydrateMessage {
 export interface StepMessage {
   type: "step";
   tick: number;
+  serverTimeMs?: number;
   inputs?: TickInput[];
   events?: StreamStepEvent[];
   resyncPlayers?: string[];
@@ -123,6 +126,7 @@ interface AppliedStreamStep<TState> {
 }
 
 interface ParsedReplayStep {
+  serverTimeMs?: number;
   tick: number;
   inputs: TickInput[];
   events: StreamStepEvent[];
@@ -197,9 +201,10 @@ function parseReplayStep(value: unknown): ParsedReplayStep {
   if (!isRecord(value) || !Number.isSafeInteger(value.tick) || (value.tick as number) < 0) {
     streamError("INVALID_STREAM_MESSAGE", "Each replay step must have a non-negative safe-integer tick.");
   }
-  assertAllowedKeys(value, ["tick", "inputs", "events"], "Replay step");
+  assertAllowedKeys(value, ["tick", "inputs", "events", "serverTimeMs"], "Replay step");
   return {
     tick: value.tick as number,
+    serverTimeMs: readServerTime(value, "INVALID_STREAM_MESSAGE"),
     inputs: parseInputs(value.inputs),
     events: parseEvents(value.events),
   };
@@ -252,6 +257,7 @@ async function applySingleStep<TState>(
   inputs: TickInput[],
   events: StreamStepEvent[],
   resyncPlayers: readonly string[],
+  serverTimeMs: number | undefined,
 ): Promise<AppliedStreamStep<TState>> {
   let state = curState;
   const players = [...currentPlayers];
@@ -324,6 +330,7 @@ async function applySingleStep<TState>(
   let tickContext: TickContext = {
     tick,
     elapsedSeconds: tick / tickRateHz,
+    ...(serverTimeMs === undefined ? {} : { serverTimeMs }),
     inputs,
     commands: [],
   };
@@ -505,6 +512,7 @@ class NodeStreamSession<TState = unknown> {
           step.inputs,
           step.events,
           [],
+          step.serverTimeMs,
         );
         curTick = step.tick;
         curState = out.state;
@@ -545,10 +553,11 @@ class NodeStreamSession<TState = unknown> {
   private async step(message: Record<string, unknown>): Promise<Record<string, unknown>> {
     const tick = Number.isSafeInteger(message.tick) ? message.tick as number : undefined;
     try {
-      assertAllowedKeys(message, ["type", "tick", "inputs", "events", "resyncPlayers", "wantState"], "Step");
+      assertAllowedKeys(message, ["type", "tick", "inputs", "events", "resyncPlayers", "wantState", "serverTimeMs"], "Step");
       if (tick === undefined || tick < 0) {
         streamError("INVALID_STREAM_MESSAGE", "step.tick must be a non-negative safe integer.");
       }
+      const serverTimeMs = readServerTime(message, "INVALID_STREAM_MESSAGE");
       const inputs = parseInputs(message.inputs);
       const events = parseEvents(message.events);
       const resyncPlayers = parseResyncPlayers(message.resyncPlayers);
@@ -574,6 +583,7 @@ class NodeStreamSession<TState = unknown> {
         inputs,
         events,
         resyncPlayers,
+        serverTimeMs,
       );
       const includeState =
         message.wantState === true

@@ -23,6 +23,10 @@ use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 
+mod authority_wire;
+#[doc(hidden)]
+pub use authority_wire::StreamClock;
+
 /// Protocol identifier advertised in `/manifest` for `Session Stream v1`.
 pub const STREAM_PROTOCOL_V1: &str = "session-v1";
 
@@ -336,6 +340,11 @@ pub trait TypedGameServer: Send + Sync + 'static {
     /// Return game metadata for `GET /manifest`.
     async fn manifest(&self) -> Result<GameManifest, SdkError>;
 
+    /// Advertise version 2 guarded admission for these action names.
+    fn guarded_human_actions_v2(&self) -> Option<&[String]> {
+        None
+    }
+
     /// Initialize a match into strongly typed `Self::State`.
     async fn init_typed(
         &self,
@@ -354,6 +363,18 @@ pub trait TypedGameServer: Send + Sync + 'static {
         view_ctx: &mut Self::ViewContext,
         emit_views: bool,
     ) -> Result<TypedTickResult, SdkError>;
+
+    /// Advance a tick with the original host-sampled Unix time, when supplied.
+    async fn step_typed_with_server_time(
+        &self,
+        ctx: TickContext,
+        state: &mut Self::State,
+        view_ctx: &mut Self::ViewContext,
+        emit_views: bool,
+        _server_time_ms: Option<u64>,
+    ) -> Result<TypedTickResult, SdkError> {
+        self.step_typed(ctx, state, view_ctx, emit_views).await
+    }
 
     /// Handle player join or reconnect in place.
     async fn on_player_join_typed(
@@ -447,12 +468,38 @@ impl<T: TypedGameServer> GameServer for TypedGameAdapter<T> {
         })
     }
 
-    async fn tick(&self, ctx: TickContext, state_val: Value) -> Result<TickResult, SdkError> {
-        let mut state: T::State = deserialize_game_state(state_val)?;
+    fn guarded_human_actions_v2(&self) -> Option<&[String]> {
+        self.0.guarded_human_actions_v2()
+    }
+
+    async fn tick(&self, ctx: TickContext, state: Value) -> Result<TickResult, SdkError> {
+        self.tick_with_server_time(
+            TickRequest {
+                ctx,
+                state,
+                players: Vec::new(),
+            },
+            None,
+        )
+        .await
+    }
+
+    async fn tick_with_server_time(
+        &self,
+        request: TickRequest,
+        server_time_ms: Option<u64>,
+    ) -> Result<TickResult, SdkError> {
+        let mut state: T::State = deserialize_game_state(request.state)?;
         let mut view_ctx = T::ViewContext::default();
         let out = self
             .0
-            .step_typed(ctx, &mut state, &mut view_ctx, true)
+            .step_typed_with_server_time(
+                request.ctx,
+                &mut state,
+                &mut view_ctx,
+                true,
+                server_time_ms,
+            )
             .await?;
         let next_val = serde_json::to_value(&state)
             .map_err(|e| SdkError::Internal(format!("State serialization failed: {e}")))?;
@@ -586,6 +633,18 @@ pub trait StreamSessionFactory: Send + Sync + 'static {
 pub trait ActiveStreamSession: Send {
     /// Process one incoming client message and return the response frame.
     async fn handle_message(&mut self, msg: StreamClientMessage) -> StreamServerMessage;
+
+    #[doc(hidden)]
+    async fn handle_message_with_clock(
+        &mut self,
+        msg: StreamClientMessage,
+        clock: StreamClock,
+    ) -> StreamServerMessage {
+        if clock.is_present() {
+            return error_frame(None, SdkError::protocol(SdkErrorCode::InvalidStreamMessage));
+        }
+        self.handle_message(msg).await
+    }
 }
 
 async fn guard_unwind<T>(fut: impl Future<Output = Result<T, SdkError>>) -> Result<T, SdkError> {
@@ -772,6 +831,7 @@ impl<G: GameServer> StreamSessionFactory for ValueStreamFactory<G> {
         Box::new(ValueStreamSession {
             game: self.0.clone(),
             active: None,
+            clock: StreamClock::default(),
         })
     }
 }
@@ -788,6 +848,7 @@ struct ValueSessionData {
 struct ValueStreamSession<G: GameServer> {
     game: Arc<G>,
     active: Option<ValueSessionData>,
+    clock: StreamClock,
 }
 
 impl<G: GameServer> ValueStreamSession<G> {
@@ -801,6 +862,7 @@ impl<G: GameServer> ValueStreamSession<G> {
         inputs: Vec<TickInput>,
         events: Vec<StreamStepEvent>,
         resync_players: &[String],
+        server_time_ms: Option<u64>,
     ) -> Result<
         (
             Value,
@@ -941,11 +1003,14 @@ impl<G: GameServer> ValueStreamSession<G> {
             inputs,
             commands: Vec::new(),
         };
-        let tick_res = guard_unwind(game.tick_ext(TickRequest {
-            ctx,
-            state: cur_state,
-            players: players.clone(),
-        }))
+        let tick_res = guard_unwind(game.tick_with_server_time(
+            TickRequest {
+                ctx,
+                state: cur_state,
+                players: players.clone(),
+            },
+            server_time_ms,
+        ))
         .await?;
         validate_result_units(tick_res.result_units.as_deref())?;
         validate_action_results_contract(
@@ -1002,7 +1067,17 @@ impl<G: GameServer> ValueStreamSession<G> {
 
 #[async_trait]
 impl<G: GameServer> ActiveStreamSession for ValueStreamSession<G> {
+    async fn handle_message_with_clock(
+        &mut self,
+        msg: StreamClientMessage,
+        clock: StreamClock,
+    ) -> StreamServerMessage {
+        self.clock = clock;
+        self.handle_message(msg).await
+    }
+
     async fn handle_message(&mut self, msg: StreamClientMessage) -> StreamServerMessage {
+        let clock = std::mem::take(&mut self.clock);
         match msg {
             StreamClientMessage::Hydrate {
                 match_id,
@@ -1039,6 +1114,11 @@ impl<G: GameServer> ActiveStreamSession for ValueStreamSession<G> {
                         Some(tick),
                         SdkError::protocol(SdkErrorCode::InvalidManifest),
                     );
+                }
+                if let Err(error) = crate::room_authority::validate_guarded_declaration(
+                    self.game.guarded_human_actions_v2(),
+                ) {
+                    return error_frame(Some(tick), error);
                 }
                 if let Err(error) = validate_active_roster(&players, &manifest)
                     .and_then(|_| validate_resync_players(&resync_players, &players))
@@ -1081,7 +1161,7 @@ impl<G: GameServer> ActiveStreamSession for ValueStreamSession<G> {
                         Err(e) => return error_frame(Some(cur_tick), e),
                     };
 
-                for step in replay {
+                for (idx, step) in replay.into_iter().enumerate() {
                     if game_result.over || cur_tick.checked_add(1) != Some(step.tick) {
                         return error_frame(
                             Some(step.tick),
@@ -1098,6 +1178,7 @@ impl<G: GameServer> ActiveStreamSession for ValueStreamSession<G> {
                         step.inputs,
                         step.events,
                         &[],
+                        clock.replay(idx),
                     )
                     .await
                     {
@@ -1198,6 +1279,7 @@ impl<G: GameServer> ActiveStreamSession for ValueStreamSession<G> {
                     inputs,
                     events,
                     &resync_players,
+                    clock.step,
                 )
                 .await
                 {
@@ -1253,6 +1335,7 @@ impl<T: TypedGameServer> StreamSessionFactory for TypedStreamFactory<T> {
         Box::new(TypedStreamSession {
             game: self.0.clone(),
             active: None,
+            clock: StreamClock::default(),
         })
     }
 }
@@ -1270,6 +1353,7 @@ struct TypedSessionData<T: TypedGameServer> {
 struct TypedStreamSession<T: TypedGameServer> {
     game: Arc<T>,
     active: Option<TypedSessionData<T>>,
+    clock: StreamClock,
 }
 
 impl<T: TypedGameServer> TypedStreamSession<T> {
@@ -1285,6 +1369,7 @@ impl<T: TypedGameServer> TypedStreamSession<T> {
         events: Vec<StreamStepEvent>,
         resync_players: &[String],
         emit_views: bool,
+        server_time_ms: Option<u64>,
     ) -> Result<
         (
             Vec<String>,
@@ -1412,7 +1497,14 @@ impl<T: TypedGameServer> TypedStreamSession<T> {
             inputs,
             commands: Vec::new(),
         };
-        let tick_out = guard_unwind(game.step_typed(ctx, state, view_ctx, emit_views)).await?;
+        let tick_out = guard_unwind(game.step_typed_with_server_time(
+            ctx,
+            state,
+            view_ctx,
+            emit_views,
+            server_time_ms,
+        ))
+        .await?;
         validate_result_units(tick_out.result_units.as_deref())?;
         validate_action_results_contract(
             tick_out.action_results.as_deref(),
@@ -1462,7 +1554,17 @@ impl<T: TypedGameServer> TypedStreamSession<T> {
 
 #[async_trait]
 impl<T: TypedGameServer> ActiveStreamSession for TypedStreamSession<T> {
+    async fn handle_message_with_clock(
+        &mut self,
+        msg: StreamClientMessage,
+        clock: StreamClock,
+    ) -> StreamServerMessage {
+        self.clock = clock;
+        self.handle_message(msg).await
+    }
+
     async fn handle_message(&mut self, msg: StreamClientMessage) -> StreamServerMessage {
+        let clock = std::mem::take(&mut self.clock);
         match msg {
             StreamClientMessage::Hydrate {
                 match_id,
@@ -1499,6 +1601,11 @@ impl<T: TypedGameServer> ActiveStreamSession for TypedStreamSession<T> {
                         Some(tick),
                         SdkError::protocol(SdkErrorCode::InvalidManifest),
                     );
+                }
+                if let Err(error) = crate::room_authority::validate_guarded_declaration(
+                    self.game.guarded_human_actions_v2(),
+                ) {
+                    return error_frame(Some(tick), error);
                 }
                 if let Err(error) = validate_active_roster(&players, &manifest)
                     .and_then(|_| validate_resync_players(&resync_players, &players))
@@ -1575,6 +1682,7 @@ impl<T: TypedGameServer> ActiveStreamSession for TypedStreamSession<T> {
                         step.events,
                         &[],
                         is_last,
+                        clock.replay(idx),
                     )
                     .await
                     {
@@ -1688,6 +1796,7 @@ impl<T: TypedGameServer> ActiveStreamSession for TypedStreamSession<T> {
                     events,
                     &resync_players,
                     true,
+                    clock.step,
                 )
                 .await
                 {
@@ -1783,7 +1892,7 @@ pub async fn serve_stream_socket(mut socket: WebSocket, factory: Arc<dyn StreamS
             continue;
         }
 
-        let parsed: StreamClientMessage = match serde_json::from_str(&text) {
+        let (parsed, clock) = match authority_wire::parse_message(&text) {
             Ok(req) => req,
             Err(_) => {
                 let _ = send_frame(
@@ -1795,7 +1904,7 @@ pub async fn serve_stream_socket(mut socket: WebSocket, factory: Arc<dyn StreamS
             }
         };
 
-        let response = session.handle_message(parsed).await;
+        let response = session.handle_message_with_clock(parsed, clock).await;
         if send_frame(&mut socket, &response).await.is_err() {
             break;
         }

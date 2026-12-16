@@ -466,12 +466,30 @@ safe integer. `elapsedSeconds` is finite, non-negative cumulative match time
 derived from the host tick, not wall-clock time. Do not add successive
 `elapsedSeconds` values to calculate total duration.
 
+For an opted-in room the host may also send `ctx.serverTimeMs`. It is a
+positive JavaScript-safe integer in Unix epoch milliseconds, sampled by the
+trusted host when it registers the tick attempt. A committed replay receives
+the original sample. An absent sample stays absent, including in historical
+data. Null, fractional, zero, negative and unsafe values are invalid. This
+field does not replace `elapsedSeconds`, wake a sleeping room, or advance
+a round on the SDK's behalf.
+
+A v2 guarded-action manifest declares `guardedHumanActionsVersion: 2` and
+`guardedHumanActions` containing 1–64 unique names, each 1–64 lowercase ASCII
+letters, digits or underscores. An omitted version leaves legacy one-tick
+admission in place. Other explicit versions are invalid. The new admission
+path is restricted to declared actions and still requires the game to check
+the action's original `actionGuard` against its authoritative state before
+applying any effect. An `actionGuard` is an opaque token of 1–128 ASCII
+letters, digits, or the characters `._:-`. Host admission and an advanced tick
+are insufficient evidence of application.
+
 #### Snapshot tick, execution tick, and action outcome
 
 | Concept | Meaning |
 | --- | --- |
 | Browser `snapshot.tick` and input `expectedTick` | `snapshot.tick` is the authoritative frame observed by the browser. The browser Game SDK uses it as `expectedTick` when submitting an action. The Play host checks this value at admission; the room can advance while the request is in flight, producing a stale-tick conflict. It does not reserve an execution frame and is not part of the server `/tick` input. |
-| Server `ctx.tick` and `ctx.elapsedSeconds` | The room host supplies the logical frame the callback is executing and the cumulative logical match time for that frame. Use these values for deterministic phase changes and timers, not a client timestamp or the server wall clock. `tickRateHz` configures the simulation cadence; it is not a guaranteed window for the browser to submit an action. |
+| Server `ctx.tick` and `ctx.elapsedSeconds` | The room host supplies the logical frame the callback is executing and the cumulative logical match time for that frame. Use these values for logical phase changes and simulation timers. For opted-in wall deadlines, use the exact supplied host sample instead of a client timestamp or a locally sampled clock. `tickRateHz` configures the simulation cadence; it is not a guaranteed window for the browser to submit an action. |
 | Server `actionResults` | For every input in `ctx.inputs` with an `actionId`, return exactly one outcome with that same ID: `applied` if the game accepted and applied the action, or `rejected` if game rules rejected it. The SDK does not infer a result from a state change. On the browser side, HTTP `202` means queued, and a newer tick only means the simulation advanced; neither confirms the action succeeded. Use the authoritative receipt for that action ID. |
 
 Response:

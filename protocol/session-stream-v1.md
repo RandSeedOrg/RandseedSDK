@@ -54,6 +54,15 @@ original order. A restart is a new WebSocket session; hydrate it from the
 latest durable checkpoint and replay later committed steps. Process memory is
 not durable storage.
 
+For a room with a supported, explicitly opted-in manifest, `step.serverTimeMs`
+and `hydrate.replay[i].serverTimeMs` carry the same optional host-sampled
+wall time as HTTP `ctx.serverTimeMs`. The value is a positive JavaScript-safe
+integer in Unix epoch milliseconds. The SDK passes it to that tick's game
+callback. Replay preserves the exact original sample on each committed entry,
+including absent samples. Never wait for a new sample or consult the current
+clock during replay. Legacy servers with strict Stream decoders may reject the
+new field; emit it only for a verified opted-in runtime.
+
 ## Step ordering
 
 For each `step`, the server validates the tick, roster, inputs, and events

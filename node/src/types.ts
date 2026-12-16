@@ -28,6 +28,9 @@ export interface GameManifest {
   playerViewSchemaVersion?: 1;
   /** Requires a host with authoritative active membership separate from assigned seats. Private mode only. */
   activeRosterVersion?: 1;
+  /** Explicit opt-in to v2 guarded human admission. */
+  guardedHumanActionsVersion?: 2;
+  guardedHumanActions?: string[];
   resultDefinition?: GameResultDefinition;
 }
 
@@ -140,6 +143,8 @@ export interface TickContext<TInput = unknown, TCommand = unknown> {
   inputs: Array<TickInput<TInput>>;
   commands?: Array<GameCommand<TCommand>>;
   elapsedSeconds: number;
+  /** Original host-sampled Unix epoch milliseconds, when supplied for this tick. */
+  serverTimeMs?: number;
 }
 
 export interface InitResult<TState = unknown> {
