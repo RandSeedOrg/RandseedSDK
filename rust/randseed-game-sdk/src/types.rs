@@ -656,6 +656,7 @@ impl Serialize for GameManifest {
         GameManifestResponse {
             manifest: self,
             active_roster_v1: false,
+            guarded_human_actions_v2: None,
         }
         .serialize(serializer)
     }
@@ -664,6 +665,7 @@ impl Serialize for GameManifest {
 pub(crate) struct GameManifestResponse<'a> {
     pub(crate) manifest: &'a GameManifest,
     pub(crate) active_roster_v1: bool,
+    pub(crate) guarded_human_actions_v2: Option<&'a [String]>,
 }
 
 impl Serialize for GameManifestResponse<'_> {
@@ -677,6 +679,7 @@ impl Serialize for GameManifestResponse<'_> {
             + usize::from(manifest.options_schema.is_some())
             + if private { 2 } else { 0 }
             + usize::from(self.active_roster_v1)
+            + if self.guarded_human_actions_v2.is_some() { 2 } else { 0 }
             + usize::from(manifest.result_definition.is_some());
         let mut state = serializer.serialize_struct("GameManifest", fields)?;
         state.serialize_field("title", &manifest.title)?;
@@ -694,6 +697,10 @@ impl Serialize for GameManifestResponse<'_> {
         }
         if self.active_roster_v1 {
             state.serialize_field("activeRosterVersion", &1u8)?;
+        }
+        if let Some(actions) = self.guarded_human_actions_v2 {
+            state.serialize_field("guardedHumanActionsVersion", &2u8)?;
+            state.serialize_field("guardedHumanActions", actions)?;
         }
         if let Some(definition) = &manifest.result_definition {
             state.serialize_field("resultDefinition", definition)?;
@@ -740,6 +747,18 @@ struct GameManifestWire {
     active_roster_version: Option<serde_json::Value>,
     #[serde(
         default,
+        rename = "guardedHumanActionsVersion",
+        deserialize_with = "deserialize_present_value"
+    )]
+    guarded_human_actions_version: Option<serde_json::Value>,
+    #[serde(
+        default,
+        rename = "guardedHumanActions",
+        deserialize_with = "deserialize_present_option"
+    )]
+    guarded_human_actions: Option<Vec<String>>,
+    #[serde(
+        default,
         rename = "resultDefinition",
         deserialize_with = "deserialize_present_option"
     )]
@@ -759,6 +778,14 @@ impl<'de> Deserialize<'de> for GameManifest {
         D: serde::Deserializer<'de>,
     {
         let wire = GameManifestWire::deserialize(deserializer)?;
+        if let Some(version) = wire.guarded_human_actions_version.as_ref() {
+            if version.as_f64() != Some(2.0) || wire.guarded_human_actions.is_none() {
+                return Err(D::Error::custom("guardedHumanActionsVersion requires version 2 and a list"));
+            }
+        }
+        if let Some(actions) = wire.guarded_human_actions.as_deref() {
+            crate::room_authority::validate_guarded_actions(actions).map_err(D::Error::custom)?;
+        }
         let player_view_mode = match wire.player_view_mode {
             None => None,
             Some(serde_json::Value::String(value)) if value == "private" => {

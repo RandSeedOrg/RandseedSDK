@@ -15,6 +15,7 @@ pub mod platform;
 pub mod prng;
 pub mod replay;
 pub mod server;
+mod room_authority;
 pub mod stream;
 pub mod types;
 

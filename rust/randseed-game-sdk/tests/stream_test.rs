@@ -310,6 +310,21 @@ impl TypedGameServer for TypedCounterGame {
         })
     }
 
+    async fn step_typed_with_server_time(
+        &self,
+        ctx: TickContext,
+        state: &mut Self::State,
+        view_ctx: &mut Self::ViewContext,
+        emit_views: bool,
+        server_time_ms: Option<u64>,
+    ) -> Result<TypedTickResult, SdkError> {
+        if let Some(server_time_ms) = server_time_ms {
+            // Keep time samples below the legacy fixture's positive game-over threshold.
+            state.score -= server_time_ms as i64;
+        }
+        self.step_typed(ctx, state, view_ctx, emit_views).await
+    }
+
     async fn on_player_join_typed(
         &self,
         player_id: &str,
@@ -481,6 +496,18 @@ impl GameServer for PrivateViewGame {
     ) -> Result<TickResult, SdkError> {
         self.record_roster("tick", Some(request.players.clone()));
         self.tick(request.ctx, request.state).await
+    }
+
+    async fn tick_with_server_time(
+        &self,
+        mut request: randseed_game_sdk::TickRequest,
+        server_time_ms: Option<u64>,
+    ) -> Result<TickResult, SdkError> {
+        if let Some(server_time_ms) = server_time_ms {
+            let total = request.state["server_time_total"].as_u64().unwrap_or(0);
+            request.state["server_time_total"] = json!(total + server_time_ms);
+        }
+        self.tick_ext(request).await
     }
 
     async fn on_player_join_ext(
@@ -1576,4 +1603,69 @@ async fn typed_game_router_serves_agent_contract_projection_and_tick_action_resu
     assert_eq!(view_json["publicState"]["score"], 4);
     assert_eq!(view_json["self"]["playerId"], "p1");
     assert_eq!(view_json["self"]["privateState"]["seat"], "p1");
+}
+
+async fn assert_clock_callbacks(
+    router: axum::Router,
+    initial: serde_json::Value,
+    score_key: &str,
+    sample_direction: i64,
+) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let endpoint = format!("http://{address}/tick");
+    let client = reqwest::Client::new();
+    for invalid in [json!(null), json!(0), json!(-1), json!(1.5), json!("42"), json!(9_007_199_254_740_992u64)] {
+        let mut bad = clock_tick_request(&initial);
+        bad["ctx"]["serverTimeMs"] = invalid;
+        assert_eq!(client.post(&endpoint).json(&bad).send().await.unwrap().status(), 400);
+    }
+    let mut tick = clock_tick_request(&initial);
+    tick["ctx"]["serverTimeMs"] = json!(999);
+    let result: serde_json::Value = client.post(&endpoint).json(&tick).send().await.unwrap()
+        .error_for_status().unwrap().json().await.unwrap();
+    assert_eq!(result["state"][score_key], 999 * sample_direction);
+
+    let mut socket = connect_raw_websocket(address).await;
+    send_websocket_json(&mut socket, &json!({
+        "type": "hydrate", "matchId": "clock", "tickRateHz": 1, "tick": 0,
+        "state": initial, "players": ["p1", "p2"],
+        "replay": [{"tick": 1}, {"tick": 2, "serverTimeMs": 999}],
+    })).await;
+    assert_eq!(read_websocket_json(&mut socket).await["type"], "hydrated");
+    socket.write_all(&masked_text_frame(
+        r#"{"type":"step","tick":3,"serverTimeMs":1,"serverTimeMs":5000}"#,
+    )).await.unwrap();
+    assert_eq!(read_websocket_json(&mut socket).await["code"], "INVALID_STREAM_MESSAGE");
+    send_websocket_json(&mut socket, &json!({
+        "type": "step", "tick": 3, "serverTimeMs": 5_000, "wantState": true,
+    })).await;
+    let stepped = read_websocket_json(&mut socket).await;
+    assert_eq!(stepped["type"], "stepResult");
+    assert_eq!(stepped["state"][score_key], 5_999 * sample_direction);
+}
+
+fn clock_tick_request(initial: &serde_json::Value) -> serde_json::Value {
+    json!({
+        "ctx": {"tick": 1, "elapsedSeconds": 1, "inputs": []},
+        "players": ["p1", "p2"],
+        "state": initial,
+    })
+}
+
+#[tokio::test]
+async fn typed_and_untyped_callbacks_receive_host_time_over_http_step_and_replay() {
+    assert_clock_callbacks(
+        create_typed_game_router(Arc::new(TypedCounterGame), Some("clock".into())),
+        json!({"tick": 0, "score": 0, "players": ["p1", "p2"]}),
+        "score",
+        -1,
+    ).await;
+    assert_clock_callbacks(
+        create_game_router(Arc::new(PrivateViewGame { roster_calls: None }), Some("clock".into())),
+        json!({"tick": 0, "players": ["p1", "p2"], "secrets": {"p1": "a", "p2": "b"}}),
+        "server_time_total",
+        1,
+    ).await;
 }

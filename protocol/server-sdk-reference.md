@@ -141,6 +141,38 @@ The supported server SDKs implement the shared HTTP/JSON room lifecycle.
 | `GET /agent/player-contract` (optional, Node.js/Rust) | Declare per-seat Agent view and action schemas. |
 | `POST /agent/player-view` (optional, Node.js/Rust) | Produce a recipient-specific view for the trusted host. |
 
+### Opt in to guarded admission v2 and trusted tick time
+
+On a host that supports this contract, Node games declare
+`guardedHumanActionsVersion: 2` and the nonempty action list in `manifest()`.
+Their existing `tick(ctx, state, players)` reads `ctx.serverTimeMs` when present.
+Rust games override `GameServer::guarded_human_actions_v2()` to return the
+action names and `GameServer::tick_with_server_time(req, server_time_ms)` to
+read the sample. Typed games override the same manifest method on
+`TypedGameServer` and `step_typed_with_server_time(ctx, state, view_ctx,
+emit_views, server_time_ms)`. The default callbacks delegate to the existing
+methods.
+
+For example, store a round's `deadlineMs` in game state. On the first tick
+after sleep, compare that deadline to the supplied host sample. If it has
+passed, close the round and invalidate its guard before evaluating the queued
+action. Reject an obsolete guard without applying the action. With no sample,
+retain the game's explicitly chosen legacy timing policy; never substitute
+the process clock. The time is delivered to the tick callback only, after
+Stream lifecycle callbacks and before `isGameOver`. A Node game can start its
+tick callback with:
+
+```ts
+const now = ctx.serverTimeMs;
+if (state.phase === "open" && now !== undefined && now >= state.deadlineMs) {
+  state = { ...state, phase: "expired", actionGuard: null };
+}
+// Evaluate submitted actions against this updated state and report each outcome.
+```
+
+The same callback receives the supplied time over HTTP, live Stream, and
+Stream replay.
+
 ### Tick and command callbacks
 
 The `/tick` callback receives the current state and a host-generated context:
