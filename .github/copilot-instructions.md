@@ -12,11 +12,23 @@ conflict rather than silently relaxing the requirement.
 
 ## Public SDK interface documentation
 
-For any public SDK addition or contract change, implementation and review
-must use the [SDK interface review skill](skills/sdk-interface-review/SKILL.md).
-In the same PR, update the [SDK interface levels](../docs/sdk-interface-levels.md)
-and the root [README](../README.md), including its copyable prompt. The skill
-defines the required evidence and when to block acceptance.
+During planning and review, determine whether the change affects a public SDK
+interface, behavior, or integration requirement. Include indirect changes to
+host behavior and wire protocols even when SDK declarations stay the same.
+For an affected change, use the required interface check during planning,
+implementation, verification, and review. Include the check in the assignment
+and verify its evidence before acceptance.
+See the [SDK interface review skill](skills/sdk-interface-review/SKILL.md).
+
+Classify each affected public item, including individual methods, options,
+fields, and callbacks, as **Required**, **Recommended**, or **Optional**.
+Document what triggers the level and what happens when the item is omitted or
+unsupported. Align the level and behavior with the API documentation visible
+to SDK consumers in their IDE. In the same PR as a public SDK addition or
+contract change, update the interface inventory and root README, including its
+copyable prompt. Record why the check is inapplicable when there is no SDK
+impact. See the [SDK interface levels](../docs/sdk-interface-levels.md) and
+[root README](../README.md).
 
 ## Requirement-to-Implementation Gate
 

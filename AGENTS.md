@@ -1,8 +1,12 @@
 # Game server implementation guidance
 
-For public SDK interface changes, follow the required
-[SDK interface review skill](./.github/skills/sdk-interface-review/SKILL.md)
-during implementation and review.
+Assess SDK impact during planning, implementation, verification, and review.
+Apply the required interface check when a change affects what game authors
+call, configure, implement, or rely on, including indirect host and protocol
+changes. Check each affected method, field, and callback and verify its IDE
+documentation. Record the reason if the check is inapplicable.
+See the [Copilot instructions](./.github/copilot-instructions.md#public-sdk-interface-documentation)
+and the [SDK interface review skill](./.github/skills/sdk-interface-review/SKILL.md).
 
 Before changing room-game state or results:
 
