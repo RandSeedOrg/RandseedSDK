@@ -46,7 +46,7 @@ test("the README prompt distinguishes the Guard v2 layers and opt-ins", () => {
   assert.match(prompt, /^- Game server\.[\s\S]*?original guard[\s\S]*?before mutation/m);
 });
 
-test("both copyable prompts cover required SDK upgrades and Guard v2 applicability", () => {
+test("both prompts guide SDK upgrades, Guard v2 checks, and limited access", () => {
   const selfCheck = readFileSync(new URL("protocol/sdk-integration-self-check-prompt.md", repository), "utf8");
   const quote = selfCheck.match(/^> .+(?:\r?\n> .+)*/m)?.[0];
   assert.ok(quote, "Missing the self-check prompt");
@@ -54,9 +54,10 @@ test("both copyable prompts cover required SDK upgrades and Guard v2 applicabili
   for (const copy of [readReadmePrompt(), quote.replace(/^> /gm, "")]) {
     const prompt = copy.replace(/\s+/g, " ");
     assert.match(prompt, /Implement mode.{0,40}Node Server SDK lacks a required capability/i);
-    assert.match(prompt, /full Git commit SHA.*lockfile.*rebuild.*verify/i);
+    assert.match(prompt, /reviewed compatible full Git commit SHA is available.*lockfile.*rebuild.*verify/i);
     assert.match(prompt, /read-only.*Audit|Audit.*read-only/i);
     assert.match(prompt, /whether the game needs Guard v2/);
     assert.match(prompt, /\bUNVERIFIED\b.*\bN\/A\b/);
+    assert.match(prompt, /cannot access.*a shell.*target host.*continue.*\bUNVERIFIED\b/);
   }
 });

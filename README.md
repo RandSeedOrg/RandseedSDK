@@ -32,14 +32,16 @@ findings without editing. Inspect my game, lockfiles, and built artifacts.
 For each artifact in use, verify the exact reviewed dependency:
 - Browser: check the installed npm @randseed/game-sdk declarations and the
   version used to build the published browser bundle.
-- Node: check the Git-pinned @randseed/server-sdk commit in the lockfile and
-  confirm the packaged server artifact uses that dependency.
+- Node: check the full Git commit SHA for @randseed/server-sdk from the public
+  https://github.com/RandSeedOrg/RandseedSDK repository root against the
+  lockfile and packaged server artifact.
 - Rust: check the randseed-game-sdk revision in Cargo.lock and confirm the
   server executable was built with that revision.
-In Implement mode, if the Node Server SDK lacks a required capability, pin
-a reviewed compatible full Git commit SHA, update the dependency and lockfile,
-rebuild, and verify the installed API and packaged server. Run local checks
-even if target-host evidence is unavailable. Keep Audit mode read-only.
+In Implement mode, if the Node Server SDK lacks a required capability, upgrade
+when a reviewed compatible full Git commit SHA is available. Update the
+dependency and lockfile, rebuild, and verify the installed API and packaged
+server. Run local checks even if target-host evidence is unavailable. Keep
+Audit mode read-only.
 Verify the target Play host before enabling a new game capability.
 Documentation does not establish host support.
 
@@ -48,6 +50,10 @@ mode; Recommended for secondary reliability or reporting; or Optional for
 removable features. Give the exported API, version, effect of omission,
 redacted evidence, and next verification step. Use FAIL for confirmed gaps,
 UNVERIFIED for missing evidence, and N/A with a reason for inapplicable checks.
+If you cannot access the linked docs, game repository or artifacts, a shell,
+or the target host, continue checks supported by the available evidence. Mark
+only affected checks UNVERIFIED, identify what is missing, and give the next
+step. Require evidence for reviewed revisions, results, and host support.
 Run applicable local checks. Use only authorized Preview for host checks.
 For promised persistence verify a read after restart and a new release.
 

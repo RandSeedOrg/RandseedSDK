@@ -8,9 +8,13 @@
 > Integration skill for its resolved SDKs. Use Node.js/TypeScript or Rust for a
 > new game server. Go, .NET/C#, and C++ are **To be supported**. Audit existing
 > integrations read-only against their actual artifacts and host. In Implement
-> mode, if the Node Server SDK lacks a required capability, pin a reviewed
-> compatible full Git commit SHA, update the dependency and lockfile, rebuild,
-> and verify the installed and packaged server support. Run the shared SDK
+> mode, if the Node Server SDK lacks a required capability, upgrade when a
+> reviewed compatible full Git commit SHA is available. Update the dependency
+> and lockfile, rebuild, and verify installed and packaged server support.
+> If you cannot access linked docs, the game repository or artifacts, a shell,
+> or the target host, continue with available evidence. Mark only affected
+> checks `UNVERIFIED`, identify what is missing, and give the next step. Require
+> evidence for reviewed revisions, results, and host support. Run the shared SDK
 > adoption scan below when available. Report its code evidence separately from
 > what this game needs and what you verify on the target host. For a new private Room,
 > use the matching authoritative template and opt in to the active roster.
@@ -20,8 +24,11 @@
 > restarts and releases, even if the game has no storage calls yet. For
 > `platform.data`, confirm the target host has `GAME_DATA_STORE_ENABLED=true`
 > and verify cross-release readback. Assess whether the game needs Guard v2.
-> If it applies, verify the browser `sendAction` payload, Server SDK manifest
-> and time support, deployed Play Worker, and game server validation separately.
+> If it applies, verify four layers separately. The browser passes the original
+> `data.actionGuard` through the existing `RoomClient.sendAction` payload. The
+> Server SDK supports the opt-in manifest and forwards `serverTimeMs` from the
+> deployed Play Worker, which owns older-tick admission and clock sampling.
+> The game server validates the original guard against authoritative state.
 > Enable Guard v2 only with a verified compatible deployed Worker and installed
 > Server SDK. Classify the interfaces as required, recommended, or optional
 > and describe the impact of each gap. Report PASS,
