@@ -14,12 +14,15 @@ const docPaths = [
 ];
 const browserDocs = "https://registry.npmjs.org/@randseed%2fgame-sdk";
 
-test("the README prompt carries its instructions and docs when copied", () => {
+function readReadmePrompt() {
   const readme = readFileSync(new URL("README.md", repository), "utf8");
   const blocks = [...readme.matchAll(/^```text[ \t]*\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)];
   assert.equal(blocks.length, 1, "The README should have one plain-text copy block");
+  return blocks[0][1];
+}
 
-  const [, prompt] = blocks[0];
+test("the README prompt carries its instructions and docs when copied", () => {
+  const prompt = readReadmePrompt();
   const links = new Set(prompt.match(/https:\/\/\S+/g));
   for (const path of docPaths) {
     const link = new URL(path, publicDocs).href;
@@ -32,4 +35,28 @@ test("the README prompt carries its instructions and docs when copied", () => {
   assert.match(prompt, /\b(?:run|execute)\b\s+(?:\w+\s+)*(?:checks|tests)\b/i);
   assert.match(prompt, /\brestart\b/i);
   assert.match(prompt, /\brelease\b/i);
+});
+
+test("the README prompt distinguishes the Guard v2 layers and opt-ins", () => {
+  const prompt = readReadmePrompt();
+  assert.match(prompt, /^- Browser\..*data\.actionGuard[\s\S]*?RoomClient\.sendAction/m);
+  assert.match(prompt, /observationProtocol: 2\).*separate opt-in/);
+  assert.match(prompt, /^- Server SDK\.[\s\S]*?serverTimeMs[\s\S]*?guardedHumanActionsVersion: 2/m);
+  assert.match(prompt, /^- Play Worker\.[\s\S]*?deployed Worker[\s\S]*?installed Server SDK/m);
+  assert.match(prompt, /^- Game server\.[\s\S]*?original guard[\s\S]*?before mutation/m);
+});
+
+test("both copyable prompts cover required SDK upgrades and Guard v2 applicability", () => {
+  const selfCheck = readFileSync(new URL("protocol/sdk-integration-self-check-prompt.md", repository), "utf8");
+  const quote = selfCheck.match(/^> .+(?:\r?\n> .+)*/m)?.[0];
+  assert.ok(quote, "Missing the self-check prompt");
+
+  for (const copy of [readReadmePrompt(), quote.replace(/^> /gm, "")]) {
+    const prompt = copy.replace(/\s+/g, " ");
+    assert.match(prompt, /Implement mode.{0,40}Node Server SDK lacks a required capability/i);
+    assert.match(prompt, /full Git commit SHA.*lockfile.*rebuild.*verify/i);
+    assert.match(prompt, /read-only.*Audit|Audit.*read-only/i);
+    assert.match(prompt, /whether the game needs Guard v2/);
+    assert.match(prompt, /\bUNVERIFIED\b.*\bN\/A\b/);
+  }
 });
