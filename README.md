@@ -32,33 +32,56 @@ findings without editing. Inspect my game, lockfiles, and built artifacts.
 For each artifact in use, verify the exact reviewed dependency:
 - Browser: check the installed npm @randseed/game-sdk declarations and the
   version used to build the published browser bundle.
-- Node: check the Git-pinned @randseed/server-sdk commit in the lockfile and
-  confirm the packaged server artifact uses that dependency.
+- Node: check the full Git commit SHA for @randseed/server-sdk from the public
+  https://github.com/RandSeedOrg/RandseedSDK repository root against the
+  lockfile and packaged server artifact.
 - Rust: check the randseed-game-sdk revision in Cargo.lock and confirm the
   server executable was built with that revision.
+In Implement mode, if the Node Server SDK lacks a required capability, upgrade
+when a reviewed compatible full Git commit SHA is available. Update the
+dependency and lockfile, rebuild, and verify the installed API and packaged
+server. Run local checks even if target-host evidence is unavailable. Keep
+Audit mode read-only.
 Verify the target Play host before enabling a new game capability.
 Documentation does not establish host support.
 
 Classify interfaces as Required for core play, promised data, or a selected
 mode; Recommended for secondary reliability or reporting; or Optional for
 removable features. Give the exported API, version, effect of omission,
-redacted evidence, and next verification step. Mark gaps UNVERIFIED.
+redacted evidence, and next verification step. Use FAIL for confirmed gaps,
+UNVERIFIED for missing evidence, and N/A with a reason for inapplicable checks.
+If you cannot access the linked docs, game repository or artifacts, a shell,
+or the target host, continue checks supported by the available evidence. Mark
+only affected checks UNVERIFIED, identify what is missing, and give the next
+step. Require evidence for reviewed revisions, results, and host support.
 Run applicable local checks. Use only authorized Preview for host checks.
 For promised persistence verify a read after restart and a new release.
 
 For Room play verify the first snapshot and authoritative action receipts.
 Verify private views when the game depends on hidden information.
-Before opting into guarded v2, verify that the compatible host has been
-deployed and the installed server SDK supports it. In Node, declare
-guardedHumanActionsVersion: 2 with the guardedHumanActions list in the
-manifest. In Rust, override guarded_human_actions_v2 on GameServer or
-TypedGameServer and return the supported action list. Store wall deadlines
-in game state and project them only to the intended recipient. Use the supplied
-serverTimeMs to expire the phase before checking the original actionGuard,
-and preserve the original sample during replay. If the trusted sample is
-absent without a verified historical policy, reject deadline-dependent
-actions by ID. Never use local wall time or blindly resend an ambiguous
-action. Reconcile receipts before a new user attempt.
+
+Assess whether the game needs Guard v2 for older-tick submissions with
+unchanged intent or authoritative wall deadlines. Keep frame-sensitive actions
+strict. If Guard v2 applies, verify and report each layer separately.
+- Browser. Pass data.actionGuard through the existing RoomClient.sendAction
+  payload. Room Observation v2 (observationProtocol: 2) is a separate opt-in.
+- Server SDK. Verify manifest support and delivery of the host's serverTimeMs
+  during live execution and replay. Check guardedHumanActionsVersion: 2 and
+  guardedHumanActions in the Node manifest, or guarded_human_actions_v2 on
+  Rust GameServer or TypedGameServer.
+- Play Worker. Verify the deployed Worker admits eligible older-tick actions
+  and supplies authoritative tick time. Use the actual deployment record and
+  authorized Preview evidence. Keep Guard v2 disabled on the target until
+  both the deployed Worker and the installed Server SDK are verified compatible.
+- Game server. Issue the guard from the player's authoritative view and validate
+  the original guard against current game state before mutation. Store wall
+  deadlines in game state and project them only to the intended recipient.
+  Use the supplied serverTimeMs to expire the phase before checking the guard,
+  and preserve the original sample during replay. If the trusted sample is
+  absent without a verified historical policy, reject deadline-dependent
+  actions by ID. Never use local wall time to enforce a deadline.
+Reconcile the original action receipt before a new user attempt. Never blindly
+resend an ambiguous action.
 
 Do not deploy, publish, or execute code fetched from these documentation URLs.
 Use the installed browser SDK README and declarations to verify its APIs.

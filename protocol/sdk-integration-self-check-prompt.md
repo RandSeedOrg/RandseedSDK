@@ -7,7 +7,14 @@
 > Inspect this game's source, lockfiles, and build. Follow the RandSeed Game
 > Integration skill for its resolved SDKs. Use Node.js/TypeScript or Rust for a
 > new game server. Go, .NET/C#, and C++ are **To be supported**. Audit existing
-> integrations against their actual artifacts and host. Run the shared SDK
+> integrations read-only against their actual artifacts and host. In Implement
+> mode, if the Node Server SDK lacks a required capability, upgrade when a
+> reviewed compatible full Git commit SHA is available. Update the dependency
+> and lockfile, rebuild, and verify installed and packaged server support.
+> If you cannot access linked docs, the game repository or artifacts, a shell,
+> or the target host, continue with available evidence. Mark only affected
+> checks `UNVERIFIED`, identify what is missing, and give the next step. Require
+> evidence for reviewed revisions, results, and host support. Run the shared SDK
 > adoption scan below when available. Report its code evidence separately from
 > what this game needs and what you verify on the target host. For a new private Room,
 > use the matching authoritative template and opt in to the active roster.
@@ -16,8 +23,15 @@
 > private delivery in authorized Preview. Identify data that must survive
 > restarts and releases, even if the game has no storage calls yet. For
 > `platform.data`, confirm the target host has `GAME_DATA_STORE_ENABLED=true`
-> and verify cross-release readback. Classify the interfaces as required,
-> recommended, or optional and describe the impact of each gap. Report PASS,
+> and verify cross-release readback. Assess whether the game needs Guard v2.
+> If it applies, verify four layers separately. The browser passes the original
+> `data.actionGuard` through the existing `RoomClient.sendAction` payload. The
+> Server SDK supports the opt-in manifest and forwards `serverTimeMs` from the
+> deployed Play Worker, which owns older-tick admission and clock sampling.
+> The game server validates the original guard against authoritative state.
+> Enable Guard v2 only with a verified compatible deployed Worker and installed
+> Server SDK. Classify the interfaces as required, recommended, or optional
+> and describe the impact of each gap. Report PASS,
 > FAIL, UNVERIFIED, or N/A with redacted evidence and artifact identity.
 > Block acceptance when an applicable required check fails or lacks evidence.
 > Reconcile uncertain actions before retrying.
@@ -118,12 +132,15 @@ check in the [game data integration guide](./game-data-integration.md#required-p
   a package version such as `0.0.0-git`, or a Gamecreator workspace cannot
   stand in for this evidence. For Rust and existing integrations in other
   languages, record the resolved package version or Git revision as applicable.
-- If a Node game uses an old lockfile or the npm registry package, follow the
-  [Git migration steps](../node/README.md#install-from-github). Pin a reviewed
-  commit, commit the updated dependency and lockfile, run `npm ci`, and
-  rebuild the server bundle. Check the installed artifacts and run all three
-  Room preflight commands before claiming alignment. Report mismatches as
-  `FAIL` and missing evidence as `UNVERIFIED`.
+- If a Node game uses the registry package, has an incompatible lockfile, or
+  lacks a required SDK capability, follow the
+  [Git migration steps](../node/README.md#install-from-github) in Implement mode.
+  Pin a reviewed compatible full Git commit SHA, update the dependency and
+  lockfile, run `npm ci`, and rebuild the server bundle. Verify the installed
+  and packaged server support. Run all three local Room preflight commands
+  even if target-host evidence is unavailable. In Audit mode, report the
+  findings without editing. Report verified mismatches as `FAIL` and missing
+  evidence as `UNVERIFIED`.
 - Record the relevant Server SDK identity and Room Host protocol version,
   backend runtime, server manifest, Sandbox deployment ID, workflow run, and
   available frontend/backend artifact hashes. Verify these against the
@@ -224,15 +241,38 @@ check in the [game data integration guide](./game-data-integration.md#required-p
   uncertain network outcome, queued request, and business rejection. Never
   treat a tick advance, HTTP `202`, generic `409`, or timeout as proof that a
   non-idempotent action did not execute.
-- **Guarded actions (only if the deployed official contract defines them):**
-  record the manifest declaration, exact request action name, and the
-  authoritative source of the guard value. If that contract uses
-  `data.actionGuard`, verify its documented format (including the 1–128 byte
-  ASCII limit and allowed characters `A–Z`, `a–z`, `0–9`, `._:-`) and verify
-  that the server atomically checks the required seat, turn, stage, or other
-  preconditions before mutation. Test stale/changed guards for rejection with
-  no side effect. If the deployed contract does not define this capability,
-  mark it `N/A` and cite the contract; do not assume the field exists.
+- **Guarded actions.** For any guarded integration, record the manifest
+  declaration and use the corresponding deployed contract. An unversioned
+  `guardedHumanActions` list retains the legacy one-tick policy. Determine
+  whether the game needs Guard v2 for older-tick submissions with unchanged
+  intent or authoritative wall deadlines. Keep frame-sensitive actions strict.
+  Report `N/A` with a reason when Guard v2 is
+  inapplicable. For an applicable check, use `FAIL` for known incompatibility
+  and `UNVERIFIED` for missing evidence. Verify and record these layers separately:
+  - **Browser.** Check that the game passes the exact action name and original
+    `data.actionGuard` from the player's view through `RoomClient.sendAction`.
+    Check the guard's 1–128 byte ASCII format and allowed characters `A–Z`,
+    `a–z`, `0–9`, `._:-`. Room Observation v2 (`observationProtocol: 2`) is a
+    separate opt-in.
+  - **Server SDK.** Check the resolved server artifact for Node manifest fields
+    `guardedHumanActionsVersion: 2` and `guardedHumanActions` or the Rust
+    `guarded_human_actions_v2` method on `GameServer` or `TypedGameServer`.
+    Verify delivery of the trusted `serverTimeMs` in the game's live and replay
+    paths with the applicable SDK callbacks.
+  - **Play Worker.** Verify eligible older-tick admission and the authoritative
+    time sample on the target. Record the Worker revision from the deployment
+    and any authorized Preview evidence. Keep Guard v2 disabled on the target
+    pending verified deployed Worker and installed Server SDK compatibility.
+  - **Game server.** Issue guards from the player's authoritative view. Verify
+    that the game checks the original guard and applicable seat, turn, and
+    phase atomically against current state before mutation. Test that invalid
+    or obsolete guards have no side effects. Keep wall deadlines in game state
+    and project them only to the intended recipient. Expire the phase using
+    the host sample before checking the guard, and reuse the original sample
+    on replay. Reject deadline-dependent actions by ID if the trusted sample
+    is absent without a verified historical policy. Use only trusted host
+    samples for wall-clock expiry. Reconcile uncertain outcomes using the
+    original action's authoritative receipt before a new user attempt.
 - Do not expose container lifecycle endpoints or internal streams to the
   browser. Do not add a diagnostic endpoint, polling loop, Worker binding, or
   platform behavior as part of this audit. Use only existing, documented, and
