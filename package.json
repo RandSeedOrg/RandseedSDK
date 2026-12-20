@@ -8,10 +8,11 @@
     "node": ">=20"
   },
   "bin": {
+    "randseed": "node/bin/randseed.mjs",
     "randseed-room": "node/bin/room-check.mjs"
   },
   "files": [
-    "node/bin/room-check.mjs",
+    "node/bin",
     "node/README.md",
     "node/payment.md",
     "node/dist",

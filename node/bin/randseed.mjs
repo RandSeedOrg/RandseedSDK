@@ -1,0 +1,196 @@
+#!/usr/bin/env node
+import { lstatSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { checkFrontend, checkPackage } from "./deploy-artifacts.mjs";
+import { configFixes } from "./deploy-fixes.mjs";
+import { inspectPlan } from "./deploy-plan.mjs";
+import { runBuild, withSnapshot } from "./deploy-run.mjs";
+
+const USAGE = "Usage: randseed preflight [--read-only | --build] [--json]";
+const HELP = `${USAGE}
+Run from the root of a trusted game. The default checks committed HEAD through
+packaging in a temporary directory and executes the game's build scripts.
+  --read-only  Inspect current files without installing dependencies or running game code.
+  --build      Alias for the default build mode.
+  --json       Print a single JSON report.
+Exit 0 for verified local checks, 1 for a failed check, or 2 for missing evidence or invalid usage.
+`;
+const WORKFLOW_VERSION = "19";
+const WORKFLOW_PATH = [".github", "workflows", "randseed-deploy.yml"];
+const DEFAULT_FRONTEND_DIR = "dist";
+const RECHECK = "If you make changes, commit them and run randseed preflight again on the trusted revision.";
+
+function readWorkflow(root) {
+  let path = root;
+  for (const [index, segment] of WORKFLOW_PATH.entries()) {
+    path = join(path, segment);
+    const entry = lstatSync(path, { throwIfNoEntry: false });
+    if (!entry) return { missing: true };
+    const expected = index === WORKFLOW_PATH.length - 1 ? entry.isFile() : entry.isDirectory();
+    if (!expected) return { unsafe: true };
+  }
+
+  return { contents: readFileSync(path, "utf8") };
+}
+
+function inspectWorkflow(root, checks) {
+  const note = (status, code, message) => checks.push({ stage: "workflow", status, code, message });
+  let workflow;
+  try {
+    workflow = readWorkflow(root);
+  } catch {
+    note("UNVERIFIED", "WORKFLOW_UNREADABLE", "Could not read the deployment workflow.");
+    return DEFAULT_FRONTEND_DIR;
+  }
+
+  if (workflow.unsafe) {
+    note("FAIL", "WORKFLOW_PATH_INVALID", "Use a regular workflow file and directories without symbolic links.");
+    return DEFAULT_FRONTEND_DIR;
+  }
+  if (workflow.missing) {
+    note("UNVERIFIED", "WORKFLOW_MISSING", "Add the RandSeed deployment workflow to verify the configured version.");
+    return DEFAULT_FRONTEND_DIR;
+  }
+
+  const version = /^# randseed-workflow-version: ([0-9]+)[ \t]*\r?$/m.exec(workflow.contents)?.[1];
+  if (version !== WORKFLOW_VERSION) {
+    note("UNVERIFIED", "WORKFLOW_VERSION_UNSUPPORTED", "This command checks workflow v19. Compare other workflows manually.");
+    return DEFAULT_FRONTEND_DIR;
+  }
+
+  const staticDir = /'frontend_build_dir=([^'\r\n]+)\\n'/.exec(workflow.contents)?.[1] ?? DEFAULT_FRONTEND_DIR;
+  if (!/^[A-Za-z0-9_./-]{1,256}$/.test(staticDir) || staticDir.startsWith("/") || staticDir.includes("..")) {
+    note("FAIL", "WORKFLOW_FRONTEND_DIR_INVALID", "Use a safe relative frontend output directory in the v19 workflow.");
+    return DEFAULT_FRONTEND_DIR;
+  }
+
+  note("PASS", "WORKFLOW_V19", "Found the RandSeed workflow v19 header.");
+  return staticDir;
+}
+
+function parseArgs(args) {
+  const [command, ...options] = args;
+  if (command !== "preflight" || new Set(options).size !== options.length) return null;
+  if (options.some(option => !["--read-only", "--build", "--json"].includes(option))) return null;
+  if (options.includes("--read-only") && options.includes("--build")) return null;
+  return { scope: options.includes("--read-only") ? "inspect" : "build", json: options.includes("--json") };
+}
+
+function exitCode(checks) {
+  if (checks.some(check => check.status === "FAIL")) return 1;
+  return checks.some(check => check.status === "UNVERIFIED") ? 2 : 0;
+}
+
+function printFix(fix) {
+  const { kind, code, file, field, current, required, suggested, reason, action } = fix;
+  const location = field ? `${file} ${field}` : file;
+  console.log(`${kind === "error" ? "FIX" : "WARNING"} ${location} (${code})`);
+  console.log(`  ${reason}`);
+  if (current !== undefined) console.log(`  Current value ${current}`);
+  if (required !== undefined) console.log(`  Required value ${required}`);
+  if (suggested !== undefined) console.log(`  Suggested value ${suggested}`);
+  console.log(`  ${action}`);
+}
+
+function printReport(report, json) {
+  if (json) {
+    const fixes = report.fixes.map((fix, index) => index === report.fixes.length - 1
+      ? { ...fix, action: `${fix.action} ${RECHECK}` }
+      : fix);
+    console.log(JSON.stringify({ ...report, fixes }));
+    return;
+  }
+
+  const revision = report.revision ? ` at ${report.revision}` : "";
+  console.log(`RandSeed preflight (${report.scope})${revision}`);
+  for (const { stage, status, code, message } of report.checks) {
+    const diagnostic = status === "FAIL" || status === "UNVERIFIED" ? ` (${code})` : "";
+    console.log(`${status} ${stage}${diagnostic} — ${message}`);
+  }
+  for (const fix of report.fixes) printFix(fix);
+  if (report.fixes.length) console.log(RECHECK);
+}
+
+function inspectGame(root, checks) {
+  const staticDir = inspectWorkflow(root, checks);
+  return inspectPlan(root, checks, staticDir);
+}
+
+function recordSkipped(checks, stages, message) {
+  for (const stage of stages) {
+    if (!checks.some(check => check.stage === stage)) {
+      checks.push({
+        stage, status: "UNVERIFIED", code: "PREREQUISITE_UNAVAILABLE", message: `Skipped. ${message}`,
+      });
+    }
+  }
+}
+
+function buildArtifacts(root, plan, { checks, fixes }) {
+  if (!plan || checks.some(check => check.status === "FAIL")) {
+    recordSkipped(checks, ["install", "frontend", "backend", "package"], "Resolve the preflight configuration checks first.");
+    return;
+  }
+
+  if (!runBuild(root, plan, checks, "frontend", fixes) || !checkFrontend(root, plan, checks)) {
+    recordSkipped(checks, ["frontend", "backend", "package"], "Resolve the dependency or frontend checks first.");
+    return;
+  }
+
+  if (!runBuild(root, plan, checks, "backend")) {
+    recordSkipped(checks, ["package"], "Resolve the backend build check first.");
+    return;
+  }
+
+  checkPackage(root, plan, checks);
+}
+
+function inspectAndBuild(root, report) {
+  const plan = inspectGame(root, report.checks);
+  const mixedLocks = configFixes(root, plan, []).find(fix => fix.code === "MIXED_LOCKFILES");
+  buildArtifacts(root, plan, report);
+  // An npm fallback may generate a lockfile in the disposable build directory.
+  report.fixes.push(...configFixes(root, plan, report.checks).filter(fix => fix.code !== "MIXED_LOCKFILES"));
+  if (mixedLocks) report.fixes.push(mixedLocks);
+}
+
+function buildSnapshot(root, report) {
+  try {
+    withSnapshot(root, report, snapshot => inspectAndBuild(snapshot, report));
+  } catch {
+    report.checks.push({
+      stage: "config",
+      status: "UNVERIFIED",
+      code: "BUILD_SNAPSHOT_UNAVAILABLE",
+      message: "Could not complete or clean up the temporary build workspace.",
+    });
+  }
+  if (!report.checks.some(check => check.stage === "workflow")) {
+    recordSkipped(report.checks, ["workflow", "install", "frontend", "backend", "package"], "A committed game snapshot is required.");
+  }
+}
+
+function main(args) {
+  if (args.length === 1 && args[0] === "--help" || args.length === 2 && args[0] === "preflight" && args[1] === "--help") {
+    process.stdout.write(HELP);
+    return 0;
+  }
+
+  const options = parseArgs(args);
+  if (!options) {
+    console.error(USAGE);
+    return 2;
+  }
+
+  const report = { scope: options.scope, revision: null, checks: [], fixes: [] };
+  const root = process.cwd();
+  if (options.scope === "build") buildSnapshot(root, report);
+  else {
+    const plan = inspectGame(root, report.checks);
+    report.fixes.push(...configFixes(root, plan, report.checks));
+  }
+  printReport(report, options.json);
+  return exitCode(report.checks);
+}
+
+process.exitCode = main(process.argv.slice(2));

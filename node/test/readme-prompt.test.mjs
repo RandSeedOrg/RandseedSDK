@@ -46,6 +46,15 @@ test("the README prompt distinguishes the Guard v2 layers and opt-ins", () => {
   assert.match(prompt, /^- Game server\.[\s\S]*?original guard[\s\S]*?before mutation/m);
 });
 
+test("the README prompt recommends one default preflight and an explicit audit mode", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.equal([...prompt.matchAll(/\brandseed preflight\b/g)].length, 1);
+  assert.match(prompt, /In Implement mode, run randseed preflight .*committed HEAD through packaging/);
+  assert.match(prompt, /In Audit mode, add --read-only to inspect current files/);
+  assert.match(prompt, /reported fixes .*confirmed failures, warnings, and skipped checks/);
+  assert.match(prompt, /commit the changes and rerun the same command/);
+});
+
 test("both prompts guide SDK upgrades, Guard v2 checks, and limited access", () => {
   const selfCheck = readFileSync(new URL("protocol/sdk-integration-self-check-prompt.md", repository), "utf8");
   const quote = selfCheck.match(/^> .+(?:\r?\n> .+)*/m)?.[0];
