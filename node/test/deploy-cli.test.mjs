@@ -152,7 +152,7 @@ function buildReport(game, revision, expectedCode, env = process.env) {
   const report = JSON.parse(result.stdout);
   assert.equal(report.scope, "build");
   assert.equal(report.revision, revision);
-  return report.checks.map(check => check.code);
+  return report;
 }
 
 test("build preflight uses committed static files and the workflow output directory", buildOnly, t => {
@@ -167,11 +167,49 @@ test("build preflight uses committed static files and the workflow output direct
   assert.match(defaultRun.stdout, /PASS frontend/);
   assert.match(defaultRun.stdout, /N\/A package/);
   assert.deepEqual(game.run("preflight", "--build").stdout, defaultRun.stdout);
-  const checks = buildReport(game, revision, 0);
-  assert.ok(checks.includes("FRONTEND_ARTIFACT_READY"));
-  assert.ok(checks.includes("PACKAGE_STATIC_GAME"));
+  const { checks } = buildReport(game, revision, 0);
+  assert.ok(checks.some(check => check.code === "FRONTEND_ARTIFACT_READY"));
+  assert.ok(checks.some(check => check.code === "PACKAGE_STATIC_GAME"));
   assert.equal(readFileSync(join(game.directory, "site/index.html"), "utf8"), "Invalid uncommitted HTML");
 });
+
+const peerConflictLog = `npm error code ERESOLVE
+npm error Found: esbuild@0.25.12
+npm error node_modules/esbuild
+npm error   dev esbuild@"^0.25.0" from the root project
+npm error
+npm error Could not resolve dependency:
+npm error peerOptional esbuild@"^0.27.0 || ^0.28.0" from vite@8.4.4
+npm error node_modules/vite
+npm error   vite@"^8.3.0" from the root project
+npm error
+npm error Conflicting peer dependency: esbuild@0.28.2
+npm error private-tool-output: https://synthetic-credential@example.invalid/registry
+`;
+
+function assertInstallFixes(report) {
+  assert.ok(report.checks.some(check => check.code === "NPM_PEER_CONFLICT" && check.status === "FAIL"));
+  assert.deepEqual(report.checks.filter(check => check.code === "PREREQUISITE_UNAVAILABLE").map(check => check.stage),
+    ["frontend", "backend", "package"]);
+  assert.ok(report.checks.filter(check => check.code === "PREREQUISITE_UNAVAILABLE")
+    .every(check => check.status === "UNVERIFIED" && check.message.startsWith("Skipped.")));
+  const peer = report.fixes.find(fix => fix.code === "NPM_PEER_CONFLICT");
+  const { kind, file, field, current, required, suggested } = peer;
+  assert.deepEqual({ kind, file, field, current, required, suggested }, {
+    kind: "error",
+    file: "package.json",
+    field: "devDependencies.esbuild",
+    current: "^0.25.0",
+    required: "^0.27.0 || ^0.28.0",
+    suggested: "0.28.2",
+  });
+  assert.ok(report.fixes.some(fix => fix.code === "NPM_LOCKFILE_REFRESH" && fix.file === "package-lock.json"));
+  const hook = report.fixes.find(fix => fix.code === "BACKEND_BUNDLE_HOOK_MISSING");
+  assert.equal(hook.kind, "warning");
+  assert.equal(hook.field, 'scripts["build:backend-bundle"]');
+  assert.equal(hook.suggested, "npm run build:room");
+  assert.match(report.fixes.at(-1).action, /commit them and run randseed preflight again/);
+}
 
 test("full-stack preflight distinguishes install, entrypoint, and successful packaging", buildOnly, t => {
   const game = fixture(t);
@@ -182,7 +220,9 @@ test("full-stack preflight distinguishes install, entrypoint, and successful pac
     frontend: { assetsPath: "site" }, backend: { runtime: "nodejs-24", entrypoint: "server.mjs" },
   }));
   const pkg = { name: "preflight-fixture", version: "1.0.0", scripts: { build: "node build.mjs", "build:room": "node room.mjs" } };
-  game.write("package.json", JSON.stringify(pkg));
+  game.write("package.json", JSON.stringify({
+    ...pkg, dependencies: { vite: "^8.3.0" }, devDependencies: { esbuild: "^0.25.0" },
+  }));
   game.write("bun.lock", "{}");
   game.write("build.mjs", `import {mkdirSync, writeFileSync} from "node:fs";
 mkdirSync("site");
@@ -190,27 +230,56 @@ writeFileSync("site/index.html", "<html><head></head></html>");`);
   game.write("room.mjs", `import {mkdirSync, writeFileSync} from "node:fs";
 mkdirSync("build");
 writeFileSync("build/server.mjs", "export {};");`);
-  tools.write("npm", "#!/bin/sh\nprintf 'ERESOLVE private-tool-output\\n' >&2\nexit 1\n", { mode: 0o700 });
+  const env = { ...process.env, PATH: `${tools.directory}:${process.env.PATH}` };
+  tools.write("npm", `#!/bin/sh\ncat >&2 <<'NPM_DIAGNOSTIC'\n${peerConflictLog}NPM_DIAGNOSTIC\nexit 1\n`, { mode: 0o700 });
   let revision = commit(game.directory);
-  let checks = buildReport(game, revision, 1, { ...process.env, PATH: `${tools.directory}:${process.env.PATH}` });
-  assert.ok(checks.includes("NPM_PEER_CONFLICT"));
-  assert.ok(!checks.includes("FRONTEND_ARTIFACT_READY"));
+  assertInstallFixes(buildReport(game, revision, 1, env));
+  const terminal = game.runWithEnv(env, "preflight");
+  assert.equal(terminal.status, 1);
+  assert.match(terminal.stdout, /FIX package\.json devDependencies\.esbuild/);
+  assert.match(terminal.stdout, /Required value \^0\.27\.0 \|\| \^0\.28\.0/);
+  assert.match(terminal.stdout, /Suggested value 0\.28\.2/);
+  assert.match(terminal.stdout, /WARNING package\.json scripts\["build:backend-bundle"\]/);
+  assert.match(terminal.stdout, /commit them and run randseed preflight again/);
+  assert.doesNotMatch(terminal.stdout, /private-tool-output|synthetic-credential|example\.invalid/);
+  assert.equal(terminal.stderr, "");
 
   rmSync(join(game.directory, "bun.lock"));
+  game.write("package.json", JSON.stringify(pkg));
   game.write("package-lock.json", JSON.stringify({
     name: pkg.name, version: pkg.version, lockfileVersion: 3, packages: { "": { name: pkg.name, version: pkg.version } },
   }));
   revision = commit(game.directory);
-  checks = buildReport(game, revision, 1);
-  assert.ok(checks.includes("FRONTEND_ARTIFACT_READY"));
-  assert.ok(checks.includes("PACKAGE_ENTRYPOINT_MISSING"));
+  const missing = buildReport(game, revision, 1);
+  assert.ok(missing.checks.some(check => check.code === "FRONTEND_ARTIFACT_READY"));
+  assert.ok(missing.checks.some(check => check.code === "PACKAGE_ENTRYPOINT_MISSING" && check.status === "FAIL"));
+  const alias = missing.fixes.find(fix => fix.code === "PACKAGE_ENTRYPOINT_MISSING");
+  assert.equal(alias.kind, "error");
+  assert.equal(alias.suggested, "npm run build:room");
 
   pkg.scripts["build:backend-bundle"] = "npm run build:room";
   game.write("package.json", JSON.stringify(pkg));
   revision = commit(game.directory);
-  checks = buildReport(game, revision, 0);
-  assert.ok(checks.includes("PACKAGE_ARCHIVE_READY"));
+  const complete = buildReport(game, revision, 0);
+  assert.ok(complete.checks.some(check => check.code === "PACKAGE_ARCHIVE_READY"));
+  assert.deepEqual(complete.fixes, []);
   assert.equal(git(game.directory, "status", "--porcelain"), "");
+});
+
+test("unreliable npm diagnostics report a generic fix without leaking raw output", buildOnly, t => {
+  const game = fixture(t);
+  const tools = fixture(t);
+  git(game.directory, "init", "--quiet");
+  game.write(workflowPath, "# randseed-workflow-version: 19\n");
+  game.write("package.json", JSON.stringify({ scripts: { build: "echo fixture" } }));
+  tools.write("npm", "#!/bin/sh\nprintf 'ERESOLVE private-tool-output\\n' >&2\nexit 1\n", { mode: 0o700 });
+  const report = buildReport(game, commit(game.directory), 1,
+    { ...process.env, PATH: `${tools.directory}:${process.env.PATH}` });
+  const fix = report.fixes.find(candidate => candidate.code === "NPM_PEER_CONFLICT");
+  assert.equal(fix.file, "package.json");
+  assert.equal(fix.field, undefined);
+  assert.equal(fix.suggested, undefined);
+  assert.match(fix.action, /Compare dependency versions and peer ranges/);
 });
 
 test("unsupported custom packaging prevents game scripts in build mode", buildOnly, t => {
@@ -223,8 +292,8 @@ test("unsupported custom packaging prevents game scripts in build mode", buildOn
   }));
   const marker = join(tools.directory, "called");
   tools.write("npm", `#!/bin/sh\ntouch "${marker}"\n`, { mode: 0o700 });
-  const checks = buildReport(game, commit(game.directory), 2,
+  const { checks } = buildReport(game, commit(game.directory), 2,
     { ...process.env, PATH: `${tools.directory}:${process.env.PATH}` });
-  assert.ok(checks.includes("CUSTOM_PACKAGE_UNSUPPORTED"));
+  assert.ok(checks.some(check => check.code === "CUSTOM_PACKAGE_UNSUPPORTED"));
   assert.equal(existsSync(marker), false);
 });
