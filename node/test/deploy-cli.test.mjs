@@ -8,19 +8,24 @@ import { fileURLToPath } from "node:url";
 
 const cli = fileURLToPath(new URL("../bin/randseed.mjs", import.meta.url));
 const workflowPath = ".github/workflows/randseed-deploy.yml";
+const canBuild = process.platform === "linux" && process.versions.node.startsWith("24.");
+const buildOnly = { skip: !canBuild && "Build preflight requires Linux and Node.js 24" };
 
 function fixture(t) {
   const directory = mkdtempSync(join(tmpdir(), "randseed-preflight-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   return {
     directory,
-    write(path, contents) {
+    write(path, contents, options) {
       const file = join(directory, path);
       mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, contents);
+      writeFileSync(file, contents, options);
     },
     run(...args) {
-      const result = spawnSync(process.execPath, [cli, ...args], { cwd: directory, encoding: "utf8" });
+      return this.runWithEnv(process.env, ...args);
+    },
+    runWithEnv(env, ...args) {
+      const result = spawnSync(process.execPath, [cli, ...args], { cwd: directory, env, encoding: "utf8" });
       if (result.error) throw result.error;
       return result;
     },
@@ -51,6 +56,7 @@ test("read-only JSON inspection recognizes a v19 workflow without running game s
   }));
   game.write("build.cjs", "require('node:fs').writeFileSync('script-executed', '1')");
   const result = game.run("preflight", "--json");
+  assert.equal(result.status, 0);
   assert.equal(JSON.parse(result.stdout).scope, "inspect");
   assert.equal(JSON.parse(result.stdout).revision, null);
   assert.equal(workflowResult(result).status, "PASS");
@@ -103,4 +109,97 @@ test("help and invalid invocation use fixed usage text", t => {
   assert.equal(invalid.stdout, "");
   assert.match(invalid.stderr, /Usage: randseed preflight/);
   assert.doesNotMatch(invalid.stderr, /secret/);
+});
+
+function git(root, ...args) {
+  const result = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
+}
+
+function commit(root) {
+  git(root, "add", "-A");
+  git(root, "-c", "user.name=Preflight Test", "-c", "user.email=test@example.invalid",
+    "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Preflight fixture");
+  return git(root, "rev-parse", "HEAD");
+}
+
+function buildReport(game, revision, expectedCode, env = process.env) {
+  const result = game.runWithEnv(env, "preflight", "--build", "--json");
+  assert.equal(result.status, expectedCode, result.stdout);
+  assert.equal(result.stderr, "");
+  assert.doesNotMatch(result.stdout, /private-tool-output/);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.scope, "build");
+  assert.equal(report.revision, revision);
+  return report.checks.map(check => check.code);
+}
+
+test("build preflight uses committed static files and the workflow output directory", buildOnly, t => {
+  const game = fixture(t);
+  git(game.directory, "init", "--quiet");
+  game.write(workflowPath, "# randseed-workflow-version: 19\n'frontend_build_dir=site\\n'\n");
+  game.write("site/index.html", "<html><head></head></html>");
+  const revision = commit(game.directory);
+  game.write("site/index.html", "Invalid uncommitted HTML");
+  const checks = buildReport(game, revision, 0);
+  assert.ok(checks.includes("FRONTEND_ARTIFACT_READY"));
+  assert.ok(checks.includes("PACKAGE_STATIC_GAME"));
+  assert.equal(readFileSync(join(game.directory, "site/index.html"), "utf8"), "Invalid uncommitted HTML");
+});
+
+test("full-stack preflight distinguishes install, entrypoint, and successful packaging", buildOnly, t => {
+  const game = fixture(t);
+  const tools = fixture(t);
+  git(game.directory, "init", "--quiet");
+  game.write(workflowPath, "# randseed-workflow-version: 19\n");
+  game.write("randseed.fullstack.json", JSON.stringify({
+    frontend: { assetsPath: "site" }, backend: { runtime: "nodejs-24", entrypoint: "server.mjs" },
+  }));
+  const pkg = { name: "preflight-fixture", version: "1.0.0", scripts: { build: "node build.mjs", "build:room": "node room.mjs" } };
+  game.write("package.json", JSON.stringify(pkg));
+  game.write("bun.lock", "{}");
+  game.write("build.mjs", `import {mkdirSync, writeFileSync} from "node:fs";
+mkdirSync("site");
+writeFileSync("site/index.html", "<html><head></head></html>");`);
+  game.write("room.mjs", `import {mkdirSync, writeFileSync} from "node:fs";
+mkdirSync("build");
+writeFileSync("build/server.mjs", "export {};");`);
+  tools.write("npm", "#!/bin/sh\nprintf 'ERESOLVE private-tool-output\\n' >&2\nexit 1\n", { mode: 0o700 });
+  let revision = commit(game.directory);
+  let checks = buildReport(game, revision, 1, { ...process.env, PATH: `${tools.directory}:${process.env.PATH}` });
+  assert.ok(checks.includes("NPM_PEER_CONFLICT"));
+  assert.ok(!checks.includes("FRONTEND_ARTIFACT_READY"));
+
+  rmSync(join(game.directory, "bun.lock"));
+  game.write("package-lock.json", JSON.stringify({
+    name: pkg.name, version: pkg.version, lockfileVersion: 3, packages: { "": { name: pkg.name, version: pkg.version } },
+  }));
+  revision = commit(game.directory);
+  checks = buildReport(game, revision, 1);
+  assert.ok(checks.includes("FRONTEND_ARTIFACT_READY"));
+  assert.ok(checks.includes("PACKAGE_ENTRYPOINT_MISSING"));
+
+  pkg.scripts["build:backend-bundle"] = "npm run build:room";
+  game.write("package.json", JSON.stringify(pkg));
+  revision = commit(game.directory);
+  checks = buildReport(game, revision, 0);
+  assert.ok(checks.includes("PACKAGE_ARCHIVE_READY"));
+  assert.equal(git(game.directory, "status", "--porcelain"), "");
+});
+
+test("unsupported custom packaging prevents game scripts in build mode", buildOnly, t => {
+  const game = fixture(t);
+  const tools = fixture(t);
+  git(game.directory, "init", "--quiet");
+  game.write(workflowPath, "# randseed-workflow-version: 19\n");
+  game.write("package.json", JSON.stringify({
+    scripts: { build: "echo fixture", "build:backend-bundle": "tar -czf /tmp/randseed-backend-package.tar.gz ." },
+  }));
+  const marker = join(tools.directory, "called");
+  tools.write("npm", `#!/bin/sh\ntouch "${marker}"\n`, { mode: 0o700 });
+  const checks = buildReport(game, commit(game.directory), 2,
+    { ...process.env, PATH: `${tools.directory}:${process.env.PATH}` });
+  assert.ok(checks.includes("CUSTOM_PACKAGE_UNSUPPORTED"));
+  assert.equal(existsSync(marker), false);
 });

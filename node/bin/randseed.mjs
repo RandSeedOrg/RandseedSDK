@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { checkFrontend, checkPackage } from "./deploy-artifacts.mjs";
+import { inspectPlan } from "./deploy-plan.mjs";
+import { runBuild, withSnapshot } from "./deploy-run.mjs";
 
 const USAGE = "Usage: randseed preflight [--build] [--json]";
 const HELP = `${USAGE}
@@ -79,9 +82,59 @@ function printReport(report, json) {
     return;
   }
 
-  console.log(`RandSeed preflight (${report.scope})`);
+  const revision = report.revision ? ` at ${report.revision}` : "";
+  console.log(`RandSeed preflight (${report.scope})${revision}`);
   for (const { stage, status, message } of report.checks) {
     console.log(`${status} ${stage} — ${message}`);
+  }
+}
+
+function inspectGame(root, checks) {
+  const staticDir = inspectWorkflow(root, checks);
+  return inspectPlan(root, checks, staticDir);
+}
+
+function recordSkipped(checks, stages, message) {
+  for (const stage of stages) {
+    if (!checks.some(check => check.stage === stage)) {
+      checks.push({ stage, status: "UNVERIFIED", code: "PREREQUISITE_UNAVAILABLE", message });
+    }
+  }
+}
+
+function buildArtifacts(root, checks) {
+  const plan = inspectGame(root, checks);
+  if (!plan || checks.some(check => check.status === "FAIL")) {
+    recordSkipped(checks, ["install", "frontend", "backend", "package"], "Resolve the preflight configuration checks first.");
+    return;
+  }
+
+  if (!runBuild(root, plan, checks, "frontend") || !checkFrontend(root, plan, checks)) {
+    recordSkipped(checks, ["frontend", "backend", "package"], "Resolve the dependency or frontend checks first.");
+    return;
+  }
+
+  if (!runBuild(root, plan, checks, "backend")) {
+    recordSkipped(checks, ["package"], "Resolve the backend build check first.");
+    return;
+  }
+
+  checkPackage(root, plan, checks);
+}
+
+function buildSnapshot(root, report) {
+  try {
+    withSnapshot(root, report, snapshot => buildArtifacts(snapshot, report.checks));
+  } catch {
+    report.checks.push({
+      stage: "config",
+      status: "UNVERIFIED",
+      code: "BUILD_SNAPSHOT_UNAVAILABLE",
+      message: "Could not complete or clean up the temporary build workspace.",
+    });
+  }
+  if (!report.checks.some(check => check.stage === "workflow")) {
+    recordSkipped(report.checks, ["workflow", "install", "frontend", "backend", "package"], "A committed game snapshot is required.");
   }
 }
 
@@ -98,21 +151,9 @@ function main(args) {
   }
 
   const report = { scope: options.scope, revision: null, checks: [] };
-  inspectWorkflow(process.cwd(), report.checks);
-  report.checks.push({
-    stage: "config",
-    status: "UNVERIFIED",
-    code: "CONFIG_CHECK_UNAVAILABLE",
-    message: "Game configuration checks are unavailable in this revision.",
-  });
-  if (options.scope === "build") {
-    report.checks.push({
-      stage: "frontend",
-      status: "UNVERIFIED",
-      code: "BUILD_CHECK_UNAVAILABLE",
-      message: "Build checks are unavailable in this revision.",
-    });
-  }
+  const root = process.cwd();
+  if (options.scope === "build") buildSnapshot(root, report);
+  else inspectGame(root, report.checks);
   printReport(report, options.json);
   return exitCode(report.checks);
 }
