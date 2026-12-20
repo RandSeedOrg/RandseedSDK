@@ -9,7 +9,7 @@ the game's clean install or output selection.
 
 ## Prompt and local build evidence
 
-[ ] **CP-02** extends CP-01 in the [root README](../../../README.md), from
+- [x] **CP-02** extends CP-01 in the [root README](../../../README.md), from
 149 to about 215 lines. Keep a single copyable prompt and existing audit and
 host checks. Describe the install order, plain static files, production build,
 optional backend hook and actual packaged entrypoint. Distinguish the
@@ -23,3 +23,10 @@ and links, compares the commands to workflow v19 and runs
 npm example where the local Room build needs an alias. Check that a Bun-only
 lockfile selects the npm fallback and that a prebuilt entrypoint needs no
 alias. A local build leaves target-host behavior unverified.
+
+At `f0d939c` in [PR 47](https://github.com/RandSeedOrg/RandseedSDK/pull/47),
+the three prompt tests, rendered copy, local links, shared fixtures and diff
+checks passed. The v19 shell selected npm install with a Bun-only lockfile
+using a stub package manager. A prebuilt backend entrypoint was packaged
+without the optional hook. The npm example passed in a clean game checkout
+with the dependency and hook corrections. No game was deployed.
