@@ -11,8 +11,8 @@ and reports checks for the requested scope. Distribution uses the existing
 Git SDK package and reviewed checkout. No new npm publication, dependency,
 network API, host behavior change or deployment credential. Use Node 20+
 to inspect. For a build select a trusted Git checkout, Linux Node 24 and its
-package manager. The operator authorizes dependency and build scripts only
-with the build flag. The temporary checkout protects the source workspace
+package manager. The default command authorizes dependency and build scripts.
+Use `--read-only` for a current-file review without running those scripts. The temporary checkout protects the source workspace
 from routine build writes. It does not sandbox arbitrary code.
 
 The command entry point parses arguments, delegates to inspection or build,
@@ -22,7 +22,7 @@ No downloaded workflow code is executed.
 
 ## Input, output and recovery
 
-Use `randseed preflight [--build] [--json]` at the game root. Also support
+Use `randseed preflight` at the root of the trusted game repository. Also support
 `node /path/to/reviewed-sdk/node/bin/randseed.mjs preflight` before installing
 the game's dependencies. Inspection reads current files without invoking game
 tools. Build checks use the committed HEAD in a new disposable directory
@@ -33,8 +33,8 @@ global package manager changes and always clean up owned temporary output.
 
 Checks cover workflow version, package-manager precedence, npm fallback for
 Bun-only exports, ambiguous locks, full-stack configuration and build script
-selection. With --build, perform applicable install, web build or static
-entry validation, then optional server build and check v19 entrypoint paths.
+selection. The default performs the applicable install, web build or static
+entry validation, then the optional server build and v19 entrypoint checks.
 A missing custom alias alone cannot prove a missing artifact. Report unsupported
 workflow and packaging shapes honestly. Keep actual container startup and
 authorized target verification independent of a build result.
@@ -118,7 +118,7 @@ and user-facing help describe each command option and default.
   with `node --test node/test/readme-prompt.test.mjs node/test/deploy-*.test.mjs`,
   shared fixtures, package contents and the existing SDK checks.
 
-## Verification record
+## Initial verification record
 
 [PR 48](https://github.com/RandSeedOrg/RandseedSDK/pull/48) builds on
 [PR 47](https://github.com/RandSeedOrg/RandseedSDK/pull/47) at `77ed974`.
@@ -144,3 +144,66 @@ and packaging returned `PACKAGE_ENTRYPOINT_MISSING` (exit 1). Exposing the
 existing Room build as `build:backend-bundle` yielded `PACKAGE_ARCHIVE_READY`
 (exit 0). Two runs needed a longer outer test timeout. The game checkout
 remained clean.
+
+## Approved single-command revision
+
+This revises the command and reporting contract in PR 48.
+The initial implementation at `3c2f082` required an opt-in build. The
+revised `randseed preflight` requests the whole trusted build and packaging
+check for committed HEAD. Use `--read-only` to inspect current files without
+executing game scripts. Retain `--build` for existing integrations. The
+two modes conflict. JSON output remains optional in either mode.
+
+Each report can now carry actionable fixes for a file and field. Separate
+confirmed errors from conditional warnings. Only suggest a replacement from
+specific npm evidence linked to a direct project dependency. Incomplete or
+unsafe diagnostics require a generic next step without raw logs. No edits,
+deployment, Room startup or automatic retries. There is no persistent job
+state, numerical calculation, or change to a game API or protocol. The
+temporary workspace isolates ordinary output and does not sandbox code.
+
+Each change remains within 300 lines. The primary model is still the
+deployment report. Verify the command line, structured output and SDK
+inventory together. The execution and reporting boundaries remain local.
+
+- [x] DP-08 follows DP-07. Update `node/bin/randseed.mjs` and
+  `node/test/deploy-cli.test.mjs` (161 and 205 to about 210 and 250 lines)
+  for the default, help and safe read-only contract. Verify with
+  `node --test node/test/deploy-*.test.mjs`.
+- [x] DP-09 follows DP-08. Add `node/bin/deploy-peer.mjs` and
+  `node/test/deploy-peer.test.mjs` (about 150 and 100 lines). Exercise the
+  verified npm format, non-matching evidence and redaction with
+  `node --test node/test/deploy-peer.test.mjs`.
+- [x] DP-10 follows DP-08. Add `node/bin/deploy-fixes.mjs` and
+  `node/test/deploy-fixes.test.mjs` (about 120 and 100 lines). Verify
+  lockfiles and conditional versus confirmed fixes with
+  `node --test node/test/deploy-fixes.test.mjs`.
+- [x] DP-11 follows DP-09 and DP-10. Integrate producers into
+  `node/bin/randseed.mjs` and `node/bin/deploy-run.mjs` (both under 260 lines).
+  Check `node --test node/test/deploy-*.test.mjs`.
+- [x] DP-13 follows DP-08. Align the `README.md` prompt and
+  `docs/sdk-interface-levels.md` (243 and 141 to about 245 and 150 lines)
+  with the revised flags and fixes. Verify the rendered prompt and
+  `node --test node/test/readme-prompt.test.mjs`.
+- [x] DP-12 follows DP-11 and DP-13. Verify the combined output using
+  `node/test/deploy-cli.test.mjs` and `node/test/readme-prompt.test.mjs`
+  (about 320 and 90 lines). Repeat the three-revision game regression,
+  `npm test`, `node scripts/check-fixtures.mjs` and a package smoke test.
+
+### Single-command acceptance
+
+The command and option changes are in `a66247e`. The lockfile and backend
+guidance in `5a67719` and npm peer parser in `8670d53` feed the report through
+`94b42f6`. The updated guidance in `ec5df1a` describes the final behavior.
+The verification changes in `19a2be4` passed 41 focused tests, all 187
+Node tests on Linux Node 24, shared fixtures and the packed CLI smoke test.
+The packed command inspected a game without running its scripts.
+
+The same command at `94b42f6` ran against three clean game revisions using
+real npm. The original returned 1 with the direct esbuild declaration,
+Vite's required peer range, the npm candidate and a conditional backend
+warning. Correcting the dependencies returned 1 with a confirmed missing
+entrypoint and the script alias suggestion. The corrected hook produced
+a package and returned 0. The source directories stayed clean. Separate
+tests cover redacted fallbacks and prevent invented version suggestions.
+No deployment, Room check or target-host test was run.
