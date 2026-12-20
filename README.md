@@ -16,26 +16,23 @@ switching the browser to v2 does not require a Server SDK upgrade.
 
 ## Integrate a RandSeed game with AI
 
-Open your coding assistant in your game's repository and copy the prompt
-below. Browser code uses the public npm package `@randseed/game-sdk`. A Node
-server uses the private root package `@randseed/server-sdk` from this public
-Git repository at a reviewed full commit SHA. Rust pins `randseed-game-sdk`
-in Cargo.
-
-The prompt uses published `main` documentation URLs. The new inventory link
-becomes available on `main` after this guide merges. While reviewing a
-branch, use its [checked-out interface inventory](./docs/sdk-interface-levels.md).
+Paste the entire block into any coding assistant working on your game, including
+Google AI Studio, Codex, or Claude Code. Choose **Implement** to change the game
+or **Audit** for a read-only review. If the assistant only has a preview, use
+a clean checkout of the exported repository to verify the deployment build.
 
 ```text
 Choose Implement mode for the requested integration or Audit mode to report
 findings without editing. Inspect my game, lockfiles, and built artifacts.
-For each artifact in use, verify the exact reviewed dependency:
-- Browser: check the installed npm @randseed/game-sdk declarations and the
-  version used to build the published browser bundle.
-- Node: check the full Git commit SHA for @randseed/server-sdk from the public
-  https://github.com/RandSeedOrg/RandseedSDK repository root against the
-  lockfile and packaged server artifact.
-- Rust: check the randseed-game-sdk revision in Cargo.lock and confirm the
+Read the linked integration skill and self-check. Use main for discovery
+and verify each artifact against the reviewed dependency used by this game.
+- Browser. Verify the @randseed/game-sdk npm version and declarations used
+  to build the published browser bundle.
+- Node. In Implement mode, install the private @randseed/server-sdk package
+  from the public https://github.com/RandSeedOrg/RandseedSDK repository root
+  at a reviewed full Git commit SHA. Verify the lockfile and packaged server
+  against that SHA.
+- Rust. Check the randseed-game-sdk revision in Cargo.lock and confirm the
   server executable was built with that revision.
 In Implement mode, if the Node Server SDK lacks a required capability, upgrade
 when a reviewed compatible full Git commit SHA is available. Update the
@@ -44,6 +41,43 @@ server. Run local checks even if target-host evidence is unavailable. Keep
 Audit mode read-only.
 Verify the target Play host before enabling a new game capability.
 Documentation does not establish host support.
+
+Check deployment from the game repository, even if the editor preview works.
+Inspect .github/workflows/randseed-deploy.yml and randseed.fullstack.json.
+If the workflow is missing, use the v19 steps below as a local baseline and
+mark the actual workflow UNVERIFIED. Report any differences for other versions.
+- In Implement mode, use a clean disposable copy of the candidate revision
+  without cached node_modules or stale build outputs. Only run trusted game
+  scripts. In Audit mode, use existing evidence for all steps below. Do not
+  install, build, start a server or run state-changing tests.
+- For a root package.json, v19 builds on Linux with Node.js 24. Follow the
+  first matching lockfile. Set VITE_RANDSEED_GAME_ID to a disposable ID
+  before building. Reproduce the matching commands in Implement mode.
+  pnpm-lock.yaml  -> corepack enable && pnpm install --frozen-lockfile && pnpm run build
+  yarn.lock       -> corepack enable && yarn install --frozen-lockfile && yarn build
+  package-lock.json -> npm ci && npm run build
+  Otherwise v19 runs npm install && npm run build. A bun.lock or bun.lockb
+  alone takes this fallback, including in Google AI Studio exports. Flag mixed
+  lockfiles. For an npm migration, resolve peer conflicts, generate and include
+  package-lock.json, then repeat with npm ci. Keep local preview working.
+  Do not bypass conflicts with --force, --legacy-peer-deps or workflow edits.
+- Without package.json, use the configured static output if it contains
+  index.html. Otherwise, stage supported static files from a root index.html.
+- For every frontend, verify index.html in the configured output directory,
+  with a head element for platform metadata and no reserved randseed-game-id
+  meta tag. Verify the production build uses the intended game services.
+- With randseed.fullstack.json, verify backend.runtime and backend.entrypoint.
+  After the frontend build, v19 runs npm run build:backend-bundle when the
+  hook is defined, or the Cargo release build for the Rust path. If the
+  default build already produces the Node entrypoint, the hook is optional.
+  If only build:room produces it, add "build:backend-bundle": "npm run build:room"
+  in scripts. Verify the packaged entrypoint starts on port 8080 in the
+  declared runtime without external Internet or checkout dependencies.
+  Without the full-stack manifest, report backend checks as N/A.
+- For Rooms, follow the linked Room preflight on a disposable local artifact.
+Report clean install, frontend, backend, Room and target-host checks separately.
+Include commands, versions, artifact paths and redacted errors. Use PASS only
+for observed success. A failed or unverified required check blocks acceptance.
 
 Classify interfaces as Required for core play, promised data, or a selected
 mode; Recommended for secondary reliability or reporting; or Optional for
@@ -94,6 +128,42 @@ Server Game Data API — https://raw.githubusercontent.com/RandSeedOrg/RandseedS
 SDK interface inventory — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/docs/sdk-interface-levels.md
 Room preflight — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/room-preflight.md
 ```
+
+## Deployment preflight
+
+**Available today.** For an npm game with a committed `package-lock.json` and
+a separate backend build script, check both outputs with the command below.
+Run it in a clean, disposable Linux checkout you trust with Node.js 24.
+Adjust the paths to match the game. `npm ci` replaces local dependencies.
+
+```sh
+export VITE_RANDSEED_GAME_ID=local-game && npm ci && npm run build &&
+  test -s dist/index.html && npm run build:backend-bundle && test -s build/server.mjs
+```
+
+This example checks file presence for an entrypoint of `server.mjs` built
+under `build/`. Also verify startup in the [declared runtime](./protocol/server-sdk-reference.md#supported-server-languages--fixed-runtimes).
+Use [Room preflight](./protocol/room-preflight.md) for a running local Room.
+The SDK repository's `npm run sdk:preflight` exercises SDK examples only.
+
+### Proposed command for game repositories
+
+**Proposal for a future release.** Run `randseed preflight` from the game
+repository root to inspect the current files without installing or building.
+The proposed `--build` flag would use a disposable copy of trusted
+`HEAD` and need Git, Linux, Node.js 24, the workflow-selected package manager,
+and any toolchain or registry access required by the game.
+
+| Stage | Expected behavior |
+| --- | --- |
+| Inspect | Report the commit, workflow version, install command and deployment mode. Flag mixed lockfiles, unsupported workflow versions and invalid full-stack manifests. |
+| Build with `--build` | Follow v19's dependency installation and frontend build or staging. Check the output and identify the failing stage on errors such as peer dependency conflicts. |
+| Check backend with `--build` | For full-stack games, run the applicable backend build and check that it produces the declared entrypoint for packaging. |
+| Report | Print redacted per-stage results and next steps. Offer `--json` for automation. Exit 0 when all required checks in the selected scope pass, 1 on a confirmed required failure, or 2 when required evidence is missing and no required failure was observed. |
+
+An inspection pass covers configuration only. Build execution requires
+`--build`. Local Room startup and integration remain available through
+`randseed-room`. Target-host behavior requires separate verification.
 
 ## What the SDKs let you build
 
