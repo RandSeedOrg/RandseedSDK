@@ -5,11 +5,13 @@ import { checkFrontend, checkPackage } from "./deploy-artifacts.mjs";
 import { inspectPlan } from "./deploy-plan.mjs";
 import { runBuild, withSnapshot } from "./deploy-run.mjs";
 
-const USAGE = "Usage: randseed preflight [--build] [--json]";
+const USAGE = "Usage: randseed preflight [--read-only | --build] [--json]";
 const HELP = `${USAGE}
-Inspect the current game directory without installing dependencies or running game code.
-  --build  Build the committed HEAD of a trusted game in a temporary directory.
-  --json   Print a single JSON report.
+Run from the root of a trusted game. The default checks committed HEAD through
+packaging in a temporary directory and executes the game's build scripts.
+  --read-only  Inspect current files without installing dependencies or running game code.
+  --build      Alias for the default build mode.
+  --json       Print a single JSON report.
 Exit 0 for verified local checks, 1 for a failed check, or 2 for missing evidence or invalid usage.
 `;
 const WORKFLOW_VERSION = "19";
@@ -67,13 +69,25 @@ function inspectWorkflow(root, checks) {
 function parseArgs(args) {
   const [command, ...options] = args;
   if (command !== "preflight" || new Set(options).size !== options.length) return null;
-  if (options.some(option => option !== "--build" && option !== "--json")) return null;
-  return { scope: options.includes("--build") ? "build" : "inspect", json: options.includes("--json") };
+  if (options.some(option => !["--read-only", "--build", "--json"].includes(option))) return null;
+  if (options.includes("--read-only") && options.includes("--build")) return null;
+  return { scope: options.includes("--read-only") ? "inspect" : "build", json: options.includes("--json") };
 }
 
 function exitCode(checks) {
   if (checks.some(check => check.status === "FAIL")) return 1;
   return checks.some(check => check.status === "UNVERIFIED") ? 2 : 0;
+}
+
+function printFix(fix) {
+  const { kind, code, file, field, current, required, suggested, reason, action } = fix;
+  const location = field ? `${file} ${field}` : file;
+  console.log(`${kind === "error" ? "FIX" : "WARNING"} ${location} (${code})`);
+  console.log(`  ${reason}`);
+  if (current !== undefined) console.log(`  Current value ${current}`);
+  if (required !== undefined) console.log(`  Required value ${required}`);
+  if (suggested !== undefined) console.log(`  Suggested value ${suggested}`);
+  console.log(`  ${action}`);
 }
 
 function printReport(report, json) {
@@ -84,8 +98,13 @@ function printReport(report, json) {
 
   const revision = report.revision ? ` at ${report.revision}` : "";
   console.log(`RandSeed preflight (${report.scope})${revision}`);
-  for (const { stage, status, message } of report.checks) {
-    console.log(`${status} ${stage} — ${message}`);
+  for (const { stage, status, code, message } of report.checks) {
+    const diagnostic = status === "FAIL" || status === "UNVERIFIED" ? ` (${code})` : "";
+    console.log(`${status} ${stage}${diagnostic} — ${message}`);
+  }
+  for (const fix of report.fixes) printFix(fix);
+  if (report.fixes.length) {
+    console.log("Commit the changes, then run randseed preflight again.");
   }
 }
 
@@ -97,7 +116,9 @@ function inspectGame(root, checks) {
 function recordSkipped(checks, stages, message) {
   for (const stage of stages) {
     if (!checks.some(check => check.stage === stage)) {
-      checks.push({ stage, status: "UNVERIFIED", code: "PREREQUISITE_UNAVAILABLE", message });
+      checks.push({
+        stage, status: "UNVERIFIED", code: "PREREQUISITE_UNAVAILABLE", message: `Skipped. ${message}`,
+      });
     }
   }
 }
@@ -150,7 +171,7 @@ function main(args) {
     return 2;
   }
 
-  const report = { scope: options.scope, revision: null, checks: [] };
+  const report = { scope: options.scope, revision: null, checks: [], fixes: [] };
   const root = process.cwd();
   if (options.scope === "build") buildSnapshot(root, report);
   else inspectGame(root, report.checks);

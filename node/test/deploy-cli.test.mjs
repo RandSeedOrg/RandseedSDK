@@ -38,6 +38,7 @@ function workflowResult(result) {
   assert.equal(typeof report.scope, "string");
   assert.ok(report.revision === null || typeof report.revision === "string");
   assert.ok(Array.isArray(report.checks));
+  assert.ok(Array.isArray(report.fixes));
   const workflow = report.checks.find(check => check.stage === "workflow");
   assert.ok(workflow);
   assert.equal(typeof workflow.code, "string");
@@ -55,7 +56,7 @@ test("read-only JSON inspection recognizes a v19 workflow without running game s
     scripts: { build: "node build.cjs", preinstall: "node build.cjs" },
   }));
   game.write("build.cjs", "require('node:fs').writeFileSync('script-executed', '1')");
-  const result = game.run("preflight", "--json");
+  const result = game.run("preflight", "--read-only", "--json");
   assert.equal(result.status, 0);
   assert.equal(JSON.parse(result.stdout).scope, "inspect");
   assert.equal(JSON.parse(result.stdout).revision, null);
@@ -69,12 +70,12 @@ test("read-only JSON inspection recognizes a v19 workflow without running game s
 test("missing and unknown workflow versions remain unverified", t => {
   const game = fixture(t);
   game.write("index.html", "<html><head></head></html>");
-  const missing = game.run("preflight", "--json");
+  const missing = game.run("preflight", "--read-only", "--json");
   assert.equal(missing.status, 2);
   assert.equal(workflowResult(missing).code, "WORKFLOW_MISSING");
 
   game.write(workflowPath, "# randseed-workflow-version: 20\n");
-  const unknown = game.run("preflight", "--json");
+  const unknown = game.run("preflight", "--read-only", "--json");
   assert.equal(unknown.status, 2);
   assert.equal(workflowResult(unknown).code, "WORKFLOW_VERSION_UNSUPPORTED");
 });
@@ -84,7 +85,7 @@ test("workflow inspection rejects a symbolic link in the path", t => {
   const external = fixture(t);
   external.write("workflows/randseed-deploy.yml", "# randseed-workflow-version: 19\n");
   symlinkSync(external.directory, join(game.directory, ".github"), "junction");
-  const result = game.run("preflight", "--json");
+  const result = game.run("preflight", "--read-only", "--json");
   assert.equal(result.status, 1);
   assert.equal(workflowResult(result).code, "WORKFLOW_PATH_INVALID");
 });
@@ -92,7 +93,7 @@ test("workflow inspection rejects a symbolic link in the path", t => {
 test("invalid workflow output paths are reported without echoing them", t => {
   const game = fixture(t);
   game.write(workflowPath, "# randseed-workflow-version: 19\n'frontend_build_dir=../unsafe-value\\n'\n");
-  const result = game.run("preflight", "--json");
+  const result = game.run("preflight", "--read-only", "--json");
   assert.equal(result.status, 1);
   assert.equal(workflowResult(result).code, "WORKFLOW_FRONTEND_DIR_INVALID");
   assert.doesNotMatch(result.stdout, /unsafe-value/);
@@ -102,13 +103,32 @@ test("help and invalid invocation use fixed usage text", t => {
   const game = fixture(t);
   const help = game.run("preflight", "--help");
   assert.equal(help.status, 0);
-  assert.match(help.stdout, /randseed preflight \[--build\] \[--json\]/);
+  assert.match(help.stdout, /randseed preflight \[--read-only \| --build\] \[--json\]/);
+  assert.match(help.stdout, /default checks committed HEAD/);
   assert.equal(help.stderr, "");
   const invalid = game.run("preflight", "--invalid-secret");
   assert.equal(invalid.status, 2);
   assert.equal(invalid.stdout, "");
   assert.match(invalid.stderr, /Usage: randseed preflight/);
   assert.doesNotMatch(invalid.stderr, /secret/);
+  const conflicting = game.run("preflight", "--read-only", "--build");
+  assert.equal(conflicting.status, 2);
+  assert.equal(conflicting.stdout, "");
+  assert.match(conflicting.stderr, /Usage: randseed preflight/);
+});
+
+test("default invocation reports unavailable build prerequisites and skipped stages", t => {
+  const game = fixture(t);
+  const result = game.run("preflight", "--json");
+  assert.equal(result.status, 2);
+  assert.equal(result.stderr, "");
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.scope, "build");
+  assert.equal(report.revision, null);
+  assert.deepEqual(report.fixes, []);
+  assert.equal(report.checks[0].code, canBuild ? "GIT_REVISION_UNAVAILABLE" : "BUILD_ENVIRONMENT_UNSUPPORTED");
+  assert.ok(report.checks.slice(1).every(check =>
+    check.status === "UNVERIFIED" && check.code === "PREREQUISITE_UNAVAILABLE" && check.message.startsWith("Skipped.")));
 });
 
 function git(root, ...args) {
@@ -125,7 +145,7 @@ function commit(root) {
 }
 
 function buildReport(game, revision, expectedCode, env = process.env) {
-  const result = game.runWithEnv(env, "preflight", "--build", "--json");
+  const result = game.runWithEnv(env, "preflight", "--json");
   assert.equal(result.status, expectedCode, result.stdout);
   assert.equal(result.stderr, "");
   assert.doesNotMatch(result.stdout, /private-tool-output/);
@@ -142,6 +162,11 @@ test("build preflight uses committed static files and the workflow output direct
   game.write("site/index.html", "<html><head></head></html>");
   const revision = commit(game.directory);
   game.write("site/index.html", "Invalid uncommitted HTML");
+  const defaultRun = game.run("preflight");
+  assert.equal(defaultRun.status, 0);
+  assert.match(defaultRun.stdout, /PASS frontend/);
+  assert.match(defaultRun.stdout, /N\/A package/);
+  assert.deepEqual(game.run("preflight", "--build").stdout, defaultRun.stdout);
   const checks = buildReport(game, revision, 0);
   assert.ok(checks.includes("FRONTEND_ARTIFACT_READY"));
   assert.ok(checks.includes("PACKAGE_STATIC_GAME"));
