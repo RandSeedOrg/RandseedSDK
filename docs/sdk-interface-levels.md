@@ -105,9 +105,10 @@ Use business idempotency for irreversible operations.
 
 | Deployment CLI interface | Level and when it applies | If omitted or unsupported |
 | --- | --- | --- |
-| `randseed preflight` | **Recommended** before a v19 deployment. Node.js 20+ reads the current game's workflow and configuration without executing game code. | Verify configuration manually if skipped. A missing or unsupported workflow leaves workflow evidence `UNVERIFIED`. |
-| `--build` | **Optional** local build and packaging check for trusted projects. Requires Linux, Node.js 24, Git, tar and the project's build tools. | With no flag, inspection covers configuration only. Review unavailable evidence and verify unsupported custom packages in the deployment workflow. |
-| `--json` | **Optional** structured output for scripts that consume the report. | With no flag, the CLI prints human-readable results. Exit codes apply in either format. |
+| `randseed preflight` | **Recommended** before a v19 deployment. On Linux with Node.js 24, Git, tar and the game's tools, it runs trusted scripts from committed `HEAD` in a temporary copy through packaging. | Verify the build and package in the workflow if skipped. Missing evidence, including an unsupported workflow or custom package, can leave checks `UNVERIFIED`. |
+| `--read-only` | **Optional** audit mode on Node.js 20+. Select it to inspect current files without running game scripts. | The default executes the build and packaging checks from committed `HEAD`. |
+| `--build` | **Optional** alias for the default mode for older integrations. | The same build runs without the flag. Combining it with `--read-only` is a usage error. |
+| `--json` | **Optional** structured output. Reports include per-file `fixes` with confirmed errors or warnings when there is enough evidence. | The CLI prints human-readable results and suggested actions by default. Exit codes apply in either format. |
 
 The bin is part of the Git-based `@randseed/server-sdk` package. To verify it
 before installing game dependencies, run
