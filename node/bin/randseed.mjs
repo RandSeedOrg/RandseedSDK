@@ -2,6 +2,7 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkFrontend, checkPackage } from "./deploy-artifacts.mjs";
+import { configFixes } from "./deploy-fixes.mjs";
 import { inspectPlan } from "./deploy-plan.mjs";
 import { runBuild, withSnapshot } from "./deploy-run.mjs";
 
@@ -17,6 +18,7 @@ Exit 0 for verified local checks, 1 for a failed check, or 2 for missing evidenc
 const WORKFLOW_VERSION = "19";
 const WORKFLOW_PATH = [".github", "workflows", "randseed-deploy.yml"];
 const DEFAULT_FRONTEND_DIR = "dist";
+const RECHECK = "If you make changes, commit them and run randseed preflight again on the trusted revision.";
 
 function readWorkflow(root) {
   let path = root;
@@ -92,7 +94,10 @@ function printFix(fix) {
 
 function printReport(report, json) {
   if (json) {
-    console.log(JSON.stringify(report));
+    const fixes = report.fixes.map((fix, index) => index === report.fixes.length - 1
+      ? { ...fix, action: `${fix.action} ${RECHECK}` }
+      : fix);
+    console.log(JSON.stringify({ ...report, fixes }));
     return;
   }
 
@@ -103,9 +108,7 @@ function printReport(report, json) {
     console.log(`${status} ${stage}${diagnostic} — ${message}`);
   }
   for (const fix of report.fixes) printFix(fix);
-  if (report.fixes.length) {
-    console.log("Commit the changes, then run randseed preflight again.");
-  }
+  if (report.fixes.length) console.log(RECHECK);
 }
 
 function inspectGame(root, checks) {
@@ -123,14 +126,13 @@ function recordSkipped(checks, stages, message) {
   }
 }
 
-function buildArtifacts(root, checks) {
-  const plan = inspectGame(root, checks);
+function buildArtifacts(root, plan, { checks, fixes }) {
   if (!plan || checks.some(check => check.status === "FAIL")) {
     recordSkipped(checks, ["install", "frontend", "backend", "package"], "Resolve the preflight configuration checks first.");
     return;
   }
 
-  if (!runBuild(root, plan, checks, "frontend") || !checkFrontend(root, plan, checks)) {
+  if (!runBuild(root, plan, checks, "frontend", fixes) || !checkFrontend(root, plan, checks)) {
     recordSkipped(checks, ["frontend", "backend", "package"], "Resolve the dependency or frontend checks first.");
     return;
   }
@@ -143,9 +145,18 @@ function buildArtifacts(root, checks) {
   checkPackage(root, plan, checks);
 }
 
+function inspectAndBuild(root, report) {
+  const plan = inspectGame(root, report.checks);
+  const mixedLocks = configFixes(root, plan, []).find(fix => fix.code === "MIXED_LOCKFILES");
+  buildArtifacts(root, plan, report);
+  // An npm fallback may generate a lockfile in the disposable build directory.
+  report.fixes.push(...configFixes(root, plan, report.checks).filter(fix => fix.code !== "MIXED_LOCKFILES"));
+  if (mixedLocks) report.fixes.push(mixedLocks);
+}
+
 function buildSnapshot(root, report) {
   try {
-    withSnapshot(root, report, snapshot => buildArtifacts(snapshot, report.checks));
+    withSnapshot(root, report, snapshot => inspectAndBuild(snapshot, report));
   } catch {
     report.checks.push({
       stage: "config",
@@ -174,7 +185,10 @@ function main(args) {
   const report = { scope: options.scope, revision: null, checks: [], fixes: [] };
   const root = process.cwd();
   if (options.scope === "build") buildSnapshot(root, report);
-  else inspectGame(root, report.checks);
+  else {
+    const plan = inspectGame(root, report.checks);
+    report.fixes.push(...configFixes(root, plan, report.checks));
+  }
   printReport(report, options.json);
   return exitCode(report.checks);
 }

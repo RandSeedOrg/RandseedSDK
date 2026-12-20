@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { peerFix } from "./deploy-peer.mjs";
 
 const BUILD_NODE_MAJOR = 24;
 const PROCESS_TIMEOUT_MS = 10 * 60 * 1000;
@@ -101,7 +102,7 @@ function buildEnvironment(home, plan) {
   return env;
 }
 
-function buildStep(root, env, checks, stage, command, args) {
+function buildStep(root, env, checks, stage, command, args, fixes = []) {
   const result = run(root, env, command, args);
   if (result.status === 0) {
     addCheck(checks, stage, "PASS", "COMMAND_SUCCEEDED", "The build command completed successfully.");
@@ -112,9 +113,10 @@ function buildStep(root, env, checks, stage, command, args) {
   if (result.error || result.signal || /\b(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ENETUNREACH|ETIMEDOUT|E401|E403)\b/.test(output)) {
     addCheck(checks, stage, "UNVERIFIED", "COMMAND_UNAVAILABLE",
       "Check tool availability, registry access, and local resource limits.");
-  } else if (stage === "install" && /\bERESOLVE\b/.test(output)) {
+  } else if (stage === "install" && command === "npm" && /\bERESOLVE\b/.test(output)) {
     addCheck(checks, stage, "FAIL", "NPM_PEER_CONFLICT",
-      "npm reported a peer dependency conflict (ERESOLVE). Align the package versions and refresh the lockfile.");
+      "npm reported a peer dependency conflict (ERESOLVE).");
+    fixes.push(peerFix(root, output));
   } else {
     addCheck(checks, stage, "FAIL", "COMMAND_FAILED",
       "Run the selected workflow command in a trusted checkout to investigate its error.");
@@ -122,13 +124,13 @@ function buildStep(root, env, checks, stage, command, args) {
   return false;
 }
 
-function frontendBuild(root, env, plan, checks) {
+function frontendBuild(root, env, plan, checks, fixes) {
   const installArgs = [plan.manager === "npm" && plan.frozen ? "ci" : "install"];
   if (plan.manager !== "npm") installArgs.push("--frozen-lockfile");
   const buildArgs = plan.manager === "yarn" ? ["build"] : ["run", "build"];
   const command = plan.manager === "npm" ? "npm" : "corepack";
   const prefix = plan.manager === "npm" ? [] : [plan.manager];
-  return buildStep(root, env, checks, "install", command, [...prefix, ...installArgs])
+  return buildStep(root, env, checks, "install", command, [...prefix, ...installArgs], fixes)
     && buildStep(root, env, checks, "frontend", command, [...prefix, ...buildArgs]);
 }
 
@@ -141,14 +143,14 @@ function backendBuild(root, env, plan, checks) {
   return true;
 }
 
-export function runBuild(root, plan, checks, step) {
+export function runBuild(root, plan, checks, step, fixes = []) {
   if (step === "frontend" && !plan.manager || step === "backend" && !plan.backend) return true;
 
   let home;
   try {
     home = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
     const env = buildEnvironment(home, plan);
-    return step === "frontend" ? frontendBuild(root, env, plan, checks) : backendBuild(root, env, plan, checks);
+    return step === "frontend" ? frontendBuild(root, env, plan, checks, fixes) : backendBuild(root, env, plan, checks);
   } catch {
     addCheck(checks, step, "UNVERIFIED", "BUILD_WORKSPACE_UNAVAILABLE",
       "Check that the temporary filesystem is writable and retry the build preflight.");
