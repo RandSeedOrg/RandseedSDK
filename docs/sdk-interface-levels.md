@@ -103,6 +103,17 @@ Use business idempotency for irreversible operations.
 
 ## Verification and contributions
 
+| Deployment CLI interface | Level and when it applies | If omitted or unsupported |
+| --- | --- | --- |
+| `randseed preflight` | **Recommended** before a v19 deployment. Node.js 20+ reads the current game's workflow and configuration without executing game code. | Verify configuration manually if skipped. A missing or unsupported workflow leaves workflow evidence `UNVERIFIED`. |
+| `--build` | **Optional** local build and packaging check for trusted projects. Requires Linux, Node.js 24, Git, tar and the project's build tools. | With no flag, inspection covers configuration only. Review unavailable evidence and verify unsupported custom packages in the deployment workflow. |
+| `--json` | **Optional** structured output for scripts that consume the report. | With no flag, the CLI prints human-readable results. Exit codes apply in either format. |
+
+The bin is part of the Git-based `@randseed/server-sdk` package. To verify it
+before installing game dependencies, run
+`node /path/to/reviewed-sdk/node/bin/randseed.mjs preflight --help` from the
+game root. For use and exit codes, see [deployment preflight](../README.md#deployment-preflight).
+
 1. Verify the pinned lockfile, installed declarations, and actual browser
    bundle or executable. For a game server running locally, follow
    [Room preflight](../protocol/room-preflight.md). Use
