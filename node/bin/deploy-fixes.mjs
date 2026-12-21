@@ -122,12 +122,12 @@ function checkFix(check) {
   };
 }
 
-export function configFixes(root, plan, checks) {
+export function configFixes(root, plan, checks, reportedFixes = []) {
   const fixes = lockFixes(root, plan, checks);
   const hook = backendHookFix(root, plan, checks);
   if (hook) fixes.push(hook);
   for (const check of checks) {
-    if (hook?.code === check.code) continue;
+    if (hook?.code === check.code || reportedFixes.some(fix => fix.code === check.code)) continue;
     const fix = checkFix(check);
     if (fix && !fixes.some(existing => existing.code === fix.code && existing.kind === fix.kind)) fixes.push(fix);
   }

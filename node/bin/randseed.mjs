@@ -9,7 +9,8 @@ import { runBuild, withSnapshot } from "./deploy-run.mjs";
 const USAGE = "Usage: randseed preflight [--read-only | --build] [--json]";
 const HELP = `${USAGE}
 Run from the root of a trusted game. The default checks committed HEAD through
-packaging in a temporary directory and executes the game's build scripts.
+packaging in a temporary directory, executes the game's build scripts, and
+checks the browser output for workflow v19's blocked shell escape patterns.
   --read-only  Inspect current files without installing dependencies or running game code.
   --build      Alias for the default build mode.
   --json       Print a single JSON report.
@@ -132,14 +133,24 @@ function buildArtifacts(root, plan, { checks, fixes }) {
     return;
   }
 
-  if (!runBuild(root, plan, checks, "frontend", fixes) || !checkFrontend(root, plan, checks)) {
+  if (!runBuild(root, plan, checks, "frontend", fixes) || !checkFrontend(root, plan, checks, fixes)) {
     recordSkipped(checks, ["frontend", "backend", "package"], "Resolve the dependency or frontend checks first.");
     return;
   }
 
+  const frontendArtifactIndex = checks.length - 1;
   if (!runBuild(root, plan, checks, "backend")) {
     recordSkipped(checks, ["package"], "Resolve the backend build check first.");
     return;
+  }
+
+  if (checks.at(-1).stage === "backend") {
+    // A backend build can change the browser output that v19 validates.
+    checks.splice(frontendArtifactIndex, 1);
+    if (!checkFrontend(root, plan, checks, fixes)) {
+      recordSkipped(checks, ["package"], "Resolve the final browser artifact checks first.");
+      return;
+    }
   }
 
   checkPackage(root, plan, checks);
@@ -150,7 +161,8 @@ function inspectAndBuild(root, report) {
   const mixedLocks = configFixes(root, plan, []).find(fix => fix.code === "MIXED_LOCKFILES");
   buildArtifacts(root, plan, report);
   // An npm fallback may generate a lockfile in the disposable build directory.
-  report.fixes.push(...configFixes(root, plan, report.checks).filter(fix => fix.code !== "MIXED_LOCKFILES"));
+  report.fixes.push(...configFixes(root, plan, report.checks, report.fixes)
+    .filter(fix => fix.code !== "MIXED_LOCKFILES"));
   if (mixedLocks) report.fixes.push(mixedLocks);
 }
 
