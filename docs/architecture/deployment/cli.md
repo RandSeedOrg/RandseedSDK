@@ -207,3 +207,78 @@ entrypoint and the script alias suggestion. The corrected hook produced
 a package and returned 0. The source directories stayed clean. Separate
 tests cover redacted fallbacks and prevent invented version suggestions.
 No deployment, Room check or target-host test was run.
+
+## Browser output and npm lockfile validation
+
+PR 48 landed on the former PR 47 branch after PR 47 had merged. The
+changes below build on that verified snapshot restored to the main line
+in [PR 49](https://github.com/RandSeedOrg/RandseedSDK/pull/49).
+
+The same local deployment report now also checks the browser output against
+[workflow v19](https://github.com/RandSeedOrg/Gamecreator/blob/4066843e2f3598bd6d37dae8e1c808365d3e9b69/docs/templates/randseed-deploy.yml#L558-L615).
+Apply its four case-insensitive literal checks to all staged HTML and
+JavaScript files, including dependency code. Report the relative asset
+and blocked pattern, with instructions to trace the source and rebuild.
+A successful build alone cannot establish browser compatibility.
+When npm rejects a frozen install, distinguish lockfile drift from a peer
+conflict. Include only bounded, validated examples of missing or invalid
+entries. Preserve the existing exit codes, fix fields and skipped stages.
+
+- [x] The only boundary is the committed game export, its local tools and
+  the deployment report. Keep the existing trust model and read-only mode.
+- [x] No changes to game APIs, IDE declarations, wire messages, hosts or
+  browser SDK releases. The CLI inventory and prompt cover user-visible
+  guidance. No new persistent operations or value calculations apply.
+- [x] Keep existing files below 500 lines and changed functions within
+  60 lines and three levels of control flow. Use no new dependencies.
+
+### Implementation and acceptance
+
+- [x] BR-00 restored the verified PR 48 snapshot in `cb3d884` on
+  `9c8bae8`. All 41 focused tests passed and its tree matched `6fe506b`.
+- [x] BR-01 and BR-02 checked the workflow against a real production
+  bundle and 24 focused assertions. A source map attributed matches to
+  game code and the browser SDK. Both remain subject to the same rule.
+- [x] BR-03 extends `node/bin/deploy-artifacts.mjs` (188 to about 300 lines)
+  and `node/test/deploy-artifacts.test.mjs` (96 to about 200). Test staged
+  files, all script and HTML extensions, mixed case and nested output.
+- [x] BR-04 extends `node/bin/deploy-run.mjs` (161 to about 240 lines)
+  and `node/test/deploy-run.test.mjs` (141 to about 230). Test npm lock
+  diagnostics, privacy, unrelated failures and the Git export boundary.
+- [x] BR-05 aligns the single prompt in `README.md` and the CLI inventory
+  in `docs/sdk-interface-levels.md` with the required v19 output checks.
+- [x] BR-06 wires both checks into `node/bin/randseed.mjs` and
+  `node/bin/deploy-fixes.mjs` (196 and 135 to about 215 and 140 lines).
+  Check final output after backend scripts and avoid duplicate fixes.
+- [x] BR-07 extends `node/test/deploy-cli.test.mjs` (299 to about 400)
+  and `node/test/readme-prompt.test.mjs` (about 90 lines) to verify
+  terminal and JSON reports, skipped stages, clean builds and the prompt.
+  Run `node --test node/test/deploy-*.test.mjs node/test/readme-prompt.test.mjs`,
+  `npm test`, `node scripts/check-fixtures.mjs`, and
+  `npm pack --dry-run --ignore-scripts --json`. Verify the packed CLI and
+  a real project before and after its lockfile repair.
+
+### Browser and lockfile evidence
+
+The README and inventory at `3496a4c` passed all four prompt checks.
+The runner at `263a1c8` passed 44 focused tests. A replay of a real npm
+diagnostic returned the correct 82 missing entries and zero invalid
+entries. Browser checks at `0ae0ff4` passed 11 focused tests. Across 47
+fixture cases the preflight and the original v19 static staging and
+browser validation scripts agreed on acceptance or rejection.
+
+At `35a86f4`, 49 focused tests passed. Real npm fixtures confirmed that
+an initial violation skips backend work, a violation introduced by a
+backend hook prevents packaging, and a clean build yields one final
+browser verdict and a passing package check.
+
+The integrated CLI passed 52 deployment and prompt tests, all 198 Node
+tests, shared fixtures and package checks. Help, a static build and JSON
+inspection worked with the extracted package. On Linux Node 24.24.0 and
+npm 11.21.3, the original game revision failed with
+`NPM_LOCKFILE_OUT_OF_SYNC` and 82 missing entries. After the lockfile
+repair the install and frontend command succeeded. The new scan then
+rejected `window.parent` in a generated chunk with `BROWSER_SHELL_ESCAPE`.
+Both runs exited 1 and skipped dependent stages. This supersedes the
+earlier packaging-only result for that integration. Browser SDK
+compatibility, actual Room startup and deployment require separate work.
