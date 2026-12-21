@@ -3,7 +3,7 @@ import {
   copyFileSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync,
   rmSync, writeFileSync,
 } from "node:fs";
-import { basename, dirname, extname, isAbsolute, join, normalize } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, normalize, relative } from "node:path";
 
 const MIB = 1024 * 1024;
 const MAX_BROWSER_FILE_BYTES = 16 * MIB;
@@ -13,18 +13,26 @@ const GAME_ID_METADATA_BYTES = Buffer.byteLength('\n    <meta name="randseed-gam
 const MAX_PACKAGE_BYTES = 512 * MIB;
 const TAR_TIMEOUT_MS = 120_000;
 const BROWSER_CODE = new Set([".html", ".htm", ".js", ".mjs", ".cjs"]);
-// Match the v19 staging filter for projects without package.json.
+// Gamecreator docs/templates/randseed-deploy.yml v19, steps 5 and 11.
 const STATIC_EXTENSIONS = new Set([
-  ".aac", ".avif", ".basis", ".bin", ".bmp", ".css", ".csv", ".data", ".dds", ".glb", ".gltf",
-  ".htm", ".html", ".ico", ".jpeg", ".jpg", ".js", ".json", ".ktx", ".ktx2", ".m4a", ".mid",
-  ".mp3", ".mp4", ".ogg", ".ogv", ".opus", ".otf", ".pck", ".png", ".svg", ".ttf", ".wav",
-  ".webm", ".webmanifest", ".webp", ".woff", ".woff2", ".wasm",
+  ".aac", ".avif", ".basis", ".bin", ".bmp", ".css", ".csv", ".data", ".dds", ".eot", ".fbx",
+  ".gif", ".glb", ".gltf", ".htm", ".html", ".ico", ".jpeg", ".jpg", ".js", ".json", ".ktx",
+  ".ktx2", ".m4a", ".mid", ".midi", ".mp3", ".mp4", ".mtl", ".obj", ".ogg", ".ogv", ".otf",
+  ".pck", ".png", ".svg", ".ttf", ".txt", ".unityweb", ".wasm", ".wav", ".webm", ".webmanifest",
+  ".webp", ".woff", ".woff2", ".xml",
 ]);
+const BLOCKED_BROWSER_DIRECTORIES = new Set(["node_modules", ".git"]);
+const BLOCKED_BROWSER_EXTENSIONS = new Set([
+  ".bash", ".bat", ".cgi", ".cmd", ".dylib", ".dll", ".exe", ".msi", ".php", ".pl",
+  ".ps1", ".py", ".rb", ".sh", ".so", ".toml", ".wrangler", ".yaml", ".yml", ".jsonc",
+]);
+const BLOCKED_SHELL_ESCAPES = ["window.top", "top.location", "parent.location", "window.parent"];
 
 class ArtifactError extends Error {
-  constructor(code, message) {
+  constructor(code, message, fix) {
     super(message);
     this.code = code;
+    this.fix = fix;
   }
 }
 
@@ -53,33 +61,104 @@ function regularFile(root, path) {
   return null;
 }
 
-function checkBrowserSize(root, indexPath, fallback, ignoredDirectory) {
-  let files = 0;
-  let bytes = 0;
-  const directories = [root];
+function safeAssetName(path) {
+  return path.length <= 512 && !/[^A-Za-z0-9_.@+/\-]/.test(path)
+    ? path : undefined;
+}
+
+function rejectBrowserAsset(root, path, name, code, reason, action) {
+  const file = safeAssetName(relative(root, path)) ?? "(browser output)";
+  throw new ArtifactError(code, `${safeAssetName(name) ?? "A browser artifact path"} ${reason} ${action}`,
+    { kind: "error", code, file, reason, action });
+}
+
+function selectBrowserEntry(root, base, path, entry, staged) {
+  const name = relative(base, path);
+  if (entry.isDirectory()) {
+    if (BLOCKED_BROWSER_DIRECTORIES.has(entry.name)) {
+      rejectBrowserAsset(root, path, name, "BROWSER_UNSUPPORTED_DIRECTORY",
+        "contains dependency installations or source repository data.", "Exclude this directory from the browser output and rebuild.");
+    }
+    staged.directories.add(name);
+    return;
+  }
+  if (!entry.isFile()) {
+    throw new ArtifactError("ARTIFACT_PATH_UNSAFE", "Browser outputs must be regular files.");
+  }
+  staged.files.set(name, path);
+}
+
+function overlayStaticFile(root, path, entry, staged) {
+  if (!entry.isFile() || !STATIC_EXTENSIONS.has(extname(entry.name).toLowerCase())) return;
+  const name = relative(root, path);
+  if (staged.directories.has(name)) {
+    throw new ArtifactError("ARTIFACT_PATH_UNSAFE", "Resolve conflicting file and directory paths in the browser output.");
+  }
+  for (let parent = dirname(name); parent !== "."; parent = dirname(parent)) {
+    if (staged.files.has(parent)) {
+      throw new ArtifactError("ARTIFACT_PATH_UNSAFE", "Resolve conflicting file and directory paths in the browser output.");
+    }
+  }
+  staged.files.set(name, path);
+}
+
+function collectBrowserFiles(root, base, staged, ignoredOutput) {
+  const directories = [base];
   while (directories.length) {
     const directory = directories.pop();
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name);
-      const extension = extname(entry.name).toLowerCase();
-      if (fallback && (entry.name.startsWith(".") || entry.name === "node_modules" || path === ignoredDirectory)) continue;
-      if (entry.isDirectory()) {
-        directories.push(path);
-        continue;
-      }
-      if (fallback && (!entry.isFile() || !STATIC_EXTENSIONS.has(extension))) continue;
-      if (!entry.isFile()) throw new ArtifactError("ARTIFACT_PATH_UNSAFE", "Browser outputs must be regular files.");
-      const size = lstatSync(path).size + (path === indexPath ? GAME_ID_METADATA_BYTES : 0);
-      if (size > MAX_BROWSER_FILE_BYTES && BROWSER_CODE.has(extension)) {
-        throw new ArtifactError("FRONTEND_FILE_TOO_LARGE", "Limit each browser HTML and JavaScript file to 16 MiB.");
-      }
-      files += 1;
-      bytes += size;
-      if (files > MAX_BROWSER_FILES || bytes > MAX_BROWSER_BYTES) {
+      if (ignoredOutput && (entry.name.startsWith(".") || entry.name === "node_modules" || path === ignoredOutput)) continue;
+      if (ignoredOutput) overlayStaticFile(root, path, entry, staged);
+      else selectBrowserEntry(root, base, path, entry, staged);
+      if (entry.isDirectory()) directories.push(path);
+      if (staged.files.size > MAX_BROWSER_FILES) {
         throw new ArtifactError("FRONTEND_OUTPUT_TOO_LARGE", "Limit the browser output to 3,000 files and 128 MiB.");
       }
     }
   }
+}
+
+function checkBrowserSizes(files) {
+  let bytes = 0;
+  for (const [name, path] of files) {
+    const size = lstatSync(path).size + (name === "index.html" ? GAME_ID_METADATA_BYTES : 0);
+    if (size > MAX_BROWSER_FILE_BYTES && BROWSER_CODE.has(extname(name).toLowerCase())) {
+      throw new ArtifactError("FRONTEND_FILE_TOO_LARGE", "Limit each browser HTML and JavaScript file to 16 MiB.");
+    }
+    bytes += size;
+    if (bytes > MAX_BROWSER_BYTES) {
+      throw new ArtifactError("FRONTEND_OUTPUT_TOO_LARGE", "Limit the browser output to 3,000 files and 128 MiB.");
+    }
+  }
+}
+
+function checkBrowserRules(root, files) {
+  for (const [name, path] of files) {
+    if (!BROWSER_CODE.has(extname(name).toLowerCase())) continue;
+    const content = readFileSync(path, "utf8").toLowerCase();
+    const pattern = BLOCKED_SHELL_ESCAPES.find(value => content.includes(value));
+    if (pattern) {
+      rejectBrowserAsset(root, path, name, "BROWSER_SHELL_ESCAPE",
+        `contains blocked shell escape pattern "${pattern}".`,
+        "Trace it to the source or dependency, remove the reference or replace the dependency, then rebuild.");
+    }
+  }
+  for (const [name, path] of files) {
+    if (BLOCKED_BROWSER_EXTENSIONS.has(extname(name).toLowerCase())) {
+      rejectBrowserAsset(root, path, name, "BROWSER_UNSUPPORTED_FILE", "is an unsupported server-side or native file.",
+        "Exclude it and rebuild the browser export.");
+    }
+  }
+}
+
+function checkBrowserOutput(root, output, fallback) {
+  const staged = { files: new Map(), directories: new Set() };
+  if (!fallback || lstatSync(output, { throwIfNoEntry: false })) collectBrowserFiles(root, output, staged);
+  // Step 5 copies into the existing output directory and replaces matching files.
+  if (fallback) collectBrowserFiles(root, root, staged, output);
+  checkBrowserSizes(staged.files);
+  checkBrowserRules(root, staged.files);
 }
 
 function reportError(checks, stage, error) {
@@ -87,7 +166,7 @@ function reportError(checks, stage, error) {
   return record(checks, stage, "UNVERIFIED", "ARTIFACT_CHECK_UNAVAILABLE", "Could not complete the local artifact check and cleanup.");
 }
 
-export function checkFrontend(root, plan, checks) {
+export function checkFrontend(root, plan, checks, fixes = []) {
   try {
     const frontend = normalize(plan.frontend).replace(/\/$/, "");
     if (plan.frontend.includes("..") || frontend === "." || !frontend) {
@@ -99,7 +178,7 @@ export function checkFrontend(root, plan, checks) {
     if (!index) {
       return record(checks, "frontend", "FAIL", "FRONTEND_INDEX_MISSING", "Build or stage a root index.html in the configured output directory.");
     }
-    checkBrowserSize(fallback ? root : dirname(index.path), index.path, fallback, join(root, frontend));
+    checkBrowserOutput(root, join(root, frontend), fallback);
     const html = readFileSync(index.path, "utf8");
     if (!/<head\b[^>]*>/i.test(html)) {
       return record(checks, "frontend", "FAIL", "INDEX_HTML_HEAD_REQUIRED", "Add a head element for RandSeed deployment metadata.");
@@ -107,9 +186,12 @@ export function checkFrontend(root, plan, checks) {
     if (/<meta\s+name=["']randseed-game-id["']/i.test(html)) {
       return record(checks, "frontend", "FAIL", "INDEX_HTML_RESERVED_META", "Remove the reserved randseed-game-id meta tag.");
     }
-    const message = fallback ? "Root index.html is eligible for static staging." : "Frontend index.html and output sizes passed.";
+    const message = fallback
+      ? "The projected static output passed browser runtime validation."
+      : "Frontend index.html, output sizes, and browser runtime validation passed.";
     return record(checks, "frontend", "PASS", "FRONTEND_ARTIFACT_READY", message);
   } catch (error) {
+    if (error instanceof ArtifactError && error.fix) fixes.push(error.fix);
     return reportError(checks, "frontend", error);
   }
 }
