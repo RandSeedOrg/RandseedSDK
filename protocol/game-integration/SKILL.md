@@ -24,6 +24,24 @@ installed APIs and CLI. A docs revision, floating `main`, package version
 the game's Node SDK identity or contract. Mark mismatches `FAIL` and
 unavailable evidence `UNVERIFIED`.
 
+## Verify browser SDK and Player Shell compatibility
+
+Follow the [browser upgrade guide](../../README.md#upgrade-the-browser-sdk-for-the-player-shell).
+Before pinning a browser SDK that uses the document channel, confirm the
+compatible version is published and the target Play Worker and Player Shell
+support it. Remove direct parent-window access. Use the platform Game ID and
+exact trusted host origin for configuration. Enable Runtime Shell features
+after `RuntimeClient.connect()` succeeds and the required capabilities are
+present. Report `HOST_UNAVAILABLE` as a live connection failure and keep mocks
+behind an explicit local preview mode.
+
+Room and Agent can start independently of `RuntimeClient`. For Shell-assisted
+Room session renewal, verify a connected `RuntimeClient` for the same game and
+the advertised `room.refreshSession` capability. Use the release workflow's
+browser artifact scan on the production build, including dependencies and lazy
+chunks. Report build, scan, local Room and authorized Preview evidence
+separately. Source or local success leaves target-host support `UNVERIFIED`.
+
 ## Run the SDK adoption scan
 
 For an SDK integration or audit, run `sdk-adoption.mjs` from the game root

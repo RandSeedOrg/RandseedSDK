@@ -61,3 +61,16 @@ test("both prompts guide SDK upgrades, Guard v2 checks, and limited access", () 
     assert.match(prompt, /cannot access.*a shell.*target host.*continue.*\bUNVERIFIED\b/);
   }
 });
+
+test("both prompts carry the document channel prerequisites and artifact check", () => {
+  const selfCheck = readFileSync(new URL("protocol/sdk-integration-self-check-prompt.md", repository), "utf8");
+  const quote = selfCheck.match(/^> .+(?:\r?\n> .+)*/m)?.[0];
+  assert.ok(quote, "Missing the self-check prompt");
+  for (const copy of [readReadmePrompt(), quote.replace(/^> /gm, "")]) {
+    const prompt = copy.replace(/\s+/g, " ");
+    assert.match(prompt, /document channel.{0,110}Play Worker and Player Shell/);
+    assert.match(prompt, /RuntimeClient\.connect\(\)/);
+    assert.match(prompt, /HOST_UNAVAILABLE/);
+    assert.match(prompt, /browser artifact scan/);
+  }
+});
