@@ -46,6 +46,25 @@ test("the README prompt distinguishes the Guard v2 layers and opt-ins", () => {
   assert.match(prompt, /^- Game server\.[\s\S]*?original guard[\s\S]*?before mutation/m);
 });
 
+test("the README prompt recommends one default preflight and an explicit audit mode", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.equal([...prompt.matchAll(/\brandseed preflight\b/g)].length, 1);
+  assert.match(prompt, /In Implement mode, run randseed preflight .*committed HEAD through packaging/);
+  assert.match(prompt, /In Audit mode, add --read-only to inspect current files/);
+  assert.match(prompt, /reported fixes .*confirmed failures, warnings, and skipped checks/);
+  assert.match(prompt, /commit the changes and rerun the same command/);
+});
+
+test("the README prompt includes v19 browser rules and clean lockfile repair", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  for (const pattern of ["window.top", "top.location", "parent.location", "window.parent"]) {
+    assert.ok(prompt.includes(pattern), `Missing v19 shell escape pattern ${pattern}`);
+  }
+  assert.match(prompt, /includes bundled dependencies and the browser SDK/);
+  assert.match(prompt, /clean checkout without node_modules.*npm install --package-lock-only --ignore-scripts.*run npm ci/);
+  assert.match(prompt, /In Audit mode, review existing results and artifacts/);
+});
+
 test("both prompts guide SDK upgrades, Guard v2 checks, and limited access", () => {
   const selfCheck = readFileSync(new URL("protocol/sdk-integration-self-check-prompt.md", repository), "utf8");
   const quote = selfCheck.match(/^> .+(?:\r?\n> .+)*/m)?.[0];
