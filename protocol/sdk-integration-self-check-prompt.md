@@ -33,8 +33,12 @@
 > Server SDK. For a browser SDK that uses the document channel, verify its
 > publication and target Play Worker and Player Shell support before upgrading.
 > Check the configured Game ID and trusted host origin, remove direct parent-window
-> access, and verify RuntimeClient.connect() and the advertised capabilities in
-> authorized Preview. Treat HOST_UNAVAILABLE as a live connection failure.
+> access, and verify RuntimeClient.connect() in authorized Preview. Before
+> enabling an opted-in Shell feature, verify that the host advertises any
+> required capability. Read the list with RuntimeClient.getCapabilities().
+> Keep dependent controls unavailable if the capability is missing or
+> unverified, or if a request returns CAPABILITY_UNAVAILABLE.
+> Treat HOST_UNAVAILABLE as a live connection failure.
 > Report the release workflow's browser artifact scan on production output
 > separately from the build and local Room checks. Classify the interfaces as
 > required, recommended, or optional
@@ -180,10 +184,13 @@ check in the [game data integration guide](./game-data-integration.md#required-p
 - **`RuntimeClient`:** Distinguish the host capability handshake from gameplay
   readiness. `connect()` alone does not prove that the game is interactive.
   If the game opts into game readiness, verify that `markReady()` is sent only
-  after the first playable screen can accept input. Check Sandbox capability
-  availability, including storage, with `getCapabilities()` on the actual
-  target host. With the document channel, a missing channel or handshake
-  timeout leaves the relevant features unavailable. Preserve `HOST_UNAVAILABLE`
+  after the first playable screen can accept input. After connecting to the
+  target host, verify each capability required by an opted-in Shell feature
+  before enabling its controls. Use `getCapabilities()` to read the host's
+  list, including storage capabilities in Sandbox. Keep dependent controls
+  unavailable if the capability is missing or unverified, and verify the game
+  handles `CAPABILITY_UNAVAILABLE` if a request is refused. A missing document
+  channel or handshake timeout leaves features unavailable. Preserve `HOST_UNAVAILABLE`
   and offer a retry where appropriate. Keep mocks in explicit local preview.
   Call `disconnect()` when tearing down the integration.
 - **`RoomClient`:** Verify that the client receives and validates the first

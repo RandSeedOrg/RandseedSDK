@@ -46,6 +46,25 @@ test("the README prompt distinguishes the Guard v2 layers and opt-ins", () => {
   assert.match(prompt, /^- Game server\.[\s\S]*?original guard[\s\S]*?before mutation/m);
 });
 
+test("the README prompt recommends one default preflight and an explicit audit mode", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.equal([...prompt.matchAll(/\brandseed preflight\b/g)].length, 1);
+  assert.match(prompt, /In Implement mode, run randseed preflight .*committed HEAD through packaging/);
+  assert.match(prompt, /In Audit mode, add --read-only to inspect current files/);
+  assert.match(prompt, /reported fixes .*confirmed failures, warnings, and skipped checks/);
+  assert.match(prompt, /commit the changes and rerun the same command/);
+});
+
+test("the README prompt includes v19 browser rules and clean lockfile repair", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  for (const pattern of ["window.top", "top.location", "parent.location", "window.parent"]) {
+    assert.ok(prompt.includes(pattern), `Missing v19 shell escape pattern ${pattern}`);
+  }
+  assert.match(prompt, /includes bundled dependencies and the browser SDK/);
+  assert.match(prompt, /clean checkout without node_modules.*npm install --package-lock-only --ignore-scripts.*run npm ci/);
+  assert.match(prompt, /In Audit mode, review existing results and artifacts/);
+});
+
 test("both prompts guide SDK upgrades, Guard v2 checks, and limited access", () => {
   const selfCheck = readFileSync(new URL("protocol/sdk-integration-self-check-prompt.md", repository), "utf8");
   const quote = selfCheck.match(/^> .+(?:\r?\n> .+)*/m)?.[0];
@@ -70,7 +89,25 @@ test("both prompts carry the document channel prerequisites and artifact check",
     const prompt = copy.replace(/\s+/g, " ");
     assert.match(prompt, /document channel.{0,110}Play Worker and Player Shell/);
     assert.match(prompt, /RuntimeClient\.connect\(\)/);
+    assert.match(prompt, /before enabling.{0,100}host advertises.{0,30}required capability/i);
+    assert.match(prompt, /keep.{0,30}controls unavailable[^.]*capability is missing[^.]*CAPABILITY_UNAVAILABLE/i);
     assert.match(prompt, /HOST_UNAVAILABLE/);
     assert.match(prompt, /browser artifact scan/);
   }
+});
+
+test("the browser interface inventory requires verifying Shell capabilities for opted-in controls", () => {
+  const inventory = readFileSync(new URL("docs/sdk-interface-levels.md", repository), "utf8");
+  const prerequisite = inventory.split("\n").find((line) => line.startsWith("| Shell capability verification |"));
+  assert.ok(prerequisite, "Missing the Shell capability verification prerequisite");
+  assert.match(prerequisite, /\*\*Required\*\*.*opted-in/);
+  assert.match(prerequisite, /after connecting.*before enabling/i);
+  assert.match(prerequisite, /capability is missing.*control unavailable.*CAPABILITY_UNAVAILABLE/);
+  assert.match(inventory, /^\| `RuntimeClient\.getCapabilities\(\)` \| \*\*Recommended\*\*/m);
+});
+
+test("the browser upgrade guide gates fullscreen and accounts for a decline", () => {
+  const readme = readFileSync(new URL("README.md", repository), "utf8").replace(/\s+/g, " ");
+  assert.match(readme, /getCapabilities\(\)\.includes\("display\.requestFullscreen"\)/);
+  assert.match(readme, /display\.requestFullscreen\(\).{0,160}declined request/);
 });

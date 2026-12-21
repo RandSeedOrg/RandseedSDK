@@ -56,7 +56,8 @@ legacy bridge. Static games with no Shell features can omit the SDK.
 | `RuntimeClientOptions.hostOrigin` | **Optional**. Supply an exact trusted HTTP or HTTPS origin when an explicit override is needed. An invalid origin fails construction. | The SDK can resolve the origin from the channel, referrer or platform configuration. An absent or mismatched channel leaves the connection unavailable. |
 | `RuntimeClient.connect()` | **Required** before Runtime Shell requests or game readiness. Handle `RuntimeClientError.code` of `HOST_UNAVAILABLE` with an appropriate unavailable or retry state. | The Shell state and capabilities stay unavailable when the channel is absent or the handshake times out. |
 | `RuntimeClientError.code` | **Recommended**. Use the stable code to distinguish unavailable, denied and cancelled operations. | The game must handle the failure without a specific recovery path. |
-| `RuntimeClient.getCapabilities()` | **Recommended** after connecting and before enabling a feature that needs a Shell capability. | The game can expose a control the Shell refuses with `CAPABILITY_UNAVAILABLE`. |
+| Shell capability verification | **Required** for each opted-in feature that depends on a Shell capability. After connecting, verify that the host advertises the required capability before enabling the dependent control. | If the capability is missing or unverified, keep the dependent control unavailable. If the Shell returns `CAPABILITY_UNAVAILABLE`, update the control to show that the feature is unavailable. |
+| `RuntimeClient.getCapabilities()` | **Recommended**. Read the host's advertised capabilities after connecting to check whether a selected feature can be enabled. | The game still needs to verify the required capability before enabling the dependent control. The Shell can refuse unsupported requests with `CAPABILITY_UNAVAILABLE`. |
 | `RuntimeClientOptions.readinessMode` | **Required** when the game controls reveal. Set `"game"` to hold the cover until the interactive screen is ready. | The default is `"document"`, which permits reveal after the document loads. |
 | `RuntimeClient.markReady()` | **Required** in game readiness mode. Call after connecting and rendering the first interactive screen. | The cover remains visible in game readiness mode. |
 | `RuntimeClient.disconnect()` | **Required** when tearing down a Runtime integration. It removes the listener and cancels pending work. | A listener or pending request can outlive its owning game view. Explicitly disconnecting a pending handshake rejects it with `CLIENT_DISCONNECTED`. |
@@ -130,6 +131,24 @@ ambiguous conflict, or queued response still needs receipt reconciliation.
 Use business idempotency for irreversible operations.
 
 ## Verification and contributions
+
+| Deployment CLI interface | Level and when it applies | If omitted or unsupported |
+| --- | --- | --- |
+| `randseed preflight` | **Recommended** before a v19 deployment. On Linux with Node.js 24, Git, tar and the game's tools, it runs trusted scripts from committed `HEAD` in a temporary copy through packaging. | Verify the build and package in the workflow if skipped. Missing evidence, including an unsupported workflow or custom package, can leave checks `UNVERIFIED`. |
+| v19 browser runtime artifact validation | **Required** for v19 browser exports. The build preflight scans the final HTML and JavaScript for `window.top`, `top.location`, `parent.location` and `window.parent` case-insensitively, including SDK and other vendor code. | A blocked pattern fails artifact validation. Trace the affected file to its source or dependency and rebuild with compatible code. Follow the workflow check if the CLI is unavailable. |
+| `--read-only` | **Optional** audit mode on Node.js 20+. Select it to inspect current files without running game scripts. | The default executes the build and packaging checks from committed `HEAD`. |
+| `--build` | **Optional** alias for the default mode for older integrations. | The same build runs without the flag. Combining it with `--read-only` is a usage error. |
+| `--json` | **Optional** structured output. Reports include per-file `fixes` with confirmed errors or warnings when there is enough evidence. | The CLI prints human-readable results and suggested actions by default. Exit codes apply in either format. |
+
+The bin is part of the Git-based `@randseed/server-sdk` package. To verify it
+before installing game dependencies, run
+`node /path/to/reviewed-sdk/node/bin/randseed.mjs preflight --help` from the
+game root. For use and exit codes, see [deployment preflight](../README.md#deployment-preflight).
+
+A `package-lock.json` that reflects `package.json` is **Required** when v19
+selects `npm ci`. An out-of-sync lockfile stops the install. The preflight can
+report npm's missing or invalid entries and provide lockfile repair steps.
+Verify the repaired lock with `npm ci` using CI's Node.js and npm versions.
 
 1. Verify the pinned lockfile, installed declarations, and actual browser
    bundle or executable. For a game server running locally, follow
