@@ -56,9 +56,26 @@ Check deployment from the game repository, even if the editor preview works.
   and keep local preview working. After an authorized fix, commit the changes
   and rerun the same command. Never bypass conflicts with --force,
   --legacy-peer-deps or workflow edits.
+- If npm ci reports an out-of-sync package-lock.json, use existing Missing
+  and Invalid entries to identify absent or mismatched lockfile entries.
+  In Implement mode, use a clean checkout without node_modules, keep the
+  existing lockfile, and match CI's Node.js and npm versions. Run
+  npm install --package-lock-only --ignore-scripts, review the lockfile diff,
+  then run npm ci. Commit the updated package-lock.json and any related
+  package.json changes before retesting the committed revision.
+- Check the final browser export, including nested and lazy-loaded chunks.
+  Workflow v19 scans .html, .htm, .js, .mjs and .cjs files for the
+  case-insensitive literal strings window.top, top.location, parent.location
+  and window.parent. This includes bundled dependencies and the browser SDK.
+  Trace any reported file and pattern to the source or dependency. In Implement
+  mode, remove the reference or use a reviewed compatible release, then rebuild
+  and rescan.
+  Report an SDK incompatibility to its maintainers if no compatible release
+  is verified. Keep production services in place and keep validation enabled.
 - If the CLI is unavailable, inspect .github/workflows/randseed-deploy.yml and
-  randseed.fullstack.json. Follow the configured workflow in a clean copy of
-  the candidate revision for Implement mode. For v19 with a root package.json,
+  randseed.fullstack.json. In Audit mode, review existing results and artifacts.
+  In Implement mode, run the configured workflow's checks locally in a clean
+  copy of the candidate revision. For v19 with a root package.json,
   prefer pnpm-lock.yaml, then yarn.lock, then package-lock.json. Use frozen
   installs with pnpm or Yarn and npm ci with package-lock.json. Use npm install
   if none of these lockfiles is present, including for Bun-only exports.
@@ -66,6 +83,8 @@ Check deployment from the game repository, even if the editor preview works.
   supported static files from a root index.html. Use a disposable
   VITE_RANDSEED_GAME_ID when building. Verify the configured frontend index.html
   has a head element and leaves the randseed-game-id meta tag to the workflow.
+  Run the workflow's Validate browser runtime artifact check on the final
+  browser output. If the artifact or check is unavailable, mark it UNVERIFIED.
   Check that the production build uses the intended platform services and
   reserve mocks for local preview. Verify any declared backend entrypoint.
   If only build:room produces it, add "build:backend-bundle": "npm run build:room"
@@ -144,10 +163,11 @@ Before installing game dependencies, invoke the same command from the game root 
 `node /path/to/reviewed-sdk/node/bin/randseed.mjs preflight`.
 
 - The default exports committed `HEAD` to a temporary directory and checks
-  dependency installation, frontend output, and the default v19 backend
-  package when applicable. Use Linux, Node.js 24, Git, tar, and the package
-  manager, toolchain and registry access the game requires. Scripts run with
-  your local permissions. Commit the changes you want to check.
+  dependency installation, frontend output including the v19 browser runtime
+  artifact rules, and the default v19 backend package when applicable.
+  Use Linux, Node.js 24, Git, tar, and the package manager, toolchain and
+  registry access the game requires. Scripts run with your local permissions.
+  Commit the changes you want to check.
 - `--read-only` uses Node.js 20+ to inspect current files without running game
   scripts. `--build` is an alias for the default and conflicts with
   `--read-only`.
@@ -156,6 +176,18 @@ Before installing game dependencies, invoke the same command from the game root 
   current value, required value or range, and a suggested replacement.
   Review the suggested action, make any changes yourself, commit them and
   rerun preflight. Raw tool logs are excluded from the report.
+- For an out-of-sync `package-lock.json`, the report can summarize npm's
+  `Missing` and `Invalid` entries. Keep the lockfile in a clean checkout
+  without `node_modules` and use CI's Node.js and npm versions. Run
+  `npm install --package-lock-only --ignore-scripts`, review the diff and
+  verify with `npm ci` before committing the lockfile and any related
+  `package.json` changes.
+- For a blocked shell escape pattern, use the reported artifact path and
+  pattern to trace the reference to game source or a dependency. The required
+  v19 scan includes vendor and SDK code in the final browser output. Remove
+  the reference or use a reviewed compatible release, then rebuild. If the
+  SDK has no verified compatible release, report the incompatibility to its
+  maintainers.
 - `--json` returns `scope` (`inspect` or `build`), `revision` (commit SHA or
   `null`), `checks` and `fixes`. Checks have `stage`, `status` (`PASS`, `FAIL`,
   `UNVERIFIED` or `N/A`), `code` and `message`. Fixes have `kind` (`error` or
