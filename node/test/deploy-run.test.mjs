@@ -31,6 +31,8 @@ test("snapshot uses committed HEAD, excludes dependencies and cleans up after er
   writeFileSync(join(game, "index.html"), "committed");
   mkdirSync(join(game, "node_modules"));
   writeFileSync(join(game, "node_modules", "stale"), "old install");
+  mkdirSync(join(game, "dist", "node_modules"), { recursive: true });
+  writeFileSync(join(game, "dist", "node_modules", "vendored.js"), "bundled dependency");
   git(game, "add", ".");
   git(game, "commit", "-qm", "Game revision");
   writeFileSync(join(game, "index.html"), "edited");
@@ -44,6 +46,7 @@ test("snapshot uses committed HEAD, excludes dependencies and cleans up after er
     assert.equal(readFileSync(join(source, "index.html"), "utf8"), "committed");
     assert.equal(existsSync(join(source, "untracked")), false);
     assert.equal(existsSync(join(source, "node_modules")), false);
+    assert.equal(existsSync(join(source, "dist", "node_modules", "vendored.js")), true);
     writeFileSync(join(source, "artifact"), "output");
   };
   withSnapshot(game, report, checkSnapshot);
@@ -138,4 +141,70 @@ test("install errors stop the build and report redacted statuses", { skip: !linu
   }
   const calls = readFileSync(join(game, "calls"), "utf8").trim().split("\n");
   assert.deepEqual(calls.map(line => JSON.parse(line).args), [["ci"], ["ci"], ["ci"]]);
+});
+
+const lockSignature = "npm error `npm ci` can only install packages when your package.json "
+  + "and package-lock.json or npm-shrinkwrap.json are in sync. Please update your lock file "
+  + "with `npm install` before continuing.";
+
+function installError(game, lines, plan = fullstack) {
+  const checks = [];
+  const fixes = [];
+  writeFileSync(join(game, "failure"), lines.join("\n"));
+  assert.equal(runBuild(game, plan, checks, "frontend", fixes), false);
+  return { checks, fixes };
+}
+
+test("npm ci reports the lockfile mismatch and bounded safe examples", { skip: !linux }, t => {
+  const game = stubCommands(t);
+  const { checks, fixes } = installError(game, [
+    "npm error code EUSAGE",
+    lockSignature,
+    "npm error Missing: @tailwindcss/oxide-android-arm64@4.3.5 from lock file",
+    "npm error Missing: @rollup/rollup-linux-x64-gnu@4.61.0 from lock file",
+    "npm error Missing: @esbuild/darwin-x64@0.28.2 from lock file",
+    "npm error Missing: skipped-example@1.0.0 from lock file",
+    "npm error Missing: dependency@https://registry.invalid/private-token from lock file",
+    "npm error Invalid: lock file's esbuild@0.25.12 does not satisfy esbuild@0.28.2",
+    "npm error Invalid: lock file's dependency@/private/path does not satisfy dependency@1.0.0",
+    "npm error A complete log can be found in /tmp/private-npm-log",
+  ]);
+  assert.deepEqual(checks.map(check => [check.stage, check.status, check.code]), [
+    ["install", "FAIL", "NPM_LOCKFILE_OUT_OF_SYNC"],
+  ]);
+  assert.equal(fixes.length, 1);
+  assert.equal(fixes[0].file, "package-lock.json");
+  assert.match(fixes[0].reason, /5 Missing.*@tailwindcss\/oxide-android-arm64@4\.3\.5/);
+  assert.match(fixes[0].reason, /2 Invalid.*esbuild@0\.25\.12 instead of esbuild@0\.28\.2/);
+  assert.match(fixes[0].action, /without node_modules.*Keep the existing lockfile.*npm install --package-lock-only --ignore-scripts.*npm ci/);
+  assert.doesNotMatch(JSON.stringify({ checks, fixes }), /private|skipped-example|https:|\/tmp\//);
+  const calls = readFileSync(join(game, "calls"), "utf8").trim().split("\n").map(line => JSON.parse(line).args);
+  assert.deepEqual(calls, [["ci"]]);
+});
+
+test("npm ci gives a specific Randseed SDK lock version diagnosis", { skip: !linux }, t => {
+  const { checks, fixes } = installError(stubCommands(t), [
+    "npm ERR! code EUSAGE",
+    lockSignature.replace("npm error `npm ci`", "npm ERR! npm ci"),
+    "npm ERR! Invalid: lock file's @randseed/game-sdk@0.16.5 does not satisfy @randseed/game-sdk@0.16.6",
+  ]);
+  assert.equal(checks[0].code, "NPM_SDK_VERSION_MISMATCH");
+  assert.equal(fixes.length, 1);
+  const { kind, code, file, field, current, required } = fixes[0];
+  assert.deepEqual([kind, code, file, field, current, required], [
+    "error", "NPM_SDK_VERSION_MISMATCH", "package-lock.json", "@randseed/game-sdk", "0.16.5", "0.16.6",
+  ]);
+});
+
+test("ambiguous npm errors do not suggest a lockfile refresh", { skip: !linux }, t => {
+  const game = stubCommands(t);
+  for (const [lines, plan, code] of [
+    [["npm error code EUSAGE", "npm error Missing: dependency@1.0.0 from lock file"], fullstack, "COMMAND_FAILED"],
+    [[lockSignature], { ...fullstack, frozen: false }, "COMMAND_FAILED"],
+    [["npm error code ENETUNREACH", lockSignature], fullstack, "COMMAND_UNAVAILABLE"],
+  ]) {
+    const { checks, fixes } = installError(game, lines, plan);
+    assert.equal(checks[0].code, code);
+    assert.deepEqual(fixes, []);
+  }
 });

@@ -8,6 +8,15 @@ const BUILD_NODE_MAJOR = 24;
 const PROCESS_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 const TEMP_PREFIX = "randseed-preflight-";
+const MAX_LOCK_EXAMPLES = 3;
+const NPM_LOCK_SIGNATURE = /(?:`npm ci`|npm ci) can only install packages when your package\.json and package-lock\.json/i;
+const PACKAGE_SEGMENT = "[a-z0-9][a-z0-9._-]{0,63}";
+const PACKAGE_NAME = `(?:@${PACKAGE_SEGMENT}/)?${PACKAGE_SEGMENT}`;
+const VERSION = "[~^=]?[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}(?:-[a-zA-Z0-9.-]{1,24})?";
+const PACKAGE_RELEASE = `(${PACKAGE_NAME})@(${VERSION})`;
+const LOCK_MISSING = new RegExp(`^Missing: ${PACKAGE_RELEASE} from lock file$`);
+const LOCK_INVALID = new RegExp(`^Invalid: lock file['’]s ${PACKAGE_RELEASE} does not satisfy ${PACKAGE_RELEASE}$`);
+const SDK_PACKAGE = "@randseed/game-sdk";
 
 function addCheck(checks, stage, status, code, message) {
   checks.push({ stage, status, code, message });
@@ -35,7 +44,8 @@ function exportRevision(root, source, archive, revision, env) {
     closeSync(output);
   }
 
-  return run(source, env, "tar", ["--extract", "--file", archive, "--exclude=node_modules"]).status === 0;
+  // Keep nested artifact files available for validation while skipping a root install.
+  return run(source, env, "tar", ["--extract", "--file", archive, "--anchored", "--exclude=node_modules"]).status === 0;
 }
 
 export function withSnapshot(root, report, visit) {
@@ -102,6 +112,45 @@ function buildEnvironment(home, plan) {
   return env;
 }
 
+function lockDetails(lines, label, pattern, format) {
+  const entries = lines.filter(line => line.startsWith(label));
+  const examples = [];
+  for (const line of entries) {
+    const match = pattern.exec(line);
+    if (match) examples.push(format(match));
+    if (examples.length === MAX_LOCK_EXAMPLES) break;
+  }
+  const sample = examples.length ? ` (e.g. ${examples.join(", ")})` : "";
+  return `${entries.length} ${label.slice(0, -1)}${sample}`;
+}
+
+function npmLockFailure(output) {
+  // Match the workflow v19 lockfile diagnosis, then report only allowlisted fields.
+  const lines = output.split(/\r?\n/).flatMap(line => {
+    const match = /^npm (?:error|ERR!) +(.+)$/.exec(line);
+    return match ? [match[1]] : [];
+  });
+  const sdkMismatches = lines.map(line => LOCK_INVALID.exec(line))
+    .filter(match => match?.[1] === SDK_PACKAGE && match[3] === SDK_PACKAGE);
+  const sdkMismatch = sdkMismatches.length === 1 ? sdkMismatches[0] : null;
+  if (!sdkMismatch && !lines.some(line => NPM_LOCK_SIGNATURE.test(line))) return null;
+
+  const code = sdkMismatch ? "NPM_SDK_VERSION_MISMATCH" : "NPM_LOCKFILE_OUT_OF_SYNC";
+  const missing = lockDetails(lines, "Missing:", LOCK_MISSING, ([, name, version]) => `${name}@${version}`);
+  const invalid = lockDetails(lines, "Invalid:", LOCK_INVALID,
+    ([, name, version, expected, required]) => `${name}@${version} instead of ${expected}@${required}`);
+  return {
+    kind: "error",
+    code,
+    file: "package-lock.json",
+    ...(sdkMismatch && { field: SDK_PACKAGE, current: sdkMismatch[2], required: sdkMismatch[4] }),
+    reason: `npm ci reported ${missing} and ${invalid} lockfile entries.`,
+    action: "Use a clean checkout without node_modules and the same Node.js and npm versions as deployment. "
+      + "Keep the existing lockfile and run npm install --package-lock-only --ignore-scripts. "
+      + "Review the diff, verify npm ci succeeds, and commit package-lock.json and any changed package.json.",
+  };
+}
+
 function buildStep(root, env, checks, stage, command, args, fixes = []) {
   const result = run(root, env, command, args);
   if (result.status === 0) {
@@ -110,6 +159,7 @@ function buildStep(root, env, checks, stage, command, args, fixes = []) {
   }
 
   const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
+  const lockFailure = stage === "install" && command === "npm" && args[0] === "ci" ? npmLockFailure(output) : null;
   if (result.error || result.signal || /\b(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ENETUNREACH|ETIMEDOUT|E401|E403)\b/.test(output)) {
     addCheck(checks, stage, "UNVERIFIED", "COMMAND_UNAVAILABLE",
       "Check tool availability, registry access, and local resource limits.");
@@ -117,6 +167,12 @@ function buildStep(root, env, checks, stage, command, args, fixes = []) {
     addCheck(checks, stage, "FAIL", "NPM_PEER_CONFLICT",
       "npm reported a peer dependency conflict (ERESOLVE).");
     fixes.push(peerFix(root, output));
+  } else if (lockFailure) {
+    const message = lockFailure.code === "NPM_SDK_VERSION_MISMATCH"
+      ? "npm ci found a locked @randseed/game-sdk version that differs from its resolved version."
+      : "npm ci found that package-lock.json is out of sync with package.json.";
+    addCheck(checks, stage, "FAIL", lockFailure.code, message);
+    fixes.push(lockFailure);
   } else {
     addCheck(checks, stage, "FAIL", "COMMAND_FAILED",
       "Run the selected workflow command in a trusted checkout to investigate its error.");
