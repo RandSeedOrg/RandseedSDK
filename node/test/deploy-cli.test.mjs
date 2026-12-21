@@ -282,6 +282,78 @@ test("unreliable npm diagnostics report a generic fix without leaking raw output
   assert.match(fix.action, /Compare dependency versions and peer ranges/);
 });
 
+test("frozen npm install reports a lockfile repair and skips dependent stages", buildOnly, t => {
+  const game = fixture(t);
+  const tools = fixture(t);
+  git(game.directory, "init", "--quiet");
+  game.write(workflowPath, "# randseed-workflow-version: 19\n");
+  game.write("package.json", JSON.stringify({ scripts: { build: "echo fixture" } }));
+  game.write("package-lock.json", "{}");
+  tools.write("npm", `#!/bin/sh
+test "$1" = ci || exit 2
+cat >&2 <<'NPM_DIAGNOSTIC'
+npm error code EUSAGE
+npm error \`npm ci\` can only install packages when your package.json and package-lock.json are in sync.
+npm error Missing: @tailwindcss/oxide-android-arm64@4.3.5 from lock file
+npm error A complete log can be found in /tmp/private-tool-output
+NPM_DIAGNOSTIC
+exit 1
+`, { mode: 0o700 });
+  const env = { ...process.env, PATH: `${tools.directory}:${process.env.PATH}` };
+  const report = buildReport(game, commit(game.directory), 1, env);
+  assert.ok(report.checks.some(check => check.stage === "install" && check.status === "FAIL"
+    && check.code === "NPM_LOCKFILE_OUT_OF_SYNC"));
+  assert.deepEqual(report.checks.filter(check => check.code === "PREREQUISITE_UNAVAILABLE").map(check => check.stage),
+    ["frontend", "backend", "package"]);
+  assert.deepEqual(report.fixes.map(fix => [fix.file, fix.code]), [["package-lock.json", "NPM_LOCKFILE_OUT_OF_SYNC"]]);
+  const terminal = game.runWithEnv(env, "preflight");
+  assert.equal(terminal.status, 1);
+  assert.equal(terminal.stderr, "");
+  assert.match(terminal.stdout, /FIX package-lock\.json \(NPM_LOCKFILE_OUT_OF_SYNC\)/);
+  assert.match(terminal.stdout, /1 Missing.*@tailwindcss\/oxide-android-arm64@4\.3\.5/);
+  assert.match(terminal.stdout, /npm install --package-lock-only --ignore-scripts/);
+  assert.match(terminal.stdout, /commit them and run randseed preflight again/);
+  assert.doesNotMatch(terminal.stdout, /private-tool-output/);
+});
+
+test("preflight rejects built SDK-like chunks and checks assets written by the backend hook", buildOnly, t => {
+  const game = fixture(t);
+  git(game.directory, "init", "--quiet");
+  game.write(workflowPath, "# randseed-workflow-version: 19\n");
+  game.write("randseed.fullstack.json", JSON.stringify({ backend: { runtime: "nodejs-24", entrypoint: "server.mjs" } }));
+  const manifest = { name: "browser-artifact-fixture", version: "1.0.0" };
+  game.write("package.json", JSON.stringify({ ...manifest, scripts: {
+    build: "node frontend.mjs", "build:backend-bundle": "node backend.mjs",
+  } }));
+  game.write("package-lock.json", JSON.stringify({ ...manifest, lockfileVersion: 3, packages: { "": manifest } }));
+  const asset = "assets/vendor/runtime-client.mjs";
+  const writeAssetScript = `
+import { mkdirSync, writeFileSync } from "node:fs";
+mkdirSync("dist/assets/vendor", { recursive: true });
+writeFileSync("dist/${asset}", "/* private-tool-output */ const host = window.parent");`;
+  const writeIndexScript = `
+mkdirSync("dist", { recursive: true });
+writeFileSync("dist/index.html", "<html><head></head></html>");`;
+  game.write("frontend.mjs", writeAssetScript + writeIndexScript);
+  game.write("backend.mjs", 'throw new Error("Should not run");');
+  const frontend = buildReport(game, commit(game.directory), 1);
+  assert.deepEqual(frontend.fixes.map(fix => [fix.file, fix.code]), [[`dist/${asset}`, "BROWSER_SHELL_ESCAPE"]]);
+  assert.ok(frontend.checks.some(check => check.stage === "backend" && check.code === "PREREQUISITE_UNAVAILABLE"));
+  const terminal = game.run("preflight");
+  assert.equal(terminal.status, 1);
+  assert.equal(terminal.stderr, "");
+  assert.match(terminal.stdout, /assets\/vendor\/runtime-client\.mjs contains blocked shell escape pattern "window\.parent"/);
+  assert.doesNotMatch(terminal.stdout, /Should not run|private-tool-output/);
+
+  game.write("frontend.mjs", 'import { mkdirSync, writeFileSync } from "node:fs";' + writeIndexScript);
+  game.write("backend.mjs", writeAssetScript + '\nwriteFileSync("server.mjs", "export {};");');
+  const backend = buildReport(game, commit(game.directory), 1);
+  assert.ok(backend.checks.some(check => check.stage === "backend" && check.code === "COMMAND_SUCCEEDED"));
+  assert.ok(backend.checks.some(check => check.stage === "frontend" && check.code === "BROWSER_SHELL_ESCAPE"));
+  assert.ok(backend.checks.some(check => check.stage === "package" && check.code === "PREREQUISITE_UNAVAILABLE"));
+  assert.equal(git(game.directory, "status", "--porcelain"), "");
+});
+
 test("unsupported custom packaging prevents game scripts in build mode", buildOnly, t => {
   const game = fixture(t);
   const tools = fixture(t);
