@@ -15,7 +15,7 @@ const RESULTS = {
   missing: ["UNVERIFIED", "GAMEPLAY_EVIDENCE_MISSING", "The declared gameplay mode lacks complete local evidence.", SCENARIO,
     "Select the clock scenario. Call gameplay.checkManifest(actual) on the served manifest and gameplay.checkAction(name, data, expectedGuard) on each declared action (one action in real-time mode). Use actual sent data, count assertions, and rerun preflight on trusted HEAD."],
   manifest: ["FAIL", "GAMEPLAY_MANIFEST_MISMATCH", "The served Room manifest does not match the declared gameplay mode.", CONFIG,
-    "Use the gameplay profile to declare the exact state-based action list in Guard v2, or omit both guard fields for real-time mode. Check the served manifest again."],
+    "Align the intended state-based Guard v2 list with the profile. Preserve existing guarded intents and leave a legacy manifest unprofiled until its migration is verified. A real-time profile requires a strict manifest with no guard fields. Check the served manifest again."],
   action: ["FAIL", "GAMEPLAY_ACTION_MISMATCH", "A submitted action does not match the declared gameplay mode.", SCENARIO,
     "Use createGameplayAction or check data.action against the reducer's action name. State-based data.actionGuard must equal the independently computed guard; real-time actions omit it. Capture the actual sendAction data and rerun preflight."],
   passed: ["PASS", "GAMEPLAY_LOCAL_MATCH", "Local assertions and sampled manifest and action data matched the gameplay profile. Target host and game rules remain unverified."],

@@ -60,6 +60,7 @@ function sample(game, profile, options = {}) {
   `);
   game.write(scenario, `
     import { actions, readManifest, dispatch } from "../../game.mjs";
+    ${options.claim ? 'import { claim, claims } from "../../claim.mjs";' : ""}
     export default ({ assert, gameplay, skip }) => {
       gameplay.checkManifest(readManifest());
       for (const action of actions) {
@@ -70,6 +71,7 @@ function sample(game, profile, options = {}) {
         });
         ${options.noAssertions ? "" : "assert.equal(sent, true);"}
       }
+      ${options.claim ?? ""}
       ${options.skip ? "skip();" : ""}
       ${options.sample ? 'globalThis[Symbol.for("randseed.quality.sample-adapter")] = true;' : ""}
     };
@@ -117,6 +119,27 @@ for (const profile of profiles) {
       check.code === "QUALITY_SCENARIO_PASSED" && check.assertions === profile.examples.length));
   });
 }
+
+test("the opted-in clock scenario keeps an unrelated legacy claim on its existing path", buildOnly, t => {
+  const game = fixture(t);
+  game.write("claim.mjs", `
+    export const claims = [];
+    export function claim(request, authoritative) {
+      if (!authoritative.eligible || claims.some(item => item.requestId === request.requestId)) return false;
+      claims.push(request);
+      return true;
+    }
+  `);
+  sample(game, profiles[0], { claim: `
+    const request = { type: "claim", requestId: "synthetic-claim-request", amount: 4 };
+    assert.equal(claim(request, { eligible: false }), false);
+    assert.equal(claim(request, { eligible: true }), true);
+    assert.equal(claim(request, { eligible: true }), false);
+    assert.deepEqual(claims, [request]);
+  ` });
+  game.commit();
+  game.check(0, "GAMEPLAY_LOCAL_MATCH", "--json");
+});
 
 const [state, realtime] = profiles;
 const mismatches = [

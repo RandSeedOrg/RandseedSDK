@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { request } from "node:http";
 import { isRecord, validateGameManifest, validateMatchConfig } from "../dist/validators.js";
 import { validateGameResult, validateGameStateResult, validateGameTickResult } from "../dist/contract-validation.js";
+import { gameplayManifestMatches } from "./quality-gameplay.mjs";
 
 const TIMEOUT_MS = 15_000;
 const TARGET = "Target host UNVERIFIED.";
@@ -86,8 +88,10 @@ async function main() {
   let stage = "configuration";
   let reason = "invalid local configuration";
   try {
-    requireCheck(["doctor", "validate", "integration"].includes(command) && !args.length,
+    const internalProfile = command === "integration" && args.length === 1 && args[0] === "--gameplay-profile-stdin";
+    requireCheck(["doctor", "validate", "integration"].includes(command) && (!args.length || internalProfile),
       "usage: randseed-room <doctor|validate|integration>");
+    const gameplay = internalProfile ? JSON.parse(readFileSync(0, "utf8")) : null;
     const { gameId, port } = readConfig();
     const signal = AbortSignal.timeout(TIMEOUT_MS);
     const call = async (route, body) => {
@@ -110,6 +114,7 @@ async function main() {
     if (command !== "doctor") {
       const manifest = await call("/manifest");
       validateGameManifest(manifest);
+      requireCheck(!gameplay || gameplayManifestMatches(gameplay, manifest), "gameplay profile mismatch");
       const isPrivate = manifest.playerViewMode === "private";
       requireCheck(!isPrivate || manifest.activeRosterVersion === 1, "private readiness requires activeRosterVersion: 1");
       if (command === "integration") {

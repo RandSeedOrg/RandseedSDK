@@ -21,10 +21,10 @@ function fixture(t, game, runtime = `nodejs-${major}`) {
   const plan = { backend: { runtime, entrypoint: "game.mjs", port: 8080 } };
   return {
     root, plan,
-    run(scope = "build", capabilities = ["room"], packaged = true) {
+    run(scope = "build", capabilities = ["room"], packaged = true, gameplay) {
       const report = { scope, checks: [], fixes: [] };
       if (packaged) assert.equal(checkPackage(root, plan, report.checks), true);
-      inspectRoom(root, plan, { capabilities, room }, report);
+      inspectRoom(root, plan, { capabilities, room, gameplay }, report);
       assert.deepEqual(readdirSync(temporary), ["source"]);
       assert.deepEqual(readdirSync(root), ["build"]);
       assert.doesNotMatch(JSON.stringify(report), /private-marker|synthetic-seat|randseed-room-fixture-/);
@@ -33,13 +33,14 @@ function fixture(t, game, runtime = `nodejs-${major}`) {
   };
 }
 
-function server(privateRoster) {
+function server(privateRoster, guard = {}) {
   return `
     import assert from "node:assert/strict";
     import { readFileSync } from "node:fs";
     import { createServer } from "node:http";
     assert.equal(process.env.RANDSEED_QUALITY_FIXTURE_SECRET, undefined);
     assert.equal(process.env.PREFLIGHT_PLAYERS, undefined);
+    assert.equal(process.argv.includes("--gameplay-profile-stdin"), false);
     assert.equal(JSON.parse(readFileSync("manifest.json")).entrypoint, "game.mjs");
     if (import.meta.main !== undefined) assert.equal(import.meta.main, true);
     console.log("private-marker");
@@ -52,6 +53,7 @@ function server(privateRoster) {
         title: "Synthetic private game", version: "1", minPlayers: 1, maxPlayers: 1,
         tickRateHz: 5, persistentTable: false, playerViewMode: "private",
         activeRosterVersion: ${privateRoster},
+        ...${JSON.stringify(guard)},
       });
       if (request.url === "/isGameOver") return send({ over: false });
       const chunks = [];
@@ -81,6 +83,19 @@ test("verified package reports the failing contract route without logs", { skip:
   assert.equal(check.status, "FAIL");
   assert.equal(check.code, "QUALITY_ROOM_CONTRACT_FAILED");
   assert.match(check.message, /\/manifest/);
+});
+
+test("the selected Room probe compares the actual GET manifest with the gameplay profile", { skip: !locallySupported }, t => {
+  const state = { gameplayMode: "state-based", actions: ["move"] };
+  const realtime = { gameplayMode: "real-time" };
+  const expected = { guardedHumanActionsVersion: 2, guardedHumanActions: ["move"] };
+  const valid = fixture(t, server(1, expected)).run("build", ["room"], true, state);
+  assert.equal(valid[0].code, "QUALITY_ROOM_PASSED");
+  const mismatch = fixture(t, server(1)).run("build", ["room"], true, state);
+  assert.equal(mismatch[0].code, "QUALITY_ROOM_GAMEPLAY_MANIFEST_MISMATCH");
+  const strict = fixture(t, server(1, expected)).run("build", ["room"], true, realtime);
+  assert.equal(strict[0].status, "FAIL");
+  assert.equal(strict[0].code, "QUALITY_ROOM_GAMEPLAY_MANIFEST_MISMATCH");
 });
 
 test("unselected, read-only, and unverified package modes do not start Room", t => {
