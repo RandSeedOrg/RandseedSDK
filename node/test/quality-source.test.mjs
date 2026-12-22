@@ -159,3 +159,57 @@ test("malformed and oversized signatures do not consume subsequent callbacks", t
   ].join("\n"));
   assert.deepEqual(game.scan(), [["SOURCE_ROOM_AWAIT_IO", "server/session.ts", 83]]);
 });
+
+test("await analysis follows bounded local functions and typed relative imports", t => {
+  const game = fixture(t);
+  game.write("server/room.ts", `
+import { refresh as update } from "./updates.ts";
+import { Store as Repository } from "./store.ts";
+import { ping } from "./safe.ts";
+import { ignore } from "../generated/skip.ts";
+function makeRoom(storage: Repository) {
+  return {
+    async tick(): Promise<void> {
+      await update(storage);
+      await storage.save({ id: "demo" });
+      await local();
+      await ping();
+      await cycleA();
+      await ignore();
+      if (false) { const localAlias = ping; await localAlias(); }
+    },
+  };
+}
+async function local() { await fetch("/example"); }
+async function cycleA() { await cycleB(); }
+async function cycleB() { await cycleA(); }
+`);
+  game.write("server/updates.ts", `
+import type { Store } from "./store.ts";
+export async function refresh(storage: Store): Promise<void> { await storage.list(); }
+`);
+  game.write("server/store.ts", `
+export class Store {
+  async list(): Promise<{ size: number }> { await this.platform.data.query<Item>({}); }
+  async save(input: { id: string }): Promise<void> { await this.platform.data.put<Item>(input); }
+}
+`);
+  game.write("server/safe.ts", "export async function ping() {}");
+  game.write("server/unrelated.ts", "export async function ping() { await fetch('/example'); }");
+  game.write("generated/skip.ts", "export async function ignore() { await fetch('/example'); }");
+  assert.deepEqual(game.scan(), [9, 10, 11].map(line => ["SOURCE_ROOM_AWAIT_IO", "server/room.ts", line]));
+});
+
+test("type ambiguity, shadowed and excluded helpers do not add Room advice", t => {
+  const game = fixture(t);
+  game.write("server/room.ts", `
+import { update } from "./helpers.ts";
+async function onPlayerJoin(storage: Unknown) {
+  const update = () => {};
+  await update();
+  await storage.query();
+}
+`);
+  game.write("server/helpers.ts", "export async function update() { await fetch('/example'); }");
+  assert.deepEqual(game.scan(), []);
+});

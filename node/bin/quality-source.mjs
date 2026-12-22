@@ -1,6 +1,7 @@
 import { closeSync, constants, fstatSync, openSync, opendirSync, readSync } from "node:fs";
 import { join, posix } from "node:path";
 import { scanRoom } from "./quality-room-source.mjs";
+import { createLinks } from "./quality-source-links.mjs";
 
 const MAX_ENTRIES = 4_000;
 const MAX_DEPTH = 12;
@@ -25,11 +26,11 @@ const ADVICE = {
   ],
   SOURCE_ROOM_WALL_CLOCK: [
     "This Room callback reads the process wall clock. Review whether it changes replayable decisions or persisted timestamps.",
-    "Use the authoritative callback clock, such as ctx.serverTimeMs for a supported Guard v2 tick, for replayable decisions.",
+    "Use the authoritative callback clock for replayable decisions. Keep elapsed time separate from persisted epoch milliseconds.",
   ],
   SOURCE_ROOM_AWAIT_IO: [
     "This Room callback awaits network or game data I/O on the callback path.",
-    "Bound the work and the wait. Keep slow pagination out of the callback and preserve state and revision guarantees.",
+    "Keep slow I/O out of the callback. Test delayed reads and recover failed writes with revision checks and idempotent retries.",
   ],
   SOURCE_FILE_LENGTH: [
     "This source file exceeds the 500-line review threshold.",
@@ -121,44 +122,62 @@ function codeOnly(source) {
   return maskLogs(source.replace(trivia, blank));
 }
 
-function scanFile(file, source, plan, fixes) {
+function sourceSnapshot(file, source) {
   const lines = source.split(/\r\n|\r|\n/);
   if (lines.at(-1) === "") lines.pop();
-  if (lines.some(line => line.length > MAX_LINE_LENGTH)) return;
-  if (/^\s*(?:\/\/|\/\*)[^\r\n]*?(?:@generated|auto-generated|automatically generated|do not edit)/i.test(source.slice(0, 1024))) return;
-  const add = (code, line) => {
+  if (lines.some(line => line.length > MAX_LINE_LENGTH)) return null;
+  if (/^\s*(?:\/\/|\/\*)[^\r\n]*?(?:@generated|auto-generated|automatically generated|do not edit)/i.test(source.slice(0, 1024))) return null;
+  return { file, source, code: codeOnly(source), lineCount: lines.length };
+}
+
+function lineAt(source, index) {
+  return source.slice(0, index).split(/\r\n|\r|\n/).length;
+}
+
+function scanFile({ file, source, code, lineCount }, plan, fixes, follow) {
+  const add = (code, line, via) => {
     if (fixes.length >= MAX_FINDINGS) return;
     const [reason, action] = ADVICE[code];
-    fixes.push({ kind: "warning", code, file, line, reason, action });
+    fixes.push({ kind: "warning", code, file, line, reason: via ? `${reason} See ${via}.` : reason, action });
   };
   const seenIo = new Set();
-  const emit = (code, index) => {
+  const emit = (code, index, found) => {
     if (fixes.length >= MAX_FINDINGS) return;
-    const line = source.slice(0, index).split(/\r\n|\r|\n/).length;
+    const line = lineAt(source, index);
     if (code === "SOURCE_ROOM_AWAIT_IO") {
       if (seenIo.has(line)) return;
       seenIo.add(line);
     }
-    add(code, line);
+    const location = found && `${found.module.file}:${lineAt(found.module.source, found.index)}`;
+    const via = found?.operation ? `${location} (${found.operation})` : location;
+    add(code, line, via);
   };
-  const code = codeOnly(source);
   const shell = SHELL.exec(code);
   if (shell) emit("SOURCE_SHELL_ESCAPE", shell.index);
   const browserFile = /(?:^|\/)(?:ui|frontend|client|browser|components|pages)\/|\.[jt]sx$/i.test(file);
   const serverFile = /(?:^|\/)(?:server|backend|room|rooms)(?:\/|\.[jt]s$)/i.test(file);
   const gameModule = /(?:^|\/)(?:server|room|game)[^/]*\.[cm]?[jt]s$/i.test(file);
-  if (!browserFile && (serverFile || (plan?.backend && gameModule))) scanRoom(code, emit);
-  if (lines.length > LINE_LIMIT) add("SOURCE_FILE_LENGTH", LINE_LIMIT + 1);
+  if (!browserFile && (serverFile || (plan?.backend && gameModule))) {
+    scanRoom(code, emit, (block, out) => follow(file, block, out));
+  }
+  if (lineCount > LINE_LIMIT) add("SOURCE_FILE_LENGTH", LINE_LIMIT + 1);
 }
 
 export function inspectSource(root, plan, report) {
   const limits = { entries: MAX_ENTRIES, bytes: MAX_TOTAL_BYTES };
   const output = plan?.frontend && posix.normalize(plan.frontend).replace(/\/$/, "");
-  const fixes = [];
+  const snapshots = [];
   for (const file of files(root, "", output, 0, limits)) {
-    if (fixes.length >= MAX_FINDINGS || limits.bytes === 0) break;
+    if (limits.bytes === 0) break;
     const source = readSource(join(root, file), limits);
-    if (source !== null) scanFile(file, source, plan, fixes);
+    const snapshot = source !== null && sourceSnapshot(file, source);
+    if (snapshot) snapshots.push(snapshot);
+  }
+  const follow = createLinks(snapshots);
+  const fixes = [];
+  for (const snapshot of snapshots) {
+    if (fixes.length >= MAX_FINDINGS) break;
+    scanFile(snapshot, plan, fixes, follow);
   }
   report.fixes.push(...fixes);
 }

@@ -1,7 +1,7 @@
 const CALLBACK = /^[ \t]*(?:(?:export\s+)?(?:async\s+)?function\s+|async\s+)?(?:tick|onPlayerJoin)\s*(?::\s*(?:async\s+)?)?\(/gm;
 const NESTED_FUNCTION = /\bfunction(?:\s+\w+)?\s*\(|=>\s*(?=\{)/g;
 const WALL_CLOCK = /(?<![\w$.])(?:Date\s*\.\s*now|new\s+Date)\s*\(\s*\)/;
-const AWAIT_IO = /\bawait\s+(?:(?:globalThis\s*\.\s*)?fetch|(?:[\w$]+\s*\.\s*){0,2}(?:data|gameData)\s*\.\s*(?:get|list|query|put|mutate))\b/g;
+const AWAIT_IO = /\bawait\s+(?:(?:globalThis\s*\.\s*)?(fetch)|(?:[\w$]+\s*\.\s*){0,2}(?:data|gameData)\s*\.\s*(get|list|query|put|mutate))\b/g;
 const MAX_SIGNATURE_CHARS = 2048;
 const MAX_CANDIDATES = 128;
 
@@ -80,7 +80,9 @@ export function ioAt(code, cursor) {
 
 export function* directIo(body) {
   for (const match of body.matchAll(AWAIT_IO)) {
-    if (ioAt(body, match.index + match[0].length)) yield match.index;
+    if (ioAt(body, match.index + match[0].length)) {
+      yield { index: match.index, operation: match[1] ?? `game data ${match[2]}` };
+    }
   }
 }
 
@@ -98,10 +100,12 @@ export function* roomBodies(code) {
   }
 }
 
-export function scanRoom(code, emit) {
-  for (const { start, body } of roomBodies(code)) {
+export function scanRoom(code, emit, follow) {
+  for (const block of roomBodies(code)) {
+    const { start, body } = block;
     const wallClock = WALL_CLOCK.exec(body);
     if (wallClock) emit("SOURCE_ROOM_WALL_CLOCK", start + wallClock.index);
-    for (const index of directIo(body)) emit("SOURCE_ROOM_AWAIT_IO", start + index);
+    for (const { index } of directIo(body)) emit("SOURCE_ROOM_AWAIT_IO", start + index);
+    follow(block, (index, found) => emit("SOURCE_ROOM_AWAIT_IO", index, found));
   }
 }
