@@ -2,13 +2,14 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { reportGameplay } from "./quality-gameplay.mjs";
 import { scenarioReview } from "./quality-guidance.mjs";
 import { qualityCheck, scenarioReady } from "./quality-plan.mjs";
 
 const WORKER = fileURLToPath(new URL("./quality-worker.mjs", import.meta.url));
 const SCENARIO_TIMEOUT_MS = 15_000;
 const MAX_RESULT_BYTES = 1024;
-const RESULT = /^(pass|sample|failed|skip|empty|unloadable):(0|[1-9]\d{0,14})\n$/;
+const RESULT = /^(pass|sample|failed|skip|empty|unloadable):(0|[1-9]\d{0,14})(?::(passed|missing|manifest|action))?\n$/;
 
 const OUTCOMES = {
   sample: ["UNVERIFIED", "QUALITY_SCENARIO_SAMPLE_ONLY", "The assertions used the supplied synthetic game model.",
@@ -39,21 +40,24 @@ function stopProcessGroup(pid) {
   }
 }
 
-function execute(root, path, capabilities, timeout) {
+function execute(root, path, capabilities, timeout, gameplay) {
   const scratch = mkdtempSync(join(root, ".randseed-scenario-"));
   try {
-    const result = spawnSync(process.execPath, [WORKER, path, JSON.stringify(capabilities)], {
+    const args = [WORKER, path, JSON.stringify(capabilities)];
+    if (gameplay) args.push("gameplay");
+    const result = spawnSync(process.execPath, args, {
       cwd: root, env: { HOME: scratch, TMPDIR: scratch, CI: "true", RANDSEED_GAME_ID: "local-game" },
       encoding: "utf8", timeout, maxBuffer: MAX_RESULT_BYTES, killSignal: "SIGKILL",
-      detached: true, stdio: ["ignore", "ignore", "ignore", "pipe"],
+      input: gameplay ? JSON.stringify(gameplay) : undefined,
+      detached: true, stdio: [gameplay ? "pipe" : "ignore", "ignore", "ignore", "pipe"],
     });
     stopProcessGroup(result.pid);
     if (result.error?.code === "ETIMEDOUT") return { outcome: "timeout", assertions: 0 };
     const evidence = RESULT.exec(result.output?.[3] ?? "");
     if (!result.error && result.status === 0 && evidence) {
-      const [, outcome, count] = evidence;
+      const [, outcome, count, match] = evidence;
       const assertions = Number(count);
-      if (assertions > 0 || !["pass", "sample"].includes(outcome)) return { outcome, assertions };
+      if (assertions > 0 || !["pass", "sample"].includes(outcome)) return { outcome, assertions, match };
     }
     return { outcome: "incomplete", assertions: 0 };
   } finally {
@@ -70,6 +74,11 @@ function note(report, id, file, outcome, assertions) {
   Object.assign(report.checks.at(-1), { file, assertions });
 }
 
+function gameplayOutcome({ match, outcome }) {
+  if (match === "action" || match === "manifest") return match;
+  return match === "passed" && outcome === "pass" ? "passed" : "missing";
+}
+
 export function runScenario(root, quality, id, report, timeout = SCENARIO_TIMEOUT_MS) {
   if (!quality?.scenarios.includes(id)) return;
   const file = `test/randseed/${id}.test.mjs`;
@@ -77,11 +86,13 @@ export function runScenario(root, quality, id, report, timeout = SCENARIO_TIMEOU
     note(report, id, file, "changed", 0);
     return;
   }
+  const gameplay = id === "clock" ? quality.gameplay : undefined;
   let evidence;
   try {
-    evidence = execute(root, resolve(root, file), quality.capabilities, timeout);
+    evidence = execute(root, resolve(root, file), quality.capabilities, timeout, gameplay);
   } catch {
     evidence = { outcome: "incomplete", assertions: 0 };
   }
   note(report, id, file, evidence.outcome, evidence.assertions);
+  if (gameplay) reportGameplay(report, gameplayOutcome(evidence));
 }

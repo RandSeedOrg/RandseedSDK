@@ -13,7 +13,7 @@ const RESULTS = {
   unavailable: ["UNVERIFIED", "GAMEPLAY_CHECKER_UNAVAILABLE", "Gameplay validation requires the built Server SDK.", CONFIG,
     "Use the packaged CLI or build the trusted SDK checkout and rerun preflight."],
   missing: ["UNVERIFIED", "GAMEPLAY_EVIDENCE_MISSING", "The declared gameplay mode lacks complete local evidence.", SCENARIO,
-    "Select the clock scenario and run default preflight on trusted HEAD. Check the served manifest and actual transmitted data for every declared action (one action in real-time mode) with counted assertions."],
+    "Select the clock scenario. Call gameplay.checkManifest(actual) on the served manifest and gameplay.checkAction(name, data, expectedGuard) on each declared action (one action in real-time mode). Use actual sent data, count assertions, and rerun preflight on trusted HEAD."],
   manifest: ["FAIL", "GAMEPLAY_MANIFEST_MISMATCH", "The served Room manifest does not match the declared gameplay mode.", CONFIG,
     "Use the gameplay profile to declare the exact state-based action list in Guard v2, or omit both guard fields for real-time mode. Check the served manifest again."],
   action: ["FAIL", "GAMEPLAY_ACTION_MISMATCH", "A submitted action does not match the declared gameplay mode.", SCENARIO,
