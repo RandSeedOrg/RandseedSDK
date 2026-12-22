@@ -3,8 +3,7 @@
 <a id="supported-server-languages--fixed-runtimes"></a>
 
 Build browser games with JavaScript or TypeScript. For real-time online play,
-use a Node.js server in JavaScript or TypeScript, or a Rust server. Go, .NET/C#,
-and C++ have reference implementations.
+use a Node.js server in JavaScript or TypeScript, or a Rust server. 
 
 <a id="upgrade-the-browser-sdk-for-the-player-shell"></a>
 <a id="integrate-a-randseed-game-with-ai"></a>
