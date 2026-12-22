@@ -44,10 +44,13 @@ Select only needed capabilities.
   observationProtocol option for verified v1 hosts. Fix conflicting code.
 - Room readiness. Wait for connected status and an authoritative snapshot after
   joining or reconnecting. Warm only prepares a container. Disconnect on exit.
-  Discard old connection events, verify matching applied action receipts, and
-  scope private views to each seat. Use serverTimeMs to expire phases before
-  validation. Enable Guard v2 only when needed and verified on the deployed Play
-  Worker and installed Server SDK. Verify promised data survives restart and release.
+  Discard old connection events and scope private views to each seat. HTTP 202
+  queues input. Mark completion only after a matching applied receipt. Clear
+  pending on rejection or timeout, retain the action ID for reconciliation,
+  and never blindly replay unresolved writes. Use serverTimeMs to expire phases
+  before validation. Enable Guard v2 only when needed and verified on the deployed
+  Play Worker and installed Server SDK. Verify promised data survives restart
+  and release.
 - Gameplay mode. If adopting the profile, use randseed.gameplay.json. Choose
   state-based for board moves, real-time for steering, or hybrid for both.
   Verify compatible releases, the reviewed Server SDK helpers, and target host.
@@ -55,7 +58,7 @@ Select only needed capabilities.
   support UNVERIFIED. Use createGameplayAction on selected inputs. Verify
   data.action against dispatch and the state-based data.actionGuard against the
   authoritative guard even at the current tick. Test clocks and receipts with
-  game-bound tests. Reconcile uncertain outcomes before any new attempt.
+  game-bound tests.
   Migrate only selected gameplay actions. Preserve unrelated claim, purchase,
   and fulfillment routes, identifiers, guards, and receipts. Review existing
   guarded manifest policies before changing admission.

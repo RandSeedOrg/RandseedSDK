@@ -102,8 +102,11 @@ The game defines `baseManifest`, `currentMoveGuard`, and `deadlineMs`.
 Call `acceptsMove` from the move handler. Verify the authenticated player,
 legal move, and active match, and advance authoritative expiry before applying
 the move. Report `applied` or `rejected` for the same action ID. HTTP `202`
-confirms queuing. Wait for the authoritative receipt before treating the
-action as applied.
+confirms queuing. Keep the action pending and wait for a matching authoritative
+`applied` receipt before treating it as complete. Ignore receipts for other
+actions. On rejection, clear pending and show the result. On timeout, release
+the pending UI and retain the action ID while reconciling the unknown outcome
+with authoritative state or receipts. Never blindly replay it.
 
 In Rust, parse the same JSON with `GameplayProfile::parse`. In the existing
 `GameServer` or `TypedGameServer` implementation, return the stored profile's
@@ -156,6 +159,13 @@ Capture one accepted envelope per declared action, or one for pure real-time.
 The evidence callbacks latch any mismatch. Test changed turns, missing or
 stale guards, expired deadlines, and uncertain outcomes in the game harness
 and use counted assertions on the results. See the [quality guide](./quality/README.md).
+Assert that queuing and an unrelated action ID leave the submitted action
+pending, a matching applied receipt completes it, and rejection or timeout
+releases the pending UI. Check that a rejected action has no game effects
+and that timeout recovery reconciles the original ID without replaying it.
+`SOURCE_ROOM_GUARDED_ACTION_REVIEW` highlights some direct Room SDK sends
+that may be missing `data.action` or `data.actionGuard`. Verify each hint in
+the actual game-bound tests.
 
 If the SDK reports an explicit stale tick before queuing, follow the existing
 reconciliation policy. A newer snapshot, unchanged authoritative guard, and
