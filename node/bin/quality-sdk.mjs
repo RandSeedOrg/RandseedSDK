@@ -10,7 +10,8 @@ const SDK_NAMES = [GAME_SDK, SERVER_SDK];
 const SECTIONS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
 const MAX_JSON_BYTES = 8 * 1024 * 1024;
 const MAX_SPEC_BYTES = 512;
-const GIT_PIN = /^(?:github:|(?:git\+)?https:\/\/github\.com\/|git\+ssh:\/\/git@github\.com\/)RandSeedOrg\/RandseedSDK(?:\.git)?#([0-9a-f]{40})$/i;
+const GIT_SOURCE = /^(?:github:|(?:git\+)?https:\/\/github\.com\/|git\+ssh:\/\/git@github\.com\/)RandSeedOrg\/RandseedSDK(?:\.git)?(?:#([^#]+))?$/i;
+const GIT_SHA = /^[0-9a-f]{40}$/i;
 const RELEASE = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-([\da-z-]+(?:\.[\da-z-]+)*))?(?:\+[\da-z-]+(?:\.[\da-z-]+)*)?$/i;
 const REFRESH = "In a clean copy, match CI's Node.js and npm versions, run npm install --package-lock-only --ignore-scripts, review the changes, and verify with npm ci. Commit both files.";
 
@@ -57,9 +58,18 @@ function warn(report, document, file, field, key, code, reason, action) {
   report.fixes.push({ kind: "warning", code, file, field, ...(line ? { line } : {}), reason, action });
 }
 
-function gitPin(value) {
-  return typeof value === "string" && value.length <= MAX_SPEC_BYTES && value === value.trim()
-    ? GIT_PIN.exec(value)?.[1].toLowerCase() : undefined;
+function gitRef(value) {
+  if (typeof value !== "string" || value.length > MAX_SPEC_BYTES || value !== value.trim()) return undefined;
+  const match = GIT_SOURCE.exec(value);
+  if (!match) return undefined;
+  const ref = match[1] ?? "";
+  if (ref === "" || ref === "main") return ref;
+  return GIT_SHA.test(ref) ? ref.toLowerCase() : undefined;
+}
+
+function matchesResolvedGit(ref, resolved) {
+  const commit = gitRef(resolved);
+  return GIT_SHA.test(commit ?? "") && (ref === "" || ref === "main" || commit === ref);
 }
 
 function releasePin(value) {
@@ -75,8 +85,9 @@ function specs(document, section) {
 
 function equivalent(name, declared, locked) {
   if (declared === locked) return true;
-  const pin = name === SERVER_SDK && gitPin(declared);
-  return Boolean(pin && pin === gitPin(locked));
+  if (name !== SERVER_SDK) return false;
+  const ref = gitRef(declared);
+  return ref !== undefined && ref === gitRef(locked);
 }
 
 function inspectDrift(manifest, lock, report) {
@@ -92,12 +103,13 @@ function inspectDrift(manifest, lock, report) {
 }
 
 function inspectPin(manifest, lock, section, name, report) {
-  const readPin = name === SERVER_SDK ? gitPin : releasePin;
+  const server = name === SERVER_SDK;
+  const readPin = server ? gitRef : releasePin;
   const value = specs(manifest, section)[name];
   const pin = readPin(value);
-  if (!pin) {
-    const advice = name === SERVER_SDK
-      ? "Pin a reviewed full Git commit from the public RandSeedOrg/RandseedSDK repository root."
+  if (pin === undefined) {
+    const advice = server
+      ? "Use the public RandSeedOrg/RandseedSDK repository root with its default branch, #main, or a reviewed full Git commit."
       : "Pin an exact published npm release of the browser SDK.";
     warn(report, manifest, MANIFEST, `${section}.${name}`, name, "SDK_PIN_REQUIRED",
       "The SDK declaration does not identify a supported exact pin.", `${advice} ${REFRESH}`);
@@ -107,16 +119,17 @@ function inspectPin(manifest, lock, section, name, report) {
   const packages = lock.data.packages;
   const key = `node_modules/${name}`;
   const entry = packages[key];
-  const resolved = name === SERVER_SDK ? entry?.resolved : entry?.version;
+  const resolved = server ? entry?.resolved : entry?.version;
   const locked = specs({ data: packages[""] }, section)[name];
   if (readPin(locked) !== pin) {
     warn(report, lock, LOCKFILE, `packages[""].${section}.${name}`, name, "SDK_LOCK_PIN_MISMATCH",
       "The npm root SDK declaration is missing or differs from the package.json pin.", REFRESH);
     return "FAIL";
   }
-  if (entry?.link !== true && readPin(resolved) === pin) return "PASS";
+  const matches = server ? matchesResolvedGit(pin, resolved) : readPin(resolved) === pin;
+  if (entry?.link !== true && matches) return "PASS";
   warn(report, lock, LOCKFILE, `packages["${key}"]`, key, "SDK_LOCK_PIN_MISMATCH",
-    "The resolved npm SDK entry is missing or differs from the package.json pin.", REFRESH);
+    "The resolved npm SDK entry is missing or does not match the required source and version evidence.", REFRESH);
   return "FAIL";
 }
 
@@ -148,7 +161,7 @@ export function inspectSdk(root, plan, quality, report) {
   if (outcomes.includes("FAIL")) {
     qualityCheck(report, "sdk", "FAIL", "SDK_PIN_MISMATCH", "Resolve the reported SDK declaration or lockfile findings.");
   } else if (outcomes.length && outcomes.every(status => status === "PASS")) {
-    qualityCheck(report, "sdk", "PASS", "SDK_PINS_MATCH", "Declared SDK pins match the selected npm lockfile. Confirm compatibility separately.");
+    qualityCheck(report, "sdk", "PASS", "SDK_PINS_MATCH", "Declared SDK sources match exact versions in the selected npm lockfile. Confirm compatibility separately.");
   } else {
     qualityCheck(report, "sdk", "UNVERIFIED", "SDK_PIN_EVIDENCE_UNAVAILABLE",
       "A readable declaration and selected npm v2 or v3 lockfile are required to verify the pins.",

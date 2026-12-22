@@ -10,6 +10,8 @@ const server = "@randseed/server-sdk";
 const sha = "a".repeat(40);
 const git = `github:RandSeedOrg/RandseedSDK#${sha}`;
 const resolvedGit = `git+ssh://git@github.com/RandSeedOrg/RandseedSDK.git#${sha}`;
+const githubRoot = "github:RandSeedOrg/RandseedSDK";
+const httpsRoot = "git+https://github.com/RandSeedOrg/RandseedSDK.git";
 const browserVersion = "2.1.0-rc.2";
 const npm = { manager: "npm", frozen: true };
 
@@ -53,6 +55,59 @@ test("verifies exact declared npm releases and normalized Git repository pins", 
   game.lock.lockfileVersion = 2;
   game.save();
   assert.equal(game.inspect().checks[0].code, "SDK_PINS_MATCH");
+});
+
+test("verifies official default and main declarations against an immutable npm resolution", t => {
+  const game = fixture(t, { [server]: githubRoot });
+  for (const requested of ["", "#main"]) {
+    game.manifest.dependencies[server] = githubRoot + requested;
+    game.lock.packages[""].dependencies[server] = httpsRoot + requested;
+    game.save();
+    const { checks, fixes } = game.inspect();
+    assert.deepEqual(checks.map(check => [check.code, check.status]), [["SDK_PINS_MATCH", "PASS"]]);
+    assert.deepEqual(fixes, []);
+  }
+});
+
+test("default and main package declarations cannot be interchanged in the lock", t => {
+  const game = fixture(t, { [server]: httpsRoot });
+  game.lock.packages[""].dependencies[server] = githubRoot + "#main";
+  game.save();
+  const { checks, fixes } = game.inspect();
+  assert.equal(checks[0].status, "FAIL");
+  assert.deepEqual(fixes.map(fix => fix.code), ["NPM_ROOT_LOCK_DRIFT", "SDK_LOCK_PIN_MISMATCH"]);
+});
+
+test("an official floating declaration requires a supported lock with an exact official Git resolution", t => {
+  const game = fixture(t, { [server]: githubRoot });
+  const entry = game.lock.packages[`node_modules/${server}`];
+  assert.equal(game.inspect({ plan: { manager: "npm", frozen: false } }).checks[0].status, "UNVERIFIED");
+  for (const value of [undefined, httpsRoot, httpsRoot + "#main", httpsRoot + "#abc", resolvedGit.replace("RandSeedOrg", "wrong-org")]) {
+    entry.resolved = value;
+    game.save();
+    assert.equal(game.inspect().checks[0].status, "FAIL");
+    const advisory = game.inspect({ selected: false });
+    assert.deepEqual(advisory.checks, []);
+    assert.deepEqual(advisory.fixes.map(fix => fix.code), ["SDK_LOCK_PIN_MISMATCH"]);
+    assert.doesNotMatch(JSON.stringify(advisory), /wrong-org/);
+  }
+  entry.resolved = resolvedGit;
+  entry.link = true;
+  game.save();
+  assert.equal(game.inspect().checks[0].status, "FAIL");
+});
+
+test("arbitrary branches, tags and partial Git revisions remain unsupported", t => {
+  const game = fixture(t);
+  for (const suffix of ["#", "#MAIN", "#dev", "#v1.2.3", "#abcdef0123"]) {
+    const value = githubRoot + suffix;
+    game.manifest.dependencies[server] = value;
+    game.lock.packages[""].dependencies[server] = value;
+    game.save();
+    const { checks, fixes } = game.inspect();
+    assert.equal(checks[0].status, "FAIL");
+    assert.deepEqual(fixes.map(fix => fix.code), ["SDK_PIN_REQUIRED"]);
+  }
 });
 
 test("direct lock drift is advisory and includes a fixed location and repair", t => {
