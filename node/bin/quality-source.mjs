@@ -194,10 +194,19 @@ export function inspectSource(root, plan, report) {
   }
   const follow = createLinks(snapshots);
   const fixes = [];
-  for (const { snapshot, index, reason, action } of roomObservationReview(snapshots)) {
-    if (fixes.length >= MAX_FINDINGS) break;
+  let observationGaps = 0;
+  for (const { snapshot, index, reason, action, current } of roomObservationReview(snapshots)) {
+    observationGaps++;
+    if (fixes.length >= MAX_FINDINGS) continue;
     fixes.push({ kind: "warning", code: "SOURCE_ROOM_OBSERVATION_REVIEW", file: snapshot.file,
-      line: lineAt(snapshot.source, index), reason, action });
+      line: lineAt(snapshot.source, index), field: "observationProtocol", current,
+      required: "Numeric 2 on a verified Observation v2-required target",
+      suggested: "observationProtocol: 2 if the target requires it", reason, action });
+  }
+  if (observationGaps) {
+    const observations = observationGaps === 1 ? "constructor" : "constructors";
+    (report.checks ??= []).push({ stage: "config", status: "UNVERIFIED", code: "ROOM_OBSERVATION_TARGET_UNVERIFIED",
+      message: `Could not establish the target observation configuration for ${observationGaps} RoomClient ${observations}. Verify the target Play requirement and review the reported source.` });
   }
   for (const { snapshot, index, code, reason, action } of roomLifecycleReview(snapshots)) {
     if (fixes.length >= MAX_FINDINGS) break;

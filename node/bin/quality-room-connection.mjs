@@ -13,9 +13,10 @@ const REASONS = {
   wrong: "This official RoomClient supplies a literal observationProtocol other than numeric 2.",
   uncertain: "This official RoomClient's effective observationProtocol could not be verified from its options.",
 };
+const CURRENT = { absent: "Omitted (legacy by default)", wrong: "Unsupported literal", uncertain: "Could not verify" };
 const ACTION = "If the target Play host requires Observation v2 or reports ROOM_SDK_UPGRADE_REQUIRED for this requirement, use a compatible browser SDK and set numeric observationProtocol: 2 directly in new RoomClient options after ambiguous spreads and before connect(). "
-  + "Rebuild and redeploy through the authorized workflow, then verify the served bundle and first authorized snapshot in Preview. Guard v2 and browser membership packaging are separate checks. "
-  + "Verify support before switching. For a verified legacy-only host, omit the option.";
+  + "Commit the changes and rerun the same preflight command before rebuilding and redeploying through the authorized workflow. Verify the served bundle and first authorized snapshot in Preview. "
+  + "Guard v2 and browser membership packaging are separate checks. For a verified legacy-only host, omit the option and verify that its legacy observation and acknowledgement requirements are supported.";
 
 function splitOptions(code, start) {
   const stack = [];
@@ -85,7 +86,7 @@ function optionEvidence(snapshot, args) {
   if (first === ")") return "absent";
   if (first !== "{") return "uncertain";
   const object = splitOptions(code, option.lastIndex);
-  if (!object || !/^\s*\)/.test(code.slice(object.end))) return "uncertain";
+  if (!object || !/^\s*,?\s*\)/.test(code.slice(object.end))) return "uncertain";
   return object.fields.reduce((outcome, field) => inspectField(snapshot, field) ?? outcome, "absent");
 }
 
@@ -94,7 +95,9 @@ export function* roomObservationReview(snapshots) {
     for (const { sdk, index, args } of sdkConstructions(snapshot)) {
       if (sdk !== "RoomClient") continue;
       const evidence = optionEvidence(snapshot, args);
-      if (evidence !== "v2") yield { snapshot, index, reason: REASONS[evidence], action: ACTION };
+      if (evidence !== "v2") {
+        yield { snapshot, index, reason: REASONS[evidence], action: ACTION, current: CURRENT[evidence] };
+      }
     }
   }
 }
