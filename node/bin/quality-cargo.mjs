@@ -10,6 +10,7 @@ const FIELD = /^([\w-]+|"[\w-]+"|'[\w-]+')\s*=\s*(\S.*?)\s*$/;
 const SIMPLE_STRING = /^(?:"([^"\\]*)"|'([^']*)')$/;
 const TABLE_KEY = /^(?:[\w-]+|"[^"\\]+"|'[^']+')(?:\s*\.\s*(?:[\w-]+|"[^"\\]+"|'[^']+'))*$/;
 const MAX_DEPTH = 16;
+const MAX_MANIFEST_BYTES = 128 * 1024;
 const REFRESH = "Review the SDK declaration and update Cargo.lock in a trusted checkout. Verify with cargo build --locked and commit both Cargo files.";
 
 function string(value) {
@@ -162,7 +163,7 @@ function verifyLock(wanted, locked, report) {
 }
 
 export function inspectCargo(root, readText, report) {
-  const manifest = readText(root, MANIFEST);
+  const manifest = readText(root, MANIFEST, MAX_MANIFEST_BYTES);
   if (manifest === undefined) return null;
   const wanted = typeof manifest === "string" ? declaration(manifest) : undefined;
   if (wanted === null) return null;

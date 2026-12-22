@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { inspectCargo } from "../bin/quality-cargo.mjs";
+import { inspectSdk } from "../bin/quality-sdk.mjs";
 
 const repo = "https://github.com/RandSeedOrg/RandseedSDK.git";
 const sha = "a".repeat(40);
@@ -70,4 +76,59 @@ test("the Cargo check excludes comments, descriptions, and stale lock entries", 
   assert.deepEqual(inspect(undefined, lock()), { outcome: null, fixes: [] });
   const source = `[package]\ndescription = "Uses ${name}"\n[dependencies]\n# ${name} = { git = "${repo}" }\n`;
   assert.deepEqual(inspect(source, lock()), { outcome: null, fixes: [] });
+});
+
+function project(t, { browser = false } = {}) {
+  const root = mkdtempSync(join(tmpdir(), "randseed-cargo-evidence-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const write = (path, value) => writeFileSync(join(root, path), value);
+  write("Cargo.toml", manifest());
+  mkdirSync(join(root, ".github", "workflows"), { recursive: true });
+  write(".github/workflows/randseed-deploy.yml", "# randseed-workflow-version: 19\n");
+  write("index.html", "<html><head></head></html>");
+  if (browser) {
+    const browserName = "@randseed/game-sdk";
+    const dependencies = { [browserName]: "1.0.0" };
+    write("package.json", JSON.stringify({ dependencies, scripts: { build: "exit 72" } }));
+    const packages = { "": { dependencies }, [`node_modules/${browserName}`]: { version: "1.0.0" } };
+    write("package-lock.json", JSON.stringify({ lockfileVersion: 3, packages }));
+  }
+  return { root, write };
+}
+
+function sdkReport(root, selected = true) {
+  const report = { checks: [], fixes: [] };
+  inspectSdk(root, { manager: "npm", frozen: true }, selected ? { capabilities: ["sdk"] } : null, report);
+  return report;
+}
+
+test("mixed browser and Rust evidence fails closed when one lock is missing or contradictory", t => {
+  const game = project(t, { browser: true });
+  assert.equal(sdkReport(game.root).checks[0].status, "UNVERIFIED");
+  assert.deepEqual(sdkReport(game.root, false).checks, []);
+  assert.equal(sdkReport(game.root, false).fixes[0].file, "Cargo.lock");
+  game.write("Cargo.lock", lock("?branch=main"));
+  assert.equal(sdkReport(game.root).checks[0].status, "FAIL");
+  game.write("Cargo.lock", lock());
+  assert.equal(sdkReport(game.root).checks[0].status, "PASS");
+  rmSync(join(game.root, "Cargo.lock"));
+  game.write("other-lock", lock());
+  symlinkSync("other-lock", join(game.root, "Cargo.lock"));
+  assert.equal(sdkReport(game.root).checks[0].status, "UNVERIFIED");
+});
+
+test("CLI inspection includes actual Cargo lock findings without modifying files", t => {
+  const game = project(t);
+  game.write("Cargo.lock", lock());
+  mkdirSync(join(game.root, "test", "randseed"), { recursive: true });
+  game.write("test/randseed/version-build.test.mjs", "throw new Error('must not run');\n");
+  game.write("randseed.quality.json", JSON.stringify({ version: 1, capabilities: ["sdk"], scenarios: ["version-build"] }));
+  const cli = fileURLToPath(new URL("../bin/randseed.mjs", import.meta.url));
+  const result = spawnSync(process.execPath, [cli, "preflight", "--read-only", "--json"],
+    { cwd: game.root, encoding: "utf8" });
+  assert.equal(result.status, 2, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.ok(report.checks.some(check => check.group === "sdk" && check.code === "SDK_PINS_MATCH"));
+  assert.ok(report.checks.some(check => check.code === "QUALITY_SCENARIO_NOT_RUN"));
+  assert.equal(readFileSync(join(game.root, "Cargo.lock"), "utf8"), lock());
 });

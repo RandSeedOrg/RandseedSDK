@@ -1,5 +1,6 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
+import { inspectCargo } from "./quality-cargo.mjs";
 import { qualityCheck } from "./quality-plan.mjs";
 
 const MANIFEST = "package.json";
@@ -19,15 +20,16 @@ function object(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function readDocument(root, file) {
+function readText(root, file, maxBytes = MAX_JSON_BYTES) {
   const path = join(root, file);
   let fd;
   try {
     const info = lstatSync(path, { throwIfNoEntry: false });
-    if (!info?.isFile() || info.size > MAX_JSON_BYTES) return null;
+    if (!info) return undefined;
+    if (!info.isFile() || info.size > maxBytes) return null;
     fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const stat = fstatSync(fd);
-    if (!stat.isFile() || stat.size > MAX_JSON_BYTES) return null;
+    if (!stat.isFile() || stat.size > maxBytes) return null;
     const buffer = Buffer.alloc(stat.size + 1);
     let offset = 0;
     while (offset < buffer.length) {
@@ -36,13 +38,21 @@ function readDocument(root, file) {
       offset += count;
     }
     if (offset !== stat.size) return null;
-    const source = new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, offset));
-    const data = JSON.parse(source);
-    return object(data) ? { data, source } : null;
+    return new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, offset));
   } catch {
     return null;
   } finally {
     if (fd !== undefined) closeSync(fd);
+  }
+}
+
+function readDocument(root, file) {
+  const source = readText(root, file);
+  try {
+    const data = JSON.parse(source);
+    return object(data) ? { data, source } : null;
+  } catch {
+    return null;
   }
 }
 
@@ -157,14 +167,16 @@ export function inspectSdk(root, plan, quality, report) {
   const lock = npmLock(root, plan);
   if (manifest && lock) inspectDrift(manifest, lock, report);
   const outcomes = inspectPins(manifest, lock, report);
+  const cargoOutcome = inspectCargo(root, readText, report);
+  if (cargoOutcome) outcomes.push(cargoOutcome);
   if (!quality?.capabilities.includes("sdk")) return;
   if (outcomes.includes("FAIL")) {
     qualityCheck(report, "sdk", "FAIL", "SDK_PIN_MISMATCH", "Resolve the reported SDK declaration or lockfile findings.");
   } else if (outcomes.length && outcomes.every(status => status === "PASS")) {
-    qualityCheck(report, "sdk", "PASS", "SDK_PINS_MATCH", "Declared SDK sources match exact versions in the selected npm lockfile. Confirm compatibility separately.");
+    qualityCheck(report, "sdk", "PASS", "SDK_PINS_MATCH", "Declared SDK sources match exact versions or commits in the supported lockfiles. Confirm compatibility separately.");
   } else {
     qualityCheck(report, "sdk", "UNVERIFIED", "SDK_PIN_EVIDENCE_UNAVAILABLE",
-      "A readable declaration and selected npm v2 or v3 lockfile are required to verify the pins.",
+      "Readable declarations and supported npm or Cargo lockfiles are required to verify the SDK identities.",
       "Review the declared SDKs and the selected package manager's lockfile. Verify pins manually when this lockfile is unsupported.");
   }
 }
