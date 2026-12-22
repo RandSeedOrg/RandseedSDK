@@ -39,6 +39,9 @@ Select only needed capabilities.
 - Room entry. Auto-join only an explicitly shared room after authorization.
   For separate tables or duels, connect after the player chooses to join.
   Set numeric observationProtocol: 2 on RoomClient for verified v2 targets.
+  Optionally record the verified target in randseed.quality.json using
+  targetObservationProtocol: 2 for v2 or 1 for legacy v1. Omit the RoomClient
+  observationProtocol option for verified v1 hosts. Fix conflicting code.
 - Room readiness. Wait for connected status and an authoritative snapshot after
   joining or reconnecting. Warm only prepares a container. Disconnect on exit.
   Discard old connection events, verify matching applied action receipts, and

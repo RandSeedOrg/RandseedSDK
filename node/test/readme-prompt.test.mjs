@@ -125,10 +125,27 @@ test("the Room observation guide requires action before accepting local evidence
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
   assert.match(prompt, /Review all warnings\. Room observation UNVERIFIED blocks acceptance\. Address the source fix and rerun/);
   const quality = readFileSync(new URL("protocol/quality/README.md", repository), "utf8").replace(/\s+/g, " ");
-  assert.match(quality, /ROOM_OBSERVATION_TARGET_UNVERIFIED.*status `UNVERIFIED` in build and read-only mode.*exits 2 if no check fails/);
-  assert.match(quality, /SOURCE_ROOM_OBSERVATION_REVIEW.*file and constructor line/);
+  assert.match(quality, /Both build and read-only mode report declared target evidence/);
+  assert.match(quality, /ROOM_OBSERVATION_TARGET_UNVERIFIED` \| `UNVERIFIED` and exit 2 if no check fails/);
+  assert.match(quality, /SOURCE_ROOM_OBSERVATION_REVIEW.*reported file and constructor line/);
   assert.match(quality, /Commit the fix and rerun the same preflight/);
-  assert.match(quality, /exit 0.*covers the selected local checks.*Confirm the target Play version.*in authorized Preview/);
+  assert.match(quality, /PASS` for the inspected local constructor options.*Use authorized Preview to verify the served bundle/);
+});
+
+test("Room Observation target declarations use exact numeric examples", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /verified target in randseed\.quality\.json using targetObservationProtocol: 2 for v2 or 1 for legacy v1/);
+  assert.match(prompt, /Omit the RoomClient observationProtocol option for verified v1 hosts\. Fix conflicting code/);
+  const guide = readFileSync(new URL("protocol/quality/README.md", repository), "utf8");
+  const examples = [...guide.matchAll(/\x60(\{"version":1,"targetObservationProtocol":[12]\})\x60/g)];
+  assert.deepEqual(examples.map(([, source]) => JSON.parse(source)), [
+    { version: 1, targetObservationProtocol: 2 },
+    { version: 1, targetObservationProtocol: 1 },
+  ]);
+  const text = guide.replace(/\s+/g, " ");
+  assert.match(text, /ROOM_OBSERVATION_TARGET_MISMATCH` \| `FAIL` and exit 1 for a proven conflict/);
+  assert.match(text, /Without a declaration, preflight still reports `ROOM_OBSERVATION_TARGET_UNVERIFIED`/);
+  assert.match(text, /local gameplay remains unverified/i);
 });
 
 test("the prompt and guide describe supported optional Room profile fields", () => {

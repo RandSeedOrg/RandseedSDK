@@ -108,25 +108,42 @@ packaging, and Guard v2 action validation.
 
 ### Resolve unverified Room Observation evidence
 
-When preflight recognizes an official `RoomClient` constructor and cannot
-establish an effective numeric `2`, it reports
-`ROOM_OBSERVATION_TARGET_UNVERIFIED` with status `UNVERIFIED` in build and
-read-only mode. The local command exits 2 if no check fails. Open Room and
-Matchmaking use the same source check. CLI `0.1.0` does not include this
-check. Use the reviewed candidate described above until it is released.
+Once you have verified the target Play Worker's protocol, you can record it
+in the top-level `targetObservationProtocol` field in the game root's
+`randseed.quality.json`. Use the JSON number `2` or `1`.
 
-Open the `SOURCE_ROOM_OBSERVATION_REVIEW` fix and inspect the reported
-file and constructor line for the missing, wrong or indeterminate option.
-For a verified v2 target, set numeric `observationProtocol: 2` in the actual
-constructor options. If an unresolved spread follows it, inspect the spread
-or move the verified value after it. Commit the fix and rerun the same
-preflight. For a verified legacy v1 host, preserve the compatible ACK path
-and record target evidence with the local unverified result.
+- For v2, use `{"version":1,"targetObservationProtocol":2}`. Set numeric
+  `observationProtocol: 2` in the actual `new RoomClient({...})` options
+  after any spread that could override it.
+- For a verified legacy v1 host with first-observation ACK support, use
+  `{"version":1,"targetObservationProtocol":1}`. Omit the
+  `observationProtocol` constructor option entirely.
 
-An exit 0 after resolving the source option covers the selected local checks.
-Confirm the target Play version and the game's served bundle in authorized
-Preview. Verify Match, the first authoritative snapshot, and fresh input
-readiness after reconnect before accepting Room play.
+Keep the declaration tied to the verified host while correcting the game.
+The declaration selects the local check. The browser uses its own constructor options.
+Add the field to your existing version 1 gameplay plan if you already have
+one. A file with only `version` and the field above checks the constructor
+without running gameplay scenarios. Local gameplay remains unverified.
+
+Both build and read-only mode report declared target evidence. Open Room
+and Matchmaking use the same check.
+
+| Code | Meaning |
+| --- | --- |
+| `ROOM_OBSERVATION_TARGET_MATCH` | `PASS` for the inspected local constructor options. Exit 0 requires the other selected checks to pass. |
+| `ROOM_OBSERVATION_TARGET_MISMATCH` | `FAIL` and exit 1 for a proven conflict, such as omitting the option for a v2 target or setting `2` for a legacy v1 target. A proven conflict takes precedence over uncertain sources. |
+| `ROOM_OBSERVATION_TARGET_UNVERIFIED` | `UNVERIFIED` and exit 2 if no check fails. The scan could not find an official constructor or prove its effective options. |
+
+Without a declaration, preflight still reports
+`ROOM_OBSERVATION_TARGET_UNVERIFIED` when it recognizes an official
+`RoomClient` and cannot establish an effective numeric `2`. CLI `0.1.0`
+lacks this check. Use the reviewed candidate described above until release.
+
+Follow the `SOURCE_ROOM_OBSERVATION_REVIEW` fix. Inspect the reported file
+and constructor line when available. Correct the option on the actual
+client or resolve how dynamic options reach it. Commit the fix and rerun
+the same preflight. Use authorized Preview to verify the served bundle,
+Play version, Match, first authoritative snapshot and readiness after reconnect.
 
 ## Display public Room profiles
 
@@ -169,7 +186,7 @@ exit status by itself.
 | `SOURCE_ROOM_CLOCK_REVIEW` | When code mixes host samples with elapsed time, check for duplicate time deductions after a missing sample and refresh visible clock projections after ordinary ticks. |
 | `SOURCE_ROOM_SETTLEMENT_REVIEW` | When a final tick queues settlement, confirm the work survives restart without a later tick. Retry a failed write and verify each result and score effect applies once. |
 | `SOURCE_ROOM_RECONNECT_REVIEW` | When separate connection and snapshot callbacks drive readiness, verify both arrival orders, rejection of stale callbacks, and terminal rendering while input stays locked. |
-| `SOURCE_ROOM_OBSERVATION_REVIEW` | The constructor option looks missing, differs from numeric `2`, or cannot be determined from bounded source. Follow [the observation evidence check](#resolve-unverified-room-observation-evidence). |
+| `SOURCE_ROOM_OBSERVATION_REVIEW` | The constructor option conflicts with the declared target or remains uncertain. Without a declaration, missing or unresolved numeric `2` evidence also needs review. Follow [the observation evidence check](#resolve-unverified-room-observation-evidence). |
 | `SOURCE_ROOM_CONNECTION_REVIEW` | Review whether the intended entry reaches `connect()`, keeps input disabled until connected with a fresh snapshot, and cleans up the old client. A source finding cannot determine the game's desired admission policy. |
 | `SOURCE_ROOM_ONLINE_REVIEW` | Check that the displayed online roster and count come from the current Room. Keep locally synthesized rows, profile placeholders and assigned seats out of the count. |
 | `SOURCE_ROOM_PROFILE_REVIEW` | Review how a Room game reads and displays public roster fields. Remove direct SDK requests to the retired `player.getProfile` in any game. Use a safe fallback outside Rooms. Source warnings leave live UI evidence unverified. See [profile verification](#display-public-room-profiles). |
@@ -206,6 +223,8 @@ scenarios for a game with persistence.
 ```
 
 - `version` must be `1`. Use a regular JSON file of at most 16 KiB.
+- `targetObservationProtocol` is optional. Follow the
+  [target declaration guide](#resolve-unverified-room-observation-evidence).
 - `capabilities` is a unique list of applicable names. Use `[]` for none.
 - `scenarios` is a nonempty unique list of scenario IDs from the table below.
   Every selected scenario is required. Use regular files and directories at
