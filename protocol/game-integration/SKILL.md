@@ -17,6 +17,8 @@ use its reference docs and verify the resolved artifacts and target host.
 
 For the browser, use the npm `@randseed/game-sdk` resolved by the game. For
 Node.js servers, follow the [Git installation and migration guide](../../node/README.md#install-from-github).
+For installation or upgrade, discover and review the exact Git commit before
+running npm. Install only that reviewed revision.
 Check that the game lockfile resolves `@randseed/server-sdk` to the public
 RandseedSDK repository root and verify the full Git commit recorded in the
 lockfile, installed APIs and CLI. A docs revision, branch name, package version

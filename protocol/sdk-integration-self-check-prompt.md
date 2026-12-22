@@ -8,11 +8,14 @@
 > Integration skill for its resolved SDKs. Use Node.js/TypeScript or Rust for a
 > new game server. Go, .NET/C#, and C++ are **To be supported**. Audit existing
 > integrations read-only against their actual artifacts and host. In Implement
-> mode, install or intentionally update the Node Server SDK from the official
-> RandSeedOrg/RandseedSDK Git root. If the Node Server SDK lacks a required
-> capability, review the exact commit resolved in the lockfile, rebuild, and
-> verify installed and packaged server support. Use the locked install for
-> verification. For Rust, verify Cargo.lock and use a locked Cargo build.
+> mode, for a Node Server SDK install or intentional update, discover a candidate
+> from the official RandSeedOrg/RandseedSDK Git root without executing it.
+> Review the exact commit before npm installation. Install only that full
+> reviewed SHA and verify the lockfile records the same full commit SHA. If the
+> Node Server SDK lacks a required capability, review the replacement before
+> installing it, rebuild, and verify installed and packaged server support.
+> Use the reviewed lock for verification. For Rust, verify Cargo.lock and
+> use a locked Cargo build.
 > If you cannot access linked docs, the game repository or artifacts, a shell,
 > or the target host, continue with available evidence. Mark only affected
 > checks `UNVERIFIED`, identify what is missing, and give the next step. Require
@@ -177,10 +180,11 @@ check in the [game data integration guide](./game-data-integration.md#required-p
 - If a Node game uses the registry package, has an incompatible lockfile, or
   lacks a required SDK capability, follow the
   [Git migration steps](../node/README.md#install-from-github) in Implement mode.
-  Review the exact Git commit in the lockfile after installing or
-  intentionally updating the official Git dependency. Run `npm ci`,
-  rebuild the server bundle, and verify installed and packaged server
-  support. Run all three local Room preflight commands
+  Review the exact official Git commit before installing or intentionally
+  updating the dependency. Install that full SHA and verify the lockfile
+  matches. Run `npm ci` with the reviewed lock, rebuild the server bundle,
+  and verify installed and packaged server support. Run all three local Room
+  preflight commands
   even if target-host evidence is unavailable. In Audit mode, report the
   findings without editing. Report verified mismatches as `FAIL` and missing
   evidence as `UNVERIFIED`.

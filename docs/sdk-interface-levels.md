@@ -18,11 +18,12 @@ game needs to implement.
   declaration and runtime behavior through the target Player Shell. Updating
   the platform or registry does not upgrade a deployed game bundle.
 - **Node.js/TypeScript server** uses `@randseed/server-sdk` from the root of
-  this public Git repository. Use the default branch for a new install or a
-  reviewed exact commit for an explicitly pinned integration. The private
-  root package's version is a placeholder. Verify the official Git source
-  and full resolved revision in the lockfile, then confirm the built ESM
-  entrypoint and declarations. [Node.js install guide](../node/README.md#install-from-github)
+  this public Git repository. Discover a candidate on the default branch and
+  review the exact commit before any install or update. Use its full SHA for
+  the install. For existing default-branch declarations, verify the matching
+  official source and exact commit in the lockfile before a locked build.
+  The private root package's version is a placeholder. Confirm the built
+  ESM entrypoint and declarations. [Node.js install guide](../node/README.md#install-from-github)
 - **Rust server** uses the `randseed-game-sdk` crate. Use the official Git
   dependency on the default branch or specify a reviewed full revision.
   Commit the exact resolved source in Cargo.lock and verify the packaged
@@ -166,8 +167,9 @@ Use business idempotency for irreversible operations.
 | Supplied quality sample and `kit.mjs` | **Optional** examples and test doubles. With selected scenarios, bind counted assertions to the actual game and substitute local fixtures for external dependencies. | Using the sample adapter leaves successful assertions `UNVERIFIED` with `QUALITY_SCENARIO_SAMPLE_ONLY`. Kit helpers are compatible with actual game tests. Assertion failures still fail. |
 
 From a game with the Git Server SDK installed, run
-`./node_modules/.bin/randseed preflight --help`. Use a separate trusted SDK
-checkout or a temporary Git install for games without a Node server. See the
+`./node_modules/.bin/randseed preflight --help`. Before standalone CLI
+publication, use a separate reviewed SDK checkout for games without a Node
+server. See the
 [CLI and exit codes](../README.md#deployment-preflight) and the
 [quality plan and scenario guide](../protocol/quality/README.md).
 The plan and callback are CLI contracts. They do not add an SDK runtime API.

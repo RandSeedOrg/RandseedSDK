@@ -146,6 +146,17 @@ test("both prompts guide SDK upgrades, Guard v2 checks, and limited access", () 
   }
 });
 
+test("linked guides also require review before npm installation or update", () => {
+  const read = path => readFileSync(new URL(path, repository), "utf8").replace(/\s+/g, " ");
+  const selfCheck = read("protocol/sdk-integration-self-check-prompt.md");
+  assert.match(selfCheck, /Review the exact commit before npm installation.*Install only that full > reviewed SHA/);
+  assert.match(selfCheck, /Review the exact official Git commit before installing or intentionally updating/);
+  const inventory = read("docs/sdk-interface-levels.md");
+  assert.match(inventory, /review the exact commit before any install or update.*Use its full SHA for the install/);
+  assert.match(inventory, /existing default-branch declarations, verify the matching official source and exact commit in the lockfile/);
+  assert.match(read("protocol/game-integration/SKILL.md"), /discover and review the exact Git commit before running npm/);
+});
+
 test("both prompts carry the document channel prerequisites and artifact check", () => {
   const selfCheck = readFileSync(new URL("protocol/sdk-integration-self-check-prompt.md", repository), "utf8");
   const quote = selfCheck.match(/^> .+(?:\r?\n> .+)*/m)?.[0];
