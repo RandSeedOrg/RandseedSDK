@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { inspectQuality } from "../bin/quality-plan.mjs";
 
 const cli = fileURLToPath(new URL("../bin/randseed.mjs", import.meta.url));
 const configPath = "randseed.quality.json";
@@ -70,6 +71,40 @@ test("quality inspection rejects invalid schema and redacts supplied values", t 
   }
   game.write(configPath, " ".repeat(16 * 1024) + JSON.stringify(config));
   assert.ok(game.run(1, "--read-only", "--json").checks.some(check => check.code === "QUALITY_CONFIG_INVALID"));
+});
+
+test("allows a target-only declaration or a complete quality plan with a numeric target", t => {
+  const game = fixture(t);
+  for (const targetObservationProtocol of [1, 2]) {
+    game.config({ version: 1, targetObservationProtocol });
+    const report = { checks: [], fixes: [] };
+    const quality = inspectQuality(game.cwd, report);
+    assert.equal(quality.targetObservationProtocol, targetObservationProtocol);
+    assert.deepEqual(quality.capabilities, []);
+    assert.deepEqual(quality.scenarios, []);
+    assert.ok(report.checks.some(check => check.status === "N/A" && check.code === "QUALITY_NOT_CONFIGURED"));
+
+    game.config({ ...config, targetObservationProtocol });
+    const checks = { checks: [], fixes: [] };
+    assert.deepEqual(inspectQuality(game.cwd, checks).scenarios, ["cold-start"]);
+    assert.ok(!checks.checks.some(check => check.code === "QUALITY_NOT_CONFIGURED"));
+  }
+});
+
+test("rejects invalid targets and incomplete plans even when a target is present", t => {
+  const game = fixture(t);
+  for (const value of [
+    ...[null, 0, 3, "1", "2", true, []].map(targetObservationProtocol => ({ version: 1, targetObservationProtocol })),
+    { version: 1, targetObservationProtocol: 1, capabilities: [] },
+    { version: 1, targetObservationProtocol: 2, scenarios: ["cold-start"] },
+    { version: 1, targetObservationProtocol: 1, room: {} },
+    { ...config, targetObservationProtocol: 2, scenarios: [] },
+  ]) {
+    game.config(value);
+    const report = { checks: [], fixes: [] };
+    assert.equal(inspectQuality(game.cwd, report), null);
+    assert.ok(report.checks.some(check => check.code === "QUALITY_CONFIG_INVALID"));
+  }
 });
 
 test("read-only inspects Room settings and scenario presence without running code", t => {
