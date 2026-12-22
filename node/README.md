@@ -11,27 +11,35 @@ depends on them.
 
 ## Install from GitHub
 
-Install `@randseed/server-sdk` from the default branch of the public
-RandseedSDK Git repository and review the exact commit resolved by npm.
-The root package contains the
-Node.js SDK, including its ESM entry point and TypeScript declarations.
-Use the separate `@randseed/game-sdk` npm package for browser code.
-
-Run this from your game server project for a new install or to replace a
-registry install or outdated Git reference. For a later intentional
-default-branch refresh, run `npm update @randseed/server-sdk --no-audit --no-fund`.
+Discover the candidate from the official RandseedSDK default branch without
+running its code. The root Git package is `@randseed/server-sdk`. Use the
+separate `@randseed/game-sdk` npm package for browser code.
 
 ```sh
-npm install --save-exact 'git+https://github.com/RandSeedOrg/RandseedSDK.git' --no-audit --no-fund
+sdk_sha=
+sdk_dir="$(mktemp -d)" &&
+  git clone --no-checkout --single-branch --branch main https://github.com/RandSeedOrg/RandseedSDK.git "$sdk_dir" &&
+  sdk_sha="$(git -C "$sdk_dir" rev-parse --verify 'refs/remotes/origin/main^{commit}')" &&
+  printf '%s\n' "$sdk_sha"
 ```
 
-After installing or updating, verify the official repository and exact
-resolved commit in the game lockfile. npm can normalize the manifest
-declaration to `github:RandSeedOrg/RandseedSDK` and record a Git SSH URL
-with the resolved commit in the lockfile. Verify that transport is available
-in CI. Commit the manifest and reviewed lockfile together, then use `npm ci`
-for ordinary locked builds. An explicitly pinned integration can use a full
-reviewed commit in the Git reference.
+Stop to review the exact commit's source, package.json, prepare and build
+scripts, package-lock.json, and dependencies. Use Git to inspect those files
+without running them. If discovery fails or review evidence is missing, stop.
+After review, keep the same shell and run from your game server project.
+
+```sh
+test -n "${sdk_dir:-}" && test -n "${sdk_sha:-}" &&
+  test "$(git -C "$sdk_dir" rev-parse --verify 'HEAD^{commit}')" = "$sdk_sha" &&
+  npm install --save-exact "git+https://github.com/RandSeedOrg/RandseedSDK.git#${sdk_sha}" --no-audit --no-fund
+```
+
+The install can run the reviewed Git package's prepare and build scripts.
+Verify the game lockfile records the official repository and the same
+full SHA. npm can represent that lock as a Git SSH URL. Verify that transport
+in CI. Commit the manifest and lockfile together, then use `npm ci` for
+ordinary builds of that reviewed lock. For intentional updates, repeat the
+discovery and review before installing the new exact commit.
 
 The private root package's `0.0.0-git` version is a metadata placeholder.
 Different sources or commits can report the same version. Treat the skill

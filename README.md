@@ -75,6 +75,20 @@ For changes that are not merged or released, main may lack the quality
 checks described here. Use a trusted checkout of the reviewed candidate
 and its matching docs, and record its commit.
 
+In Implement mode, discover the official Git SDK candidate in a separate
+directory before installing or refreshing the Node Server SDK, or before
+preparing a local CLI checkout. This step fetches source without running it.
+  sdk_sha=
+  sdk_dir="$(mktemp -d)" &&
+    git clone --no-checkout --single-branch --branch main https://github.com/RandSeedOrg/RandseedSDK.git "$sdk_dir" &&
+    sdk_sha="$(git -C "$sdk_dir" rev-parse --verify 'refs/remotes/origin/main^{commit}')" &&
+    printf '%s\n' "$sdk_sha"
+Stop here to review that exact commit's source, package.json, prepare and
+build scripts, package-lock.json, and dependencies. Use git show to inspect
+the commit without executing it. Continue only once that commit is reviewed.
+Keep sdk_dir and sdk_sha in the same shell. If any step fails or review
+evidence is missing, stop and report UNVERIFIED.
+
 Declare only the capabilities the game needs. A static game can ship a browser
 export with no room or server. Add Room for authoritative multiplayer,
 persistence for promised durable data, purchases when explicitly required,
@@ -102,15 +116,18 @@ game uses that SDK or server technology.
   explicitly selected local preview.
   Room and Agent can start independently. Shell-assisted Room session renewal
   requires a connected RuntimeClient for the same game with room.refreshSession.
-- Node. In Implement mode for a Node backend, use the official Git Server SDK.
-  For an npm project, run npm install --save-exact 'git+https://github.com/RandSeedOrg/RandseedSDK.git' --no-audit --no-fund
-  from the server project. Confirm that npm's lockfile resolves the official
-  RandSeedOrg/RandseedSDK Git root to a full commit SHA. Review and record
-  that commit, commit package.json and the lockfile together, and use npm ci
-  in normal validation. For an intentional default-branch refresh, run
-  npm update @randseed/server-sdk --no-audit --no-fund and verify the resulting
-  commit. If the Node Server SDK lacks a required capability, verify the
-  replacement commit, rebuild, and verify installed and packaged support.
+- Node. In Implement mode for a Node backend, install only the exact commit
+  reviewed above. From the game server project in the same shell, run:
+  test -n "${sdk_dir:-}" && test -n "${sdk_sha:-}" &&
+    test "$(git -C "$sdk_dir" rev-parse --verify 'HEAD^{commit}')" = "$sdk_sha" &&
+    npm install --save-exact "git+https://github.com/RandSeedOrg/RandseedSDK.git#${sdk_sha}" --no-audit --no-fund
+  The install can execute the reviewed package's prepare and build scripts.
+  Confirm the lockfile resolves the official Git root to that same full commit SHA.
+  Commit package.json and the lockfile together and use npm ci for normal
+  validation of the reviewed lock. For an intentional update, discover and
+  review the next commit before rerunning the install command with that SHA.
+  If the Node Server SDK lacks a required capability, verify the replacement
+  commit, rebuild, and verify installed and packaged support.
 - Rust. Verify the randseed-game-sdk Git identity in Cargo.lock, then build
   the server executable with cargo build --locked. Check the packaged
   entrypoint and run local Room checks separately when applicable.
@@ -124,10 +141,16 @@ Check deployment from the game repository, even if the editor preview works.
   ./node_modules/.bin/randseed preflight. After an official public release of
   the standalone CLI, verify the registry release, then use
   npx --yes @randseed/cli@latest preflight where appropriate. The first npx run
-  can download the CLI. Before the standalone release, use a reviewed checkout
-  or install the CLI into a temporary directory, keeping the game dependencies
-  unchanged. From the game root, run:
-  sdk_dir="$(mktemp -d)" && npm install --prefix "$sdk_dir" --no-save --no-audit --no-fund 'git+https://github.com/RandSeedOrg/RandseedSDK.git' && "$sdk_dir/node_modules/.bin/randseed" preflight
+  can download the CLI. Before the standalone release, use the same reviewed
+  Git checkout without installing the Server SDK in the game. Once review
+  is complete, run this from the game root in the same shell:
+  test -n "${sdk_dir:-}" && test -n "${sdk_sha:-}" &&
+    test "$(git -C "$sdk_dir" rev-parse --verify 'HEAD^{commit}')" = "$sdk_sha" &&
+    git -C "$sdk_dir" checkout --detach "$sdk_sha" &&
+    sdk_status="$(git -C "$sdk_dir" status --porcelain)" && test -z "$sdk_status" &&
+    npm --prefix "$sdk_dir" ci --ignore-scripts &&
+    npm --prefix "$sdk_dir" run build &&
+    node "$sdk_dir/node/bin/randseed.mjs" preflight
   In Audit mode, use only an already available trusted local CLI and add
   --read-only to inspect current files. Use --json for a structured report.
   Use existing evidence. Do not install dependencies, run builds, start
@@ -275,14 +298,19 @@ from the root of a trusted game repository.
 ./node_modules/.bin/randseed preflight
 ```
 
-Before installing game dependencies, use a reviewed checkout's
-`node/bin/randseed.mjs` or use the Git SDK in a separate temporary prefix.
-From the game root:
+Before installing game dependencies, use a separate SDK checkout. Follow
+the [discovery and review steps](./node/README.md#install-from-github) to
+set `sdk_dir` and `sdk_sha` without executing unreviewed code. Once that
+commit is reviewed, run from the game root in the same shell.
 
 ```sh
-sdk_dir="$(mktemp -d)" &&
-  npm install --prefix "$sdk_dir" --no-save --no-audit --no-fund 'git+https://github.com/RandSeedOrg/RandseedSDK.git' &&
-  "$sdk_dir/node_modules/.bin/randseed" preflight
+test -n "${sdk_dir:-}" && test -n "${sdk_sha:-}" &&
+  test "$(git -C "$sdk_dir" rev-parse --verify 'HEAD^{commit}')" = "$sdk_sha" &&
+  git -C "$sdk_dir" checkout --detach "$sdk_sha" &&
+  sdk_status="$(git -C "$sdk_dir" status --porcelain)" && test -z "$sdk_status" &&
+  npm --prefix "$sdk_dir" ci --ignore-scripts &&
+  npm --prefix "$sdk_dir" run build &&
+  node "$sdk_dir/node/bin/randseed.mjs" preflight
 ```
 
 After an official public release of the standalone package, you can also
