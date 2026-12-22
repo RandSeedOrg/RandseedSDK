@@ -3,6 +3,7 @@ import { join, posix } from "node:path";
 import { scanRoom } from "./quality-room-source.mjs";
 import { createLinks } from "./quality-source-links.mjs";
 import { roomProfileReview } from "./quality-profile-source.mjs";
+import { roomObservationReview } from "./quality-room-connection.mjs";
 import { reviewRoomSource } from "./quality-review-source.mjs";
 
 const MAX_ENTRIES = 4_000;
@@ -192,6 +193,11 @@ export function inspectSource(root, plan, report) {
   }
   const follow = createLinks(snapshots);
   const fixes = [];
+  for (const { snapshot, index, reason, action } of roomObservationReview(snapshots)) {
+    if (fixes.length >= MAX_FINDINGS) break;
+    fixes.push({ kind: "warning", code: "SOURCE_ROOM_OBSERVATION_REVIEW", file: snapshot.file,
+      line: lineAt(snapshot.source, index), reason, action });
+  }
   for (const snapshot of snapshots) {
     if (fixes.length >= MAX_FINDINGS) break;
     scanFile(snapshot, plan, fixes, follow);

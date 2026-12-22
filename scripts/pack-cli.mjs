@@ -12,7 +12,7 @@ const ARCHIVE = "randseed-cli.tgz";
 const BIN = [
   "deploy-artifacts", "deploy-fixes", "deploy-peer", "deploy-plan", "deploy-room-membership", "deploy-room-modules", "deploy-run",
   "quality-cargo", "quality-guidance", "quality-plan", "quality-profile-source", "quality-review-source", "quality-room-source",
-  "quality-room-worker", "quality-room", "quality-run", "quality-sdk",
+  "quality-room-connection", "quality-room-worker", "quality-room", "quality-run", "quality-sdk",
   "quality-source-links", "quality-source", "quality-worker", "randseed", "room-check",
 ].map(name => `node/bin/${name}.mjs`);
 const DIST = [

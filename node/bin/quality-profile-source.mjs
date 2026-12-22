@@ -53,19 +53,29 @@ function shadowedBindings(code) {
   return names;
 }
 
-function sdkUses(snapshot) {
+export function* sdkConstructions(snapshot) {
+  if (MOCK.test(snapshot.file)) return;
   const { code } = snapshot;
   const { names, namespaces } = sdkBindings(snapshot);
-  if (!names.size && !namespaces.size) return {};
+  if (!names.size && !namespaces.size) return;
   const shadowed = shadowedBindings(code);
-  let room;
-  const runtimes = new Map();
   for (const match of boundedMatches(code, CONSTRUCT)) {
     const [, variable, binding, member] = match;
     if (shadowed.has(binding)) continue;
     const sdk = member ? namespaces.has(binding) && member : names.get(binding);
-    if (sdk === "RoomClient") room ??= match.index;
-    if (sdk === "RuntimeClient" && shadowed.get(variable) === 1) runtimes.set(variable, match.index);
+    if (sdk === "RoomClient" || sdk === "RuntimeClient") {
+      yield { sdk, index: match.index, args: match.index + match[0].length,
+        variable: shadowed.get(variable) === 1 ? variable : undefined };
+    }
+  }
+}
+
+function sdkUses(snapshot) {
+  let room;
+  const runtimes = new Map();
+  for (const { sdk, index, variable } of sdkConstructions(snapshot)) {
+    if (sdk === "RoomClient") room ??= index;
+    if (sdk === "RuntimeClient" && variable) runtimes.set(variable, index);
   }
   return { room, retired: retiredRequest(snapshot, runtimes) };
 }
