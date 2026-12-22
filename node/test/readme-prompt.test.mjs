@@ -11,6 +11,7 @@ const docPaths = [
   "protocol/game-data-v1.md",
   "docs/sdk-interface-levels.md",
   "protocol/room-preflight.md",
+  "protocol/quality/README.md",
 ];
 const browserDocs = "https://registry.npmjs.org/@randseed%2fgame-sdk";
 
@@ -63,6 +64,15 @@ test("the README prompt includes v19 browser rules and clean lockfile repair", (
   assert.match(prompt, /includes bundled dependencies and the browser SDK/);
   assert.match(prompt, /clean checkout without node_modules.*npm install --package-lock-only --ignore-scripts.*run npm ci/);
   assert.match(prompt, /In Audit mode, review existing results and artifacts/);
+});
+
+test("the README prompt asks for actual local scenario evidence when configured", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /offline source and npm warnings.*before installing game dependencies/);
+  assert.match(prompt, /randseed\.quality\.json.*counted assertions to the game's implementation/);
+  assert.match(prompt, /synthetic data and offline doubles/);
+  assert.match(prompt, /missing, skipped or assertion-free coverage UNVERIFIED/);
+  assert.match(prompt, /Verify production dependencies and the target host separately/);
 });
 
 test("both prompts guide SDK upgrades, Guard v2 checks, and limited access", () => {

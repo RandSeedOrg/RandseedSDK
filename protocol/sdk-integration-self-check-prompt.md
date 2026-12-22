@@ -39,6 +39,12 @@
 > Keep dependent controls unavailable if the capability is missing or
 > unverified, or if a request returns CAPABILITY_UNAVAILABLE.
 > Treat HOST_UNAVAILABLE as a live connection failure.
+> In Audit mode, run the reviewed deployment CLI with --read-only for offline
+> source and npm warnings. In Implement mode, run randseed preflight on
+> trusted committed HEAD. If local gameplay checks are selected in
+> randseed.quality.json, bind scenarios to actual game behavior with counted
+> assertions and synthetic data. Mark skipped or assertion-free local
+> scenarios UNVERIFIED. Verify the target host separately.
 > Report the release workflow's browser artifact scan on production output
 > separately from the build and local Room checks. Classify the interfaces as
 > required, recommended, or optional
@@ -47,7 +53,8 @@
 > Block acceptance when an applicable required check fails or lacks evidence.
 > Reconcile uncertain actions before retrying.
 
-Open the [integration skill](./game-integration/SKILL.md) and
+Open the [integration skill](./game-integration/SKILL.md),
+[game quality preflight](./quality/README.md), and
 [Room preflight](./room-preflight.md) for the exact steps.
 
 Use this part when asked to integrate the current game with applicable RandSeed

@@ -100,6 +100,14 @@ Check deployment from the game repository, even if the editor preview works.
   SDK checkout to Node. In Audit mode, add --read-only to inspect current
   files. In Audit mode, use existing evidence. Do not install dependencies,
   run builds, start servers or run state-changing tests.
+- Use offline source and npm warnings to locate likely issues even before
+  installing game dependencies. Keep advisory findings separate from verified
+  build and artifact outcomes. For local gameplay checks, opt in with a
+  committed version 1 randseed.quality.json. Select applicable scenarios and
+  bind counted assertions to the game's implementation. Use synthetic data
+  and offline doubles for external services. Record evidence for each scenario
+  and mark missing, skipped or assertion-free coverage UNVERIFIED. Verify
+  production dependencies and the target host separately.
 - Use reported fixes to identify what to change. Distinguish confirmed
   failures, warnings, and skipped checks. Verify peer dependency suggestions
   against package requirements, update the package and lockfile together,
@@ -201,6 +209,7 @@ Server Room Host HTTP API — https://raw.githubusercontent.com/RandSeedOrg/Rand
 Server Game Data API — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/game-data-v1.md
 SDK interface inventory — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/docs/sdk-interface-levels.md
 Room preflight — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/room-preflight.md
+Game quality preflight — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/quality/README.md
 ```
 
 ## Deployment preflight
@@ -226,6 +235,17 @@ Before installing game dependencies, invoke the same command from the game root 
 - `--read-only` uses Node.js 20+ to inspect current files without running game
   scripts. `--build` is an alias for the default and conflicts with
   `--read-only`.
+- Both modes report advisory source and dependency findings, even without a
+  game quality plan. For example, `WARNING src/main.js:2 (SOURCE_SHELL_ESCAPE)`
+  points to direct window access and suggests the browser SDK host connection.
+  The final v19 artifact check still applies. Source hints and preliminary npm
+  lock checks can help before a build and do not change the exit status by themselves.
+- To add local gameplay evidence, follow the [game quality guide](./protocol/quality/README.md).
+  A committed `randseed.quality.json` selects required scenarios after a
+  verified build and can request a synthetic Room probe for a supported Node
+  package. Run only trusted code with synthetic inputs and local fakes.
+  Without a plan the existing deployment exit behavior applies and local
+  gameplay remains unverified.
 - The report distinguishes confirmed failures, warnings and skipped checks.
   Fixes identify the file and, when supported by the evidence, the field,
   current value, required value or range, and a suggested replacement.
@@ -246,8 +266,9 @@ Before installing game dependencies, invoke the same command from the game root 
 - `--json` returns `scope` (`inspect` or `build`), `revision` (commit SHA or
   `null`), `checks` and `fixes`. Checks have `stage`, `status` (`PASS`, `FAIL`,
   `UNVERIFIED` or `N/A`), `code` and `message`. Fixes have `kind` (`error` or
-  `warning`), `code`, `file`, `reason` and `action`, plus any of `field`,
-  `current`, `required` and `suggested` that apply.
+  `warning`), `code`, `file`, `reason` and `action`, plus any of `line`, `field`,
+  `current`, `required` and `suggested` that apply. Quality checks add a `group`.
+  Scenario execution can include a test `file` and `assertions` count.
 - Exit `0` means the selected checks passed or were inapplicable. Exit `1`
   means a check failed. Exit `2` means invalid usage or missing evidence
   when no check failed. Missing or unsupported workflows, unavailable tools
@@ -256,10 +277,28 @@ Before installing game dependencies, invoke the same command from the game root 
 
 If your SDK revision lacks the CLI, follow the workflow checks in the
 integration prompt. Verify startup in the declared runtime separately.
-For Room games, run `randseed-room` against a separately started local
-server and verify host behavior in an authorized Preview. See
+For Room games, use `randseed-room` with a separately started local server
+when automatic local evidence is unavailable. Verify host behavior in an
+authorized Preview. See
 [fixed runtimes](./protocol/server-sdk-reference.md#supported-server-languages--fixed-runtimes)
 and [Room preflight](./protocol/room-preflight.md).
+
+For a minimal selected `cold-start` scenario, save a default export in
+`test/randseed/cold-start.test.mjs`. Bind `createBalance` to your real
+balance code and use synthetic storage from the guide's sample kit. Complete
+each scenario within 15 seconds.
+
+```js
+import { createBalance } from "../../adapter.mjs";
+import { revisionedRecord } from "../../kit.mjs";
+
+export default async function coldStart({ assert }) {
+  const game = createBalance(revisionedRecord(100));
+  await game.hydrate();
+  await game.hydrate();
+  assert.equal(game.balance(), 100);
+}
+```
 
 ## What the SDKs let you build
 

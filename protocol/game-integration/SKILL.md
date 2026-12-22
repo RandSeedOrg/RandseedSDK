@@ -117,6 +117,14 @@ required roster can fail with `400 WRONG_ROSTER` and blocks release. See
 
 ## Boundaries and evidence
 
+- Run [deployment preflight](../../README.md#deployment-preflight) from the
+  game root. Use `--read-only` for offline source and npm lock advice without
+  installing game dependencies or running scripts. For a trusted committed
+  revision in Implement mode, use the default command to verify artifacts.
+- Use the [game quality guide](../quality/README.md) to opt in to applicable
+  local scenarios. Bind their assertions to actual game code with synthetic
+  data and offline service doubles. Report observed scenarios, skips, missing
+  assertions and target-host evidence separately.
 - Keep gameplay authority and player identity on the trusted host; expose only
   public state and the recipient's own private data.
 - Do not infer deployed behavior or availability from source, SDK methods, or

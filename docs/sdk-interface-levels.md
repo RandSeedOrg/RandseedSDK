@@ -134,16 +134,37 @@ Use business idempotency for irreversible operations.
 
 | Deployment CLI interface | Level and when it applies | If omitted or unsupported |
 | --- | --- | --- |
-| `randseed preflight` | **Recommended** before a v19 deployment. On Linux with Node.js 24, Git, tar and the game's tools, it runs trusted scripts from committed `HEAD` in a temporary copy through packaging. | Verify the build and package in the workflow if skipped. Missing evidence, including an unsupported workflow or custom package, can leave checks `UNVERIFIED`. |
+| `randseed preflight` | **Recommended** before a v19 deployment. On Linux with Node.js 24, Git, tar and the game's tools, it runs trusted scripts from committed `HEAD` in a temporary copy through packaging and runs opted-in local scenarios. | Verify the build and package in the workflow if skipped. Missing evidence, including an unsupported workflow or custom package, can leave checks `UNVERIFIED`. |
 | v19 browser runtime artifact validation | **Required** for v19 browser exports. The build preflight scans the final HTML and JavaScript for `window.top`, `top.location`, `parent.location` and `window.parent` case-insensitively, including SDK and other vendor code. | A blocked pattern fails artifact validation. Trace the affected file to its source or dependency and rebuild with compatible code. Follow the workflow check if the CLI is unavailable. |
-| `--read-only` | **Optional** audit mode on Node.js 20+. Select it to inspect current files without running game scripts. | The default executes the build and packaging checks from committed `HEAD`. |
+| `--read-only` | **Optional** audit mode on Node.js 20+. Select it to inspect current files and review advisory source and dependency findings without installing game dependencies or running game scripts. | The default checks committed `HEAD` and runs selected local scenarios when applicable. |
 | `--build` | **Optional** alias for the default mode for older integrations. | The same build runs without the flag. Combining it with `--read-only` is a usage error. |
 | `--json` | **Optional** structured output. Reports include per-file `fixes` with confirmed errors or warnings when there is enough evidence. | The CLI prints human-readable results and suggested actions by default. Exit codes apply in either format. |
+| `fixes[].line` | **Optional** 1-based source location when known, used with `file`, `code`, `reason` and `action`. | Review the reported file or manifest field when location is unavailable. Advisory warnings alone do not affect exit status. |
+| `checks[].group` | **Required** for `stage: "quality"` to identify the config, scenario, or capability. | Earlier report stages do not need a group. A capability label does not prove behavior. |
+| `checks[].file` | **Required** for results from the scenario runner. | Unavailable, unselected or earlier skipped checks may use the path in suggested fixes instead. |
+| `checks[].assertions` | **Required** for results from the scenario runner, with a positive count on `PASS`. | Unavailable or unexecuted scenarios cannot establish evidence. A count only describes the assertions that ran. |
+
+| Local quality plan and callback | Level and when it applies | If omitted or unsupported |
+| --- | --- | --- |
+| `randseed.quality.json` | **Optional** versioned opt-in for local game evidence. | Without a plan, deployment exit behavior stays the same and local gameplay remains unverified. An invalid plan fails before game scripts. |
+| `version` | **Required** for a plan. Set to `1`. | Absent or unsupported versions fail validation. |
+| `capabilities` | **Required** when using a plan. Select unique applicable names or `[]`. | Absent or unknown values fail validation. Unselected capabilities provide no corresponding evidence. |
+| `capabilities[]` | **Optional** per capability. `room` requests the staged loopback test and `sdk` requests verification against the selected npm lock. `persistence`, `guardV2`, `purchases`, and `statistics` require a matching scenario. | Selected capabilities without required evidence remain `UNVERIFIED`. Unsupported pins with a confirmed mismatch fail. No capability tag alone establishes evidence. |
+| `scenarios` | **Required** nonempty list of unique supported IDs when using a plan. | Invalid selections fail validation. A missing selected test leaves its group `UNVERIFIED`. |
+| `room` | **Optional** fixture configuration when `room` is selected. Use synthetic data. | Use the default fixture when absent. Supplying it without the capability fails validation. |
+| `room.players` | **Optional** unique synthetic seat IDs within the guide's limits. | Defaults to `seat-a` and `seat-b`. Invalid values fail validation. |
+| `room.options` | **Optional** synthetic JSON object. | Defaults to `{}`. Other value types fail validation. |
+| `test/randseed/<id>.test.mjs` default export | **Required** function for each selected scenario. Await local work from the callback. | Missing, unloadable, changed, timed-out, or skipped evidence leaves the scenario `UNVERIFIED`. A thrown callback fails. |
+| Callback context `assert.ok`, `assert.equal`, `assert.deepEqual` | **Required** to collect scenario evidence. Use at least one counted strict assertion from the context. | A scenario without a counted assertion cannot pass. A failed assertion fails even when caught. |
+| Callback context `capabilities` | **Optional** to consume. The runner supplies the plan's declared names. | Tests that do not use it still need to exercise the actual game behavior. |
+| Callback context `skip()` | **Optional** to call when a scenario cannot run. | Calling it leaves required evidence `UNVERIFIED`. An ordinary return still needs counted assertions to pass. |
 
 The bin is part of the Git-based `@randseed/server-sdk` package. To verify it
 before installing game dependencies, run
 `node /path/to/reviewed-sdk/node/bin/randseed.mjs preflight --help` from the
-game root. For use and exit codes, see [deployment preflight](../README.md#deployment-preflight).
+game root. See the [CLI and exit codes](../README.md#deployment-preflight)
+and the [quality plan and scenario guide](../protocol/quality/README.md).
+The plan and callback are CLI contracts. They do not add an SDK runtime API.
 
 A `package-lock.json` that reflects `package.json` is **Required** when v19
 selects `npm ci`. An out-of-sync lockfile stops the install. The preflight can
