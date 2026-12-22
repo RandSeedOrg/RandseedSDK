@@ -58,7 +58,8 @@ test("the README prompt separates trusted preflight from a read-only audit", () 
   const prompt = readReadmePrompt();
   const instructions = prompt.replace(/\s+/g, " ");
   assert.match(prompt, /^npx --yes @randseed\/cli@latest preflight$/m);
-  assert.match(instructions, /Unless I request an audit, commit the changes before checking the game\. Verify the official CLI package.*trusted game root on Linux with Node\.js 24 and no production credentials/);
+  assert.match(instructions, /Unless I request an audit, commit the changes before checking the game\. Verify the official CLI package.*trusted game root on Linux with Node\.js 22 or 24, Git, tar and no production credentials/);
+  assert.match(instructions, /Verify the CLI supports your Node version\. Workflow v19 uses Node\.js 24/);
   assert.match(instructions, /runs game scripts from committed HEAD in a temporary copy/);
   assert.match(instructions, /For an audit, use only a trusted preinstalled CLI with preflight --read-only --json/);
   assert.match(instructions, /Use existing evidence\. No edits, installs, builds, or servers/);

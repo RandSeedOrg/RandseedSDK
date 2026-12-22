@@ -12,9 +12,10 @@ It does not install game dependencies or execute the game. The first
 `npx` invocation can download and cache the CLI itself.
 
 On a trusted game checkout, omit `--read-only` to build committed `HEAD`
-in a temporary directory. Build mode requires Linux with Node.js 24, Git,
-tar and the game's build tools. It runs applicable installation, build,
-packaging and opted-in local checks. Use a disposable environment with no
+in a temporary directory. This version supports Linux with Node.js 22 or 24,
+Git, tar and the game's build tools. Workflow v19 still uses Node.js 24.
+Version `0.1.0` requires Node.js 24 for build mode. The default command runs
+applicable installation, build, packaging and opted-in local checks. Use a disposable environment with no
 production credentials. The temporary checkout does not sandbox game code.
 
 Build mode checks browser membership transport for v19 full-stack Open Room

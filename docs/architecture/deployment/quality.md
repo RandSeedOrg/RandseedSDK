@@ -77,7 +77,9 @@ and concern local evidence only.
 
 Run the focused checks with
 `node --test node/test/quality-*.test.mjs node/test/deploy-*.test.mjs node/test/readme-prompt.test.mjs`
-after `npm run build`. Use Linux and Node 24 for the full build-mode coverage.
+after `npm run build`. Use Linux with Node 22 or 24 for local build-mode
+coverage. Use the matching Node major for an explicit runtime in a staged
+Room probe. Workflow v19 still builds with Node 24.
 Run `npm test`, `node scripts/check-fixtures.mjs` and
 `npm pack --dry-run --ignore-scripts --json` for release-shape evidence.
 Browser layout, end-to-end platform tests, an actual game's business logic

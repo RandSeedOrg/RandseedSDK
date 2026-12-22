@@ -11,8 +11,10 @@ command reads an application-owned directory, resolves the v19 build plan,
 and reports checks for the requested scope. Distribution uses the existing
 Git SDK package and reviewed checkout. No new npm publication, dependency,
 network API, host behavior change or deployment credential. Use Node 20+
-to inspect. For a build select a trusted Git checkout, Linux Node 24 and its
-package manager. The default command authorizes dependency and build scripts.
+to inspect. For a local build select a trusted Git checkout, Linux Node 22
+or 24, and the game's tools. Workflow v19 uses Node 24. Use a matching
+Node major for an explicit runtime in the local Room probe.
+The default command authorizes dependency and build scripts.
 Use `--read-only` for a current-file review without running those scripts. The temporary checkout protects the source workspace
 from routine build writes. It does not sandbox arbitrary code.
 

@@ -9,21 +9,26 @@ available locally and does not need a game install or quality configuration.
 ./node_modules/.bin/randseed preflight --read-only
 ```
 
-Omit `--read-only` on Linux with Node.js 24 to check the game's committed
+Omit `--read-only` on Linux with Node.js 22 or 24 to check the game's committed
 `HEAD` through the v19 build and package checks, then run selected local
 scenarios. Static and non-Node games can use a separate temporary Git
 install or reviewed SDK checkout. After an official public release, verify
 the registry package before using `npx --yes @randseed/cli@latest preflight`.
-Use this guide from the SDK commit that supplied your CLI. For unreleased
-changes, obtain a reviewed checkout of the exact candidate before testing.
+Use this guide from the SDK commit that supplied your CLI. Version `0.1.0`
+requires Node.js 24 for builds. For unreleased changes, use the reviewed
+candidate CLI from the game root, such as
+`node /path/to/reviewed-sdk/node/bin/randseed.mjs preflight`.
+Build the reviewed SDK first if you need compiled Room validators.
+Workflow v19 still uses Node.js 24.
 See [deployment prerequisites](../../README.md#deployment-preflight).
 
 If Google AI Studio gives you Linux with Node.js 22, no `.git` directory,
 and no permission to commit, use an existing trusted CLI from the game root.
 Run `randseed preflight --read-only --json`. Read-only mode needs Node.js 20
 or later and inspects the current files. Record build evidence as `UNVERIFIED`.
-Move to a trusted checkout of the actual committed game on Linux with Node.js
-24, Git, and tar to run default preflight.
+Move to a trusted checkout of the actual committed game on Linux with
+Node.js 22 or 24, Git, and tar to run default preflight. Use a CLI release
+that supports the selected Node major.
 
 ## Choose a Room allocation policy
 
@@ -130,7 +135,7 @@ scenarios for a game with persistence.
 
 | Capability | Evidence required when declared |
 | --- | --- |
-| `room` | Run the existing Room integration checker against the verified standard package's staged Node entrypoint on an ephemeral loopback port. The build CLI uses Linux Node 24 and supports the generic Node runtime or an explicit Node 24 runtime. Use compiled validators from the standalone CLI, prepared Git package, or reviewed build. Start Rust servers separately to run local Room checks. |
+| `room` | Run the existing Room integration checker against the verified standard package's staged Node entrypoint on an ephemeral loopback port. Use compiled validators. The generic Node runtime uses the active Node version. An explicit runtime needs the matching Node major for the probe. A mismatch leaves this evidence `UNVERIFIED`. Start Rust servers separately for local Room checks. |
 | `sdk` | Verify each declared browser and Node SDK with the selected npm v2 or v3 lockfile, and verify supported Rust SDK declarations against Cargo.lock. Missing or unsupported evidence stays `UNVERIFIED`. |
 | `persistence` | Select `cold-start` or `multi-room` and assert the promised game behavior. |
 | `guardV2` | Select `clock` and verify the game's guard and timeout ordering. |

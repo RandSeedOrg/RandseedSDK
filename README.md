@@ -44,7 +44,8 @@ Select only needed capabilities.
 
 Unless I request an audit, commit the changes before checking the game. Verify
 the official CLI package and run from the trusted game root on Linux with
-Node.js 24 and no production credentials.
+Node.js 22 or 24, Git, tar and no production credentials. Verify the CLI supports
+your Node version. Workflow v19 uses Node.js 24.
 npx --yes @randseed/cli@latest preflight
 Preflight runs game scripts from committed HEAD in a temporary copy.
 For an audit, use only a trusted preinstalled CLI with preflight --read-only --json.
