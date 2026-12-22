@@ -52,8 +52,10 @@ Select only needed capabilities.
   state-based for board moves, real-time for steering, or hybrid for both.
   Verify compatible releases, the reviewed Server SDK helpers, and target host.
   The first candidates are browser SDK 0.18.0 and CLI 0.2.0. Mark missing
-  support UNVERIFIED. Use the action helper and verify guard and clock behavior
-  with game-bound tests before accepting the change.
+  support UNVERIFIED. Use createGameplayAction on selected inputs. Verify
+  data.action against dispatch and the state-based data.actionGuard against the
+  authoritative guard even at the current tick. Test clocks and receipts with
+  game-bound tests. Reconcile uncertain outcomes before any new attempt.
   Migrate only selected gameplay actions. Preserve unrelated claim, purchase,
   and fulfillment routes, identifiers, guards, and receipts. Review existing
   guarded manifest policies before changing admission.

@@ -45,7 +45,9 @@ test("the README prompt selects gameplay profiles with verified prerequisites", 
   assert.match(prompt, /use randseed\.gameplay\.json.*state-based for board moves, real-time for steering, or hybrid for both/);
   assert.match(prompt, /Verify compatible releases, the reviewed Server SDK helpers, and target host/);
   assert.match(prompt, /first candidates are browser SDK 0\.18\.0 and CLI 0\.2\.0.*Mark missing support UNVERIFIED/);
-  assert.match(prompt, /verify guard and clock behavior with game-bound tests/);
+  assert.match(prompt, /Use createGameplayAction on selected inputs/);
+  assert.match(prompt, /data\.action against dispatch and the state-based data\.actionGuard against the authoritative guard even at the current tick/);
+  assert.match(prompt, /Test clocks and receipts with game-bound tests\. Reconcile uncertain outcomes before any new attempt/);
   assert.match(prompt, /Migrate only selected gameplay actions\. Preserve unrelated claim, purchase, and fulfillment routes, identifiers, guards, and receipts/);
   assert.match(prompt, /Review existing guarded manifest policies before changing admission/);
 });
