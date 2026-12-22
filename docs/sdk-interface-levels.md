@@ -23,10 +23,11 @@ game needs to implement.
   root package's version is a placeholder. Verify the official Git source
   and full resolved revision in the lockfile, then confirm the built ESM
   entrypoint and declarations. [Node.js install guide](../node/README.md#install-from-github)
-- **Rust server** uses the `randseed-game-sdk` crate. Pin a reviewed Git
-  revision in Cargo and commit the lockfile, or use a pinned local checkout
-  for development. Verify the actual Linux x86_64 executable shipped with
-  the configured runtime. [Rust install guide](../rust/randseed-game-sdk/README.md#install-from-github)
+- **Rust server** uses the `randseed-game-sdk` crate. Use the official Git
+  dependency on the default branch or specify a reviewed full revision.
+  Commit the exact resolved source in Cargo.lock and verify the packaged
+  Linux x86_64 executable. Local development path dependencies require
+  separate evidence. [Rust install guide](../rust/randseed-game-sdk/README.md#install-from-github)
 - These tables cover the supported Node.js and Rust server targets. Go, .NET,
   and C++ retain reference implementations for existing integrations. Check
   the [supported runtime list](../protocol/server-sdk-reference.md#supported-server-languages--fixed-runtimes)
