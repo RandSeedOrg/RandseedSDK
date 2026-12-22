@@ -20,8 +20,8 @@ function lock(query = "", commit = sha, origin = repo) {
   return `version = 4\n\n[[package]]\nname = "${name}"\nversion = "0.1.0"\nsource = "git+${origin}${query}#${commit}"\ndependencies = [\n "serde", # ignored\n]\n`;
 }
 
-function inspect(cargoManifest, cargoLock) {
-  const files = { "Cargo.toml": cargoManifest, "Cargo.lock": cargoLock };
+function inspect(cargoManifest, cargoLock, members = {}) {
+  const files = { "Cargo.toml": cargoManifest, "Cargo.lock": cargoLock, ...members };
   const report = { fixes: [] };
   const outcome = inspectCargo("", (_, path) => files[path], report);
   return { outcome, fixes: report.fixes };
@@ -131,4 +131,56 @@ test("CLI inspection includes actual Cargo lock findings without modifying files
   assert.ok(report.checks.some(check => check.group === "sdk" && check.code === "SDK_PINS_MATCH"));
   assert.ok(report.checks.some(check => check.code === "QUALITY_SCENARIO_NOT_RUN"));
   assert.equal(readFileSync(join(game.root, "Cargo.lock"), "utf8"), lock());
+});
+
+function workspace(paths = '"crates/game", "tools"') {
+  return `[workspace]\nmembers = [${paths}]\nresolver = "2"\n[workspace.dependencies]\n${name} = { git = "${repo}", branch = "main" }\n`;
+}
+
+function member(dependency = `${name}.workspace = true`, packageName = "game") {
+  return `[package]\nname = "${packageName}"\nversion = "0.1.0"\n[dependencies]\n${dependency}\n`;
+}
+
+test("Cargo verifies an official workspace SDK used by a listed member", () => {
+  const cases = [member(), member(`${name} = { workspace = true }`),
+    member("") + `[dependencies.${name}]\nworkspace = true\n`];
+  for (const source of cases) {
+    const members = { "crates/game/Cargo.toml": source, "tools/Cargo.toml": member("serde = \"1\"", "tools") };
+    assert.deepEqual(inspect(workspace(), lock("?branch=main"), members), { outcome: "PASS", fixes: [] });
+    assert.equal(inspect(workspace(), lock(), members).outcome, "FAIL");
+  }
+});
+
+test("an unused workspace declaration and stale SDK lock entry are not verified", () => {
+  const members = { "crates/game/Cargo.toml": member("serde = \"1\"") };
+  assert.deepEqual(inspect(workspace('"crates/game"'), lock("?branch=main"), members), { outcome: null, fixes: [] });
+});
+
+test("scope ambiguity never proves workspace lock consistency", () => {
+  for (const paths of ['"crates/*"', '"../game"', '"/game"', '"crates/game", "crates/game"']) {
+    assert.equal(inspect(workspace(paths), lock("?branch=main")).outcome, "UNVERIFIED");
+  }
+  const source = workspace('"crates/game"');
+  assert.equal(inspect(source, lock("?branch=main")).outcome, "UNVERIFIED");
+  for (const value of [
+    member(`alias = { package = "${name}", workspace = true }`),
+    member(`alias.package = "${name}"\nalias.workspace = true`),
+    member(`${name} = { git = "${repo}" }`),
+    member(`${name}.workspace = true\nother = { path = "../hidden" }`),
+  ]) {
+    const result = inspect(source, lock("?branch=main"), { "crates/game/Cargo.toml": value });
+    assert.equal(result.outcome, "UNVERIFIED");
+    assert.match(result.fixes[0].action, /Cargo\.lock manually/);
+    assert.doesNotMatch(JSON.stringify(result), /\.\.\/hidden/);
+  }
+});
+
+test("workspace members through symbolic directory links are unverified", t => {
+  const game = project(t);
+  game.write("Cargo.toml", workspace('"crates/game"'));
+  game.write("Cargo.lock", lock("?branch=main"));
+  mkdirSync(join(game.root, "alternate", "game"), { recursive: true });
+  game.write("alternate/game/Cargo.toml", member());
+  symlinkSync("alternate", join(game.root, "crates"));
+  assert.equal(sdkReport(game.root).checks[0].status, "UNVERIFIED");
 });

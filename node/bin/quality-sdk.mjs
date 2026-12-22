@@ -20,10 +20,20 @@ function object(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function hasRegularParents(root, file) {
+  for (const part of file.split("/").slice(0, -1)) {
+    if (!/^[a-z0-9_-][a-z0-9_.-]*$/i.test(part)) return false;
+    root = join(root, part);
+    if (!lstatSync(root, { throwIfNoEntry: false })?.isDirectory()) return false;
+  }
+  return true;
+}
+
 function readText(root, file, maxBytes = MAX_JSON_BYTES) {
   const path = join(root, file);
   let fd;
   try {
+    if (!hasRegularParents(root, file)) return null;
     const info = lstatSync(path, { throwIfNoEntry: false });
     if (!info) return undefined;
     if (!info.isFile() || info.size > maxBytes) return null;
