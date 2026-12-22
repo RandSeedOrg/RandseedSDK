@@ -82,3 +82,29 @@ Run `npm test`, `node scripts/check-fixtures.mjs` and
 `npm pack --dry-run --ignore-scripts --json` for release-shape evidence.
 Browser layout, end-to-end platform tests, an actual game's business logic
 and target-host verification require separate evidence.
+
+## Adoption and recovery checks
+
+Compare older games, revisions that already moved work off the tick path,
+and a new game built with its tests. These checks have separate scopes.
+
+| Scope | Evidence | Follow-up |
+| --- | --- | --- |
+| Existing source | Bounded local resolution of typed Room callbacks, named imports and awaited operations | Inspect both reported locations. Test slow storage and failed writes. |
+| Recovery risks | Room connection callbacks, mixed deltas or a scheduled settlement near result emission | Treat each as a review cue. Reproduce both event orders, missing samples or an interrupted final write with the game's implementation. |
+| Missing plan | Backend with no selected scenarios | Recommend applicable local checks. Keep gameplay unverified and the existing deployment exit code. |
+| Supplied demonstration | Successful counted assertions using the supplied example model | Record sample-only evidence as UNVERIFIED. Bind the scenario to the game. A failed assertion is still FAIL. |
+| Project tests | Counted assertions on each selected scenario | Verify a deliberately faulty revision fails and a repaired revision passes. A custom test's coverage remains the author's responsibility. |
+
+The examples distinguish utilities such as deferred responses and paged
+data from the demonstration game. A real adapter can use test utilities.
+No inference from callback names proves a defect, and a scanner that finds
+no warning cannot establish correctness. The same artifact checks apply to
+new projects and upgraded games, including bundled SDKs.
+
+| Task | Regression evidence |
+| --- | --- |
+| RE-01/02 | Typed callbacks, bounded helper resolution, negative controls and source review locations |
+| RE-03 | Guidance for an unconfigured backend, scenario-specific fixes and two fixed external source snapshots |
+| RE-04 | Restart, final-frame, time, projection, history and scope changes with injected faults and sample-only controls |
+| RE-05/06 | An independent game, broken and repaired revisions, and a single copyable implementation and audit prompt |
