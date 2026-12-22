@@ -40,6 +40,35 @@ browser integrations can be omitted when the associated feature is out of
 scope. Use the actual [browser package documentation](https://www.npmjs.com/package/@randseed/game-sdk)
 and declarations for the game's pinned version.
 
+### Browser SDK document channel
+
+The TypeScript/JavaScript `@randseed/game-sdk` 0.17.0 candidate requires a Play
+Worker and Player Shell that support the document channel for Shell features.
+Check publication and target-host support before upgrading. Previously
+published legacy bundles can still connect to the upgraded Shell using the
+legacy bridge. Static games with no Shell features can omit the SDK.
+
+| Interface | Level and when it applies | If omitted or incompatible |
+| --- | --- | --- |
+| `getRandseedGameId()` | **Optional**. Read the platform Game ID when the game needs it for configuration. Handle missing or conflicting metadata. | Clients can resolve the identity internally when supported. The helper may return `undefined`. |
+| `getRandseedHostOrigin()` | **Optional**. Read the configured Shell origin from platform metadata or a recognized runtime hostname with a document channel. | The helper may return `undefined`. A configured origin alone gives no connection or capabilities. |
+| `RuntimeClient` and its constructor | **Required** for Runtime Shell requests. Create a client using trusted platform configuration. | Standalone gameplay can continue without Runtime Shell features. |
+| `RuntimeClientOptions.hostOrigin` | **Optional**. Supply an exact trusted HTTP or HTTPS origin when an explicit override is needed. An invalid origin fails construction. | The SDK can resolve the origin from the channel, referrer or platform configuration. An absent or mismatched channel leaves the connection unavailable. |
+| `RuntimeClient.connect()` | **Required** before Runtime Shell requests or game readiness. Handle `RuntimeClientError.code` of `HOST_UNAVAILABLE` with an appropriate unavailable or retry state. | The Shell state and capabilities stay unavailable when the channel is absent or the handshake times out. |
+| `RuntimeClientError.code` | **Recommended**. Use the stable code to distinguish unavailable, denied and cancelled operations. | The game must handle the failure without a specific recovery path. |
+| Shell capability verification | **Required** for each opted-in feature that depends on a Shell capability. After connecting, verify that the host advertises the required capability before enabling the dependent control. | If the capability is missing or unverified, keep the dependent control unavailable. If the Shell returns `CAPABILITY_UNAVAILABLE`, update the control to show that the feature is unavailable. |
+| `RuntimeClient.getCapabilities()` | **Recommended**. Read the host's advertised capabilities after connecting to check whether a selected feature can be enabled. | The game still needs to verify the required capability before enabling the dependent control. The Shell can refuse unsupported requests with `CAPABILITY_UNAVAILABLE`. |
+| `RuntimeClientOptions.readinessMode` | **Required** when the game controls reveal. Set `"game"` to hold the cover until the interactive screen is ready. | The default is `"document"`, which permits reveal after the document loads. |
+| `RuntimeClient.markReady()` | **Required** in game readiness mode. Call after connecting and rendering the first interactive screen. | The cover remains visible in game readiness mode. |
+| `RuntimeClient.disconnect()` | **Required** when tearing down a Runtime integration. It removes the listener and cancels pending work. | A listener or pending request can outlive its owning game view. Explicitly disconnecting a pending handshake rejects it with `CLIENT_DISCONNECTED`. |
+| `RoomClient.connect()` | **Required** for Room play. Wait for the first authorized snapshot. This can run independently of `RuntimeClient`. Shell-assisted session renewal requires a compatible host and a connected `RuntimeClient` for the same game with `room.refreshSession`. | Room input stays unavailable without an authorized snapshot. Shell-assisted renewal stays unavailable without the required capability. |
+| `AgentGameBridge` and its constructor | **Required** for single-player Shell Agent support. Supply the platform Game ID, trusted origin or SDK origin resolution, and synchronous adapter. | Agent actions and observations are unavailable. |
+| `AgentGameBridge.start()` | **Required** when enabling Agent on a compatible host. Starting the bridge is independent of `RuntimeClient`. | No Shell Agent messages arrive without registration and a compatible channel. |
+| `AgentGameBridge.stop()` | **Required** when tearing down the game-side Agent bridge. It unregisters the listener and revokes control. | The listener or active session can outlive the game view. |
+
+Use the pinned package's declarations and verify these behaviors in the target
+Preview. Follow the build and artifact checks in the [upgrade guide](../README.md#upgrade-the-browser-sdk-for-the-player-shell).
+
 ## Room lifecycle and game modes
 
 | Interface | Level and when it applies | If omitted or incompatible |

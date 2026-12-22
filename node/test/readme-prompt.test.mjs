@@ -80,3 +80,34 @@ test("both prompts guide SDK upgrades, Guard v2 checks, and limited access", () 
     assert.match(prompt, /cannot access.*a shell.*target host.*continue.*\bUNVERIFIED\b/);
   }
 });
+
+test("both prompts carry the document channel prerequisites and artifact check", () => {
+  const selfCheck = readFileSync(new URL("protocol/sdk-integration-self-check-prompt.md", repository), "utf8");
+  const quote = selfCheck.match(/^> .+(?:\r?\n> .+)*/m)?.[0];
+  assert.ok(quote, "Missing the self-check prompt");
+  for (const copy of [readReadmePrompt(), quote.replace(/^> /gm, "")]) {
+    const prompt = copy.replace(/\s+/g, " ");
+    assert.match(prompt, /document channel.{0,110}Play Worker and Player Shell/);
+    assert.match(prompt, /RuntimeClient\.connect\(\)/);
+    assert.match(prompt, /before enabling.{0,100}host advertises.{0,30}required capability/i);
+    assert.match(prompt, /keep.{0,30}controls unavailable[^.]*capability is missing[^.]*CAPABILITY_UNAVAILABLE/i);
+    assert.match(prompt, /HOST_UNAVAILABLE/);
+    assert.match(prompt, /browser artifact scan/);
+  }
+});
+
+test("the browser interface inventory requires verifying Shell capabilities for opted-in controls", () => {
+  const inventory = readFileSync(new URL("docs/sdk-interface-levels.md", repository), "utf8");
+  const prerequisite = inventory.split("\n").find((line) => line.startsWith("| Shell capability verification |"));
+  assert.ok(prerequisite, "Missing the Shell capability verification prerequisite");
+  assert.match(prerequisite, /\*\*Required\*\*.*opted-in/);
+  assert.match(prerequisite, /after connecting.*before enabling/i);
+  assert.match(prerequisite, /capability is missing.*control unavailable.*CAPABILITY_UNAVAILABLE/);
+  assert.match(inventory, /^\| `RuntimeClient\.getCapabilities\(\)` \| \*\*Recommended\*\*/m);
+});
+
+test("the browser upgrade guide gates fullscreen and accounts for a decline", () => {
+  const readme = readFileSync(new URL("README.md", repository), "utf8").replace(/\s+/g, " ");
+  assert.match(readme, /getCapabilities\(\)\.includes\("display\.requestFullscreen"\)/);
+  assert.match(readme, /display\.requestFullscreen\(\).{0,160}declined request/);
+});

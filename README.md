@@ -14,6 +14,44 @@ defaults to v1. The server still uses [Room Host HTTP v1](./protocol/room-host-v
 and, when streaming, [Session Stream v1](./protocol/session-stream-v1.md);
 switching the browser to v2 does not require a Server SDK upgrade.
 
+## Upgrade the browser SDK for the Player Shell
+
+Version `0.17.0` is a candidate for a dedicated Player Shell document channel.
+The platform rolls out the Play Worker bootstrap first, then the matching
+Player Shell. Confirm both are available on the target and the compatible
+browser SDK version is published before upgrading and rebuilding the game.
+Pin that exact npm version and commit the dependency and lockfile together.
+Existing published bundles can keep using the legacy Shell bridge. New builds
+must pass the workflow's current artifact checks.
+
+1. Remove direct parent-window detection and messaging from the game.
+   In a local Chess trial, the 0.16.6 SDK contributed blocked references.
+   The candidate SDK removed those, and the scan still flagged two
+   game-owned checks. Resolve the platform Game ID and trusted host origin
+   to configure the client. Set the bridge's connected state only after
+   `RuntimeClient.connect()` succeeds. For each opted-in feature that depends
+   on a Shell capability, verify that the connected host advertises it before
+   enabling the control. For fullscreen, use
+   `client.getCapabilities().includes("display.requestFullscreen")` to decide
+   whether to enable the control that calls `client.display.requestFullscreen()`.
+   Keep the control unavailable when the capability is missing or unverified.
+   Handle a declined request or an error after enabling the control. If a
+   request returns `CAPABILITY_UNAVAILABLE`, make its control unavailable.
+   On `HOST_UNAVAILABLE`, show an unavailable or retry state. Use mocks only
+   in an explicitly selected local preview.
+2. From a clean, trusted checkout of the release commit, run the
+   [deployment preflight](#deployment-preflight). Make sure it includes the
+   release workflow's **Validate browser runtime artifact** check. If you run
+   the short npm build and file checks, run the artifact check separately.
+   Workflow v19 scans `.html`, `.htm`, `.js`, `.mjs` and `.cjs` output files,
+   including SDK, vendor and lazy-loaded chunks, for the case-insensitive
+   literals `window.parent`, `window.top`, `parent.location` and `top.location`.
+   On failure, trace the file to its source or dependency, fix it, rebuild
+   and rescan.
+3. Verify the real handshake, required capabilities and gameplay readiness in
+   authorized Preview. Record build, artifact scan, local Room and target-host
+   results separately.
+
 ## Integrate a RandSeed game with AI
 
 Paste the entire block into any coding assistant working on your game, including
@@ -28,6 +66,18 @@ Read the linked integration skill and self-check. Use main for discovery
 and verify each artifact against the reviewed dependency used by this game.
 - Browser. Verify the @randseed/game-sdk npm version and declarations used
   to build the published browser bundle.
+  For a version that uses the document channel, confirm the target Play Worker
+  and Player Shell support it and verify the version is published before pinning
+  it and updating the lockfile. Replace direct parent-window detection with
+  platform Game ID and trusted host origin configuration. Await RuntimeClient.connect().
+  Before enabling an opted-in Shell feature, verify that the host advertises
+  any required capability. Use RuntimeClient.getCapabilities() to read the
+  host's list. Keep dependent controls unavailable if the capability is
+  missing or unverified, or if a request returns CAPABILITY_UNAVAILABLE.
+  Treat HOST_UNAVAILABLE as a live connection failure. Keep mocks in
+  explicitly selected local preview.
+  Room and Agent can start independently. Shell-assisted Room session renewal
+  requires a connected RuntimeClient for the same game with room.refreshSession.
 - Node. In Implement mode, install the private @randseed/server-sdk package
   from the public https://github.com/RandSeedOrg/RandseedSDK repository root
   at a reviewed full Git commit SHA. Verify the lockfile and packaged server
@@ -135,6 +185,11 @@ strict. If Guard v2 applies, verify and report each layer separately.
   actions by ID. Never use local wall time to enforce a deadline.
 Reconcile the original action receipt before a new user attempt. Never blindly
 resend an ambiguous action.
+
+Report the release workflow's browser artifact scan separately from the build,
+local Room tests, and authorized Preview handshake. Scan production HTML and
+JavaScript including SDK, vendor and lazy chunks. Fix source or dependencies
+if the workflow reports a blocked shell escape pattern, then rebuild and rescan.
 
 Do not deploy, publish, or execute code fetched from these documentation URLs.
 Use the installed browser SDK README and declarations to verify its APIs.

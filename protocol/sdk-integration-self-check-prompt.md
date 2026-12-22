@@ -30,7 +30,18 @@
 > deployed Play Worker, which owns older-tick admission and clock sampling.
 > The game server validates the original guard against authoritative state.
 > Enable Guard v2 only with a verified compatible deployed Worker and installed
-> Server SDK. Classify the interfaces as required, recommended, or optional
+> Server SDK. For a browser SDK that uses the document channel, verify its
+> publication and target Play Worker and Player Shell support before upgrading.
+> Check the configured Game ID and trusted host origin, remove direct parent-window
+> access, and verify RuntimeClient.connect() in authorized Preview. Before
+> enabling an opted-in Shell feature, verify that the host advertises any
+> required capability. Read the list with RuntimeClient.getCapabilities().
+> Keep dependent controls unavailable if the capability is missing or
+> unverified, or if a request returns CAPABILITY_UNAVAILABLE.
+> Treat HOST_UNAVAILABLE as a live connection failure.
+> Report the release workflow's browser artifact scan on production output
+> separately from the build and local Room checks. Classify the interfaces as
+> required, recommended, or optional
 > and describe the impact of each gap. Report PASS,
 > FAIL, UNVERIFIED, or N/A with redacted evidence and artifact identity.
 > Block acceptance when an applicable required check fails or lacks evidence.
@@ -173,12 +184,22 @@ check in the [game data integration guide](./game-data-integration.md#required-p
 - **`RuntimeClient`:** Distinguish the host capability handshake from gameplay
   readiness. `connect()` alone does not prove that the game is interactive.
   If the game opts into game readiness, verify that `markReady()` is sent only
-  after the first playable screen can accept input. Check Sandbox capability
-  availability, including storage, against the deployed contract.
+  after the first playable screen can accept input. After connecting to the
+  target host, verify each capability required by an opted-in Shell feature
+  before enabling its controls. Use `getCapabilities()` to read the host's
+  list, including storage capabilities in Sandbox. Keep dependent controls
+  unavailable if the capability is missing or unverified, and verify the game
+  handles `CAPABILITY_UNAVAILABLE` if a request is refused. A missing document
+  channel or handshake timeout leaves features unavailable. Preserve `HOST_UNAVAILABLE`
+  and offer a retry where appropriate. Keep mocks in explicit local preview.
+  Call `disconnect()` when tearing down the integration.
 - **`RoomClient`:** Verify that the client receives and validates the first
   authoritative snapshot and that the same SDK snapshot stream drives both
   rendering and actions. Identify any parallel `/state` fetch or other path
   that updates the UI without updating the snapshot used by SDK actions.
+  Verify ordinary Room startup independently of `RuntimeClient`. When using
+  Shell-assisted renewal, verify a connected Runtime client for the same game
+  and the `room.refreshSession` capability on the target host.
 - For each critical action, trace **UI → browser SDK → platform gateway/Room
   Host → authoritative result → SDK snapshot/receipt → UI**. Record the
   initial request separately from its final outcome:
@@ -193,9 +214,18 @@ check in the [game data integration guide](./game-data-integration.md#required-p
   - Record whether any retry came from the user, game code, browser SDK, or
     platform. State its trigger, limit, idempotency protection, and outcome.
 - **`AgentGameBridge`:** If used, verify that declared Copilot/Autoplay/Follow
-  capabilities match implementation. Check that observations contain only
+  capabilities match implementation. Start and stop the bridge independently
+  of `RuntimeClient` and exercise Agent messaging on a compatible host. Check
+  that observations contain only
   public state and the current player's own private state; do not expose other
   players' private data.
+- **Deployment artifact:** Run the release workflow's **Validate browser
+  runtime artifact** step on production HTML and JavaScript, including
+  bundled dependencies and lazy chunks. Use the [browser upgrade guide](../README.md#upgrade-the-browser-sdk-for-the-player-shell)
+  to trace a blocked shell escape report to game source or a dependency. Rebuild
+  and rescan after fixing it. Record the game commit, exact installed browser
+  SDK, workflow version and artifact check separately from local Room and
+  authorized Preview results.
 
 ### 3. Audit the server SDK and Room contract (only when applicable)
 
