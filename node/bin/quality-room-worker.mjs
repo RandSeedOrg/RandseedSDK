@@ -1,0 +1,87 @@
+import { spawn, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { Server } from "node:net";
+import { fileURLToPath } from "node:url";
+
+const LOOPBACK = "127.0.0.1";
+const WORKER = fileURLToPath(import.meta.url);
+const CHECKER = fileURLToPath(new URL("./room-check.mjs", import.meta.url));
+const STARTUP_TIMEOUT_MS = 5_000;
+const CHECKER_TIMEOUT_MS = 17_000;
+const CHECKER_OUTPUT_LIMIT = 4096;
+const ROUTE_FAILURE = /^FAIL LOCAL (\/(?:health|manifest|init|tick|isGameOver|onPlayerJoin|onPlayerLeave)) \((?!request failed, timed out, or returned invalid JSON)/;
+const MALFORMED_JSON = /^FAIL LOCAL (\/(?:health|manifest|init|tick|isGameOver|onPlayerJoin|onPlayerLeave)) \(request failed, timed out, or returned invalid JSON\)/;
+
+function listenOnLoopback() {
+  const listen = Server.prototype.listen;
+  Server.prototype.listen = function (address, ...parameters) {
+    const isOptions = address !== null && typeof address === "object";
+    const port = isOptions ? address.port : address;
+    if (!/^[0-9]+$/.test(String(port)) || ![0, Number(process.env.PORT)].includes(Number(port))) {
+      throw new Error("Room preflight requires a TCP listener on the declared port.");
+    }
+    const callback = parameters.find(argument => typeof argument === "function");
+    this.once("listening", () => {
+      const bound = this.address();
+      if (bound?.address === LOOPBACK) process.send({ kind: "randseed-room-ready", port: bound.port });
+    });
+    return listen.call(this, { host: LOOPBACK, port: 0, exclusive: true }, callback);
+  };
+}
+
+function waitForListener(child) {
+  return new Promise(resolve => {
+    const finish = port => {
+      clearTimeout(timer);
+      resolve(port);
+    };
+    const timer = setTimeout(() => finish(), STARTUP_TIMEOUT_MS);
+    child.once("error", () => finish());
+    child.once("exit", () => finish());
+    child.on("message", message => {
+      if (message?.kind !== "randseed-room-ready") return;
+      const { port } = message;
+      finish(Number.isInteger(port) && port > 0 && port <= 65_535 ? port : undefined);
+    });
+  });
+}
+
+function checkRoom(port, fixtures) {
+  const result = spawnSync(process.execPath, [CHECKER, "integration"], {
+    env: { ...process.env, ...fixtures, PORT: String(port) },
+    encoding: "utf8", timeout: CHECKER_TIMEOUT_MS, maxBuffer: CHECKER_OUTPUT_LIMIT,
+    killSignal: "SIGKILL", stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (result.status === 0 && result.stdout.startsWith("PASS LOCAL integration. Target host UNVERIFIED.")) return "pass";
+  if (result.status !== 1) return "unavailable";
+  const failure = ROUTE_FAILURE.exec(result.stderr);
+  if (failure) return `fail ${failure[1]}`;
+  const incomplete = MALFORMED_JSON.exec(result.stderr);
+  if (incomplete) return `incomplete ${incomplete[1]}`;
+  if (result.stderr.startsWith("FAIL LOCAL configuration")) return "fixture";
+  return "unavailable";
+}
+
+async function probe(entrypoint, fixtures) {
+  const child = spawn(process.execPath, ["--import", import.meta.url, entrypoint], {
+    env: process.env, stdio: ["ignore", "ignore", "ignore", "ipc"],
+  });
+  const exited = new Promise(resolve => {
+    child.once("error", resolve);
+    child.once("exit", resolve);
+  });
+  try {
+    const port = await waitForListener(child);
+    return port ? checkRoom(port, fixtures) : "startup";
+  } finally {
+    child.kill("SIGKILL");
+    await exited;
+  }
+}
+
+if (process.argv[1] === WORKER) {
+  const [, , entrypoint] = process.argv;
+  process.stdout.write(await probe(entrypoint, JSON.parse(readFileSync(0, "utf8"))));
+} else if (typeof process.send === "function") {
+  listenOnLoopback();
+}
