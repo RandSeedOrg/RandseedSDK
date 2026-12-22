@@ -105,6 +105,22 @@ the host; browser game code uses the browser SDK.
 
 ## Public helpers and mode-specific services
 
+### Gameplay mode profiles
+
+See the [gameplay mode guide](../protocol/gameplay.md) for the three profiles
+and their action paths. Room membership, allocation, and Observation v2 use
+their existing settings.
+
+| Item | Level and when it applies | If omitted or invalid |
+| --- | --- | --- |
+| `randseed.gameplay.json` | **Optional**. Once selected, `gameplayMode` is **Required**. State-based and hybrid profiles require unique, explicitly declared action lists. Hybrid lists must be disjoint. Pure real-time allows any valid action name. | No file preserves the application's existing path. A malformed declaration fails preflight. |
+| Browser `createGameplayAction(config, name, fields, actionGuard?)` | **Optional** builder for a declared profile. Valid configuration, name, and unreserved fields are **Required** when called. The guard is **Required** for state-based actions and must be absent for real-time input. | Omission leaves envelope construction to the game. Invalid options, keys, names, or guards throw `TypeError`. The helper builds data only. |
+| Node `gameplayManifest(config)` and Rust `GameplayProfile::parse` / `guarded_human_actions_v2` | **Optional** manifest helpers. A valid declaration is **Required** when calling the parser or builder. Verify Guard v2 host support before advertising guarded names. Pure real-time contributes no guard fields. | Omission leaves manifest and admission behavior unchanged. Invalid configuration returns or throws `INVALID_MANIFEST`. |
+| Node `matchesGameplayAction` and Rust `GameplayProfile::matches_gameplay_action` | **Optional** helpers. Pass the actual dispatched name and incoming data. An independently computed guard is **Required** for state-based actions even at the current tick. Game rules and authorization still apply before effects. | Invalid or stale action data returns false. An invalid Node configuration throws `INVALID_MANIFEST`. Omission leaves validation to the game. |
+| CLI `gameplay.checkManifest(actual)` and `gameplay.checkAction(name, data, expectedGuard?)` | **Required** evidence in the selected `clock` scenario for a declared profile. Use the complete game manifest and capture each declared action, or one valid input for pure real-time. Include counted assertions bound to the game. | Missing evidence leaves verification incomplete. A mismatch fails the check. Passing covers the exercised local contract. |
+
+### Additional services
+
 | Export family | Level and when it applies | If omitted or incompatible |
 | --- | --- | --- |
 | Seed helpers and RNG | **Required** when authoritative rules use randomness. Use the supplied `options.randomSeed`, seed derivation and `ChaCha20Rng`; preserve deterministic state/cursor. `Mulberry32` is available for legacy contracts. | Replaying the same inputs can produce different outcomes. |
