@@ -5,6 +5,7 @@ import { checkFrontend, checkPackage } from "./deploy-artifacts.mjs";
 import { configFixes } from "./deploy-fixes.mjs";
 import { inspectPlan } from "./deploy-plan.mjs";
 import { runBuild, withSnapshot } from "./deploy-run.mjs";
+import { inspectQuality, qualityCheck, scenarioReady } from "./quality-plan.mjs";
 
 const USAGE = "Usage: randseed preflight [--read-only | --build] [--json]";
 const HELP = `${USAGE}
@@ -104,9 +105,9 @@ function printReport(report, json) {
 
   const revision = report.revision ? ` at ${report.revision}` : "";
   console.log(`RandSeed preflight (${report.scope})${revision}`);
-  for (const { stage, status, code, message } of report.checks) {
+  for (const { stage, group, status, code, message } of report.checks) {
     const diagnostic = status === "FAIL" || status === "UNVERIFIED" ? ` (${code})` : "";
-    console.log(`${status} ${stage}${diagnostic} — ${message}`);
+    console.log(`${status} ${stage}${group ? `/${group}` : ""}${diagnostic} — ${message}`);
   }
   for (const fix of report.fixes) printFix(fix);
   if (report.fixes.length) console.log(RECHECK);
@@ -156,14 +157,29 @@ function buildArtifacts(root, plan, { checks, fixes }) {
   checkPackage(root, plan, checks);
 }
 
+function finishQuality(root, quality, report) {
+  if (!quality) return;
+  for (const id of quality.scenarios) {
+    if (report.checks.some(check => check.stage === "quality" && check.group === id)) continue;
+    if (!scenarioReady(root, quality, id)) {
+      qualityCheck(report, id, "UNVERIFIED", "QUALITY_SCENARIO_CHANGED", "The selected scenario file changed after inspection.",
+        "Keep the committed scenario file unchanged throughout preflight.");
+    } else {
+      qualityCheck(report, id, "UNVERIFIED", "QUALITY_SCENARIO_NOT_RUN", "The selected scenario has not run.");
+    }
+  }
+}
+
 function inspectAndBuild(root, report) {
   const plan = inspectGame(root, report.checks);
+  const quality = inspectQuality(root, report);
   const mixedLocks = configFixes(root, plan, []).find(fix => fix.code === "MIXED_LOCKFILES");
   buildArtifacts(root, plan, report);
   // An npm fallback may generate a lockfile in the disposable build directory.
   report.fixes.push(...configFixes(root, plan, report.checks, report.fixes)
     .filter(fix => fix.code !== "MIXED_LOCKFILES"));
   if (mixedLocks) report.fixes.push(mixedLocks);
+  finishQuality(root, quality, report);
 }
 
 function buildSnapshot(root, report) {
@@ -199,7 +215,9 @@ function main(args) {
   if (options.scope === "build") buildSnapshot(root, report);
   else {
     const plan = inspectGame(root, report.checks);
+    const quality = inspectQuality(root, report);
     report.fixes.push(...configFixes(root, plan, report.checks));
+    finishQuality(root, quality, report);
   }
   printReport(report, options.json);
   return exitCode(report.checks);
