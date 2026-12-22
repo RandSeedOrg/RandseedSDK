@@ -141,6 +141,31 @@ export function createGuardedPhase(deadlineMs) {
   };
 }
 
+export function createClockProjection(initialMs) {
+  let remainingMs = initialMs;
+  let previousElapsedMs = 0;
+  let previousServerMs;
+  let revision = 0;
+  let cached;
+
+  return {
+    tick(elapsedMs, serverTimeMs) {
+      const sampled = Number.isSafeInteger(serverTimeMs) && Number.isSafeInteger(previousServerMs);
+      const delta = sampled ? serverTimeMs - previousServerMs : elapsedMs - previousElapsedMs;
+      previousElapsedMs = elapsedMs;
+      previousServerMs = serverTimeMs;
+      const next = Math.max(0, remainingMs - Math.max(0, delta));
+      if (next !== remainingMs) revision += 1;
+      remainingMs = next;
+    },
+    remaining: () => remainingMs,
+    view() {
+      if (cached?.revision !== revision) cached = { revision, remainingMs };
+      return cached;
+    },
+  };
+}
+
 export async function recoverAction(result, receipt, offerNewAttempt) {
   if (result.status === 409 && result.code === "ROOM_CONFLICT" && result.inputConflict === "stale_tick") {
     return offerNewAttempt();
@@ -167,12 +192,19 @@ export function createInventory(wallet, initialUnits) {
   };
 }
 
+function mergeStatistics(earlier, incoming) {
+  if (earlier?.source === "live" && incoming.source === "archive") {
+    return { ...incoming, ...earlier };
+  }
+  return { ...earlier, ...incoming };
+}
+
 export async function readStatistics(list, maxPages) {
   const records = new Map();
   let cursor;
   for (let page = 0; page < maxPages; page += 1) {
     const result = await list(cursor);
-    for (const record of result.records) records.set(record.id, record);
+    for (const record of result.records) records.set(record.id, mergeStatistics(records.get(record.id), record));
     if (!result.next) return [...records.values()];
     cursor = result.next;
   }

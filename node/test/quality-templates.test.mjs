@@ -21,8 +21,12 @@ const mutations = [
   ["slow-io", "if (players.get(player) === membership) membership.history = history;",
     "if (players.has(player)) players.get(player).history = history;"],
   ["clock", "if (ctx.serverTimeMs >= deadlineMs) phase = \"expired\";", "if (ctx.serverTimeMs > deadlineMs) phase = \"expired\";"],
+  ["clock", "previousServerMs = serverTimeMs;", "previousServerMs = serverTimeMs ?? previousServerMs;",
+    "clock double-count after a missing sample"],
+  ["clock", "cached?.revision !== revision", "!cached", "stale clock projection"],
   ["assets", "event.eventId", "event.requestId", "delivery identity"],
   ["assets", "for (const record of result.records)", "if (cursor) return [...records.values()];\n    for (const record of result.records)", "pagination"],
+  ["assets", "return { ...incoming, ...earlier };", "return { ...earlier, ...incoming };", "archive precedence"],
   ["version-build", "session.room !== currentRoom || session.runtime !== currentRuntime", "session.room !== currentRoom"],
   ["version-build", "return open({ ...binding, scope: await refreshScope() });",
     "return openWithScopeRefresh({ ...binding, scope: await refreshScope() }, open, refreshScope);", "unbounded scope retry"],
@@ -51,6 +55,15 @@ test("all six synthetic scenarios pass through the same counted runner used by p
     assert.equal(check.status, "PASS", id);
     assert.ok(check.assertions >= 3, id);
   }
+});
+
+test("clock and projection assertions run without the Guard v2 capability", t => {
+  const { root, quality, report } = fixture(t);
+  quality.capabilities = quality.capabilities.filter(capability => capability !== "guardV2");
+  runScenario(root, quality, "clock", report);
+  const check = report.checks.at(-1);
+  assert.equal(check.code, "QUALITY_SCENARIO_PASSED");
+  assert.equal(check.assertions, 7);
 });
 
 for (const [id, before, after, variant] of mutations) {

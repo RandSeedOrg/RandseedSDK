@@ -31,10 +31,18 @@ async function checkFulfillment(assert) {
 
 async function checkStatistics(assert) {
   const expected = Array.from({ length: 103 }, (_, index) => ({ id: index + 1 }));
-  const pages = fakePages(expected.slice(0, 100), expected.slice(99));
+  const live = { id: 100, source: "live", rated: false, outcome: "timeout" };
+  const archive = { id: 100, source: "archive", rated: true, archivedAtMs: 1_700_000_000_000 };
+  // The archive has a sparse overlapping entry. Keep authoritative fields
+  // from the live result and fill missing archive metadata in either order.
+  const pages = fakePages([...expected.slice(0, 99), live], [archive, ...expected.slice(100)]);
   const found = await readStatistics(pages.list, 3);
   assert.equal(pages.requests.length, 2);
   assert.deepEqual(found.map(record => record.id), expected.map(record => record.id), "Keep every ID and de-duplicate the page boundary");
+  const merged = { ...live, archivedAtMs: archive.archivedAtMs };
+  assert.deepEqual(found.find(record => record.id === live.id), merged);
+  const reversed = fakePages([archive], [live]);
+  assert.deepEqual(await readStatistics(reversed.list, 3), [merged], "Arrival order does not change the authoritative record");
 }
 
 export default async function assets({ assert, capabilities, skip }) {
