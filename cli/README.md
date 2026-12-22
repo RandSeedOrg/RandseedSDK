@@ -25,6 +25,9 @@ See the [allocation and browser build guide](https://github.com/RandSeedOrg/Rand
 Source findings can guide a Room connection review. Verify browser negotiation
 and readiness separately on the target host using the
 [Room connection guide](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/README.md#design-room-entry-and-readiness).
+If the CLI recognizes an official `RoomClient` but the observation option is
+missing, invalid or unresolved, it reports `ROOM_OBSERVATION_TARGET_UNVERIFIED`.
+Address the source finding and rerun on trusted committed code.
 
 Exit code 0 covers the selected verified checks. Exit code 1 means a failed
 check. Exit code 2 means required evidence is unavailable or arguments are

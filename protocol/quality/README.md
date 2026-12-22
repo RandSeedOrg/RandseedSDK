@@ -106,6 +106,28 @@ workflow. Leave protocol headers, ACKs and negotiation to the SDK. Observation
 negotiation is independent of allocation policy, Open Room browser membership
 packaging, and Guard v2 action validation.
 
+### Resolve unverified Room Observation evidence
+
+When preflight recognizes an official `RoomClient` constructor and cannot
+establish an effective numeric `2`, it reports
+`ROOM_OBSERVATION_TARGET_UNVERIFIED` with status `UNVERIFIED` in build and
+read-only mode. The local command exits 2 if no check fails. Open Room and
+Matchmaking use the same source check. CLI `0.1.0` does not include this
+check. Use the reviewed candidate described above until it is released.
+
+Open the `SOURCE_ROOM_OBSERVATION_REVIEW` fix and inspect the reported
+file and constructor line for the missing, wrong or indeterminate option.
+For a verified v2 target, set numeric `observationProtocol: 2` in the actual
+constructor options. If an unresolved spread follows it, inspect the spread
+or move the verified value after it. Commit the fix and rerun the same
+preflight. For a verified legacy v1 host, preserve the compatible ACK path
+and record target evidence with the local unverified result.
+
+An exit 0 after resolving the source option covers the selected local checks.
+Confirm the target Play version and the game's served bundle in authorized
+Preview. Verify Match, the first authoritative snapshot, and fresh input
+readiness after reconnect before accepting Room play.
+
 ## Display public Room profiles
 
 When showing players, prefer platform names and avatars from the official
@@ -147,7 +169,7 @@ exit status by itself.
 | `SOURCE_ROOM_CLOCK_REVIEW` | When code mixes host samples with elapsed time, check for duplicate time deductions after a missing sample and refresh visible clock projections after ordinary ticks. |
 | `SOURCE_ROOM_SETTLEMENT_REVIEW` | When a final tick queues settlement, confirm the work survives restart without a later tick. Retry a failed write and verify each result and score effect applies once. |
 | `SOURCE_ROOM_RECONNECT_REVIEW` | When separate connection and snapshot callbacks drive readiness, verify both arrival orders, rejection of stale callbacks, and terminal rendering while input stays locked. |
-| `SOURCE_ROOM_OBSERVATION_REVIEW` | The constructor option looks missing, differs from numeric `2`, or cannot be determined from bounded source. Verify the target requirement and inspect the effective options. Target startup needs separate proof. |
+| `SOURCE_ROOM_OBSERVATION_REVIEW` | The constructor option looks missing, differs from numeric `2`, or cannot be determined from bounded source. Follow [the observation evidence check](#resolve-unverified-room-observation-evidence). |
 | `SOURCE_ROOM_CONNECTION_REVIEW` | Review whether the intended entry reaches `connect()`, keeps input disabled until connected with a fresh snapshot, and cleans up the old client. A source finding cannot determine the game's desired admission policy. |
 | `SOURCE_ROOM_ONLINE_REVIEW` | Check that the displayed online roster and count come from the current Room. Keep locally synthesized rows, profile placeholders and assigned seats out of the count. |
 | `SOURCE_ROOM_PROFILE_REVIEW` | Review how a Room game reads and displays public roster fields. Remove direct SDK requests to the retired `player.getProfile` in any game. Use a safe fallback outside Rooms. Source warnings leave live UI evidence unverified. See [profile verification](#display-public-room-profiles). |

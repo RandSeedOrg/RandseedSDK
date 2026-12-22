@@ -117,8 +117,18 @@ test("the copyable prompt preserves the game's scope and evidence boundaries", (
   assert.doesNotMatch(prompt, /pull\/\d+|\b[0-9a-f]{40}\b/);
   assert.match(prompt, /randseed\.quality\.json scenarios to game code with counted assertions and synthetic data/);
   assert.match(prompt, /Outside an audit, fix, commit, and rerun/);
-  assert.match(prompt, /Report results\. Mark missing evidence UNVERIFIED/);
-  assert.match(prompt, /Verify authorized Preview separately\. Do not deploy or publish/);
+  assert.match(prompt, /Report results and mark missing evidence UNVERIFIED/);
+  assert.match(prompt, /Verify Room startup and reconnect in authorized Preview\. Do not deploy or publish/);
+});
+
+test("the Room observation guide requires action before accepting local evidence", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /Review all warnings\. Room observation UNVERIFIED blocks acceptance\. Address the source fix and rerun/);
+  const quality = readFileSync(new URL("protocol/quality/README.md", repository), "utf8").replace(/\s+/g, " ");
+  assert.match(quality, /ROOM_OBSERVATION_TARGET_UNVERIFIED.*status `UNVERIFIED` in build and read-only mode.*exits 2 if no check fails/);
+  assert.match(quality, /SOURCE_ROOM_OBSERVATION_REVIEW.*file and constructor line/);
+  assert.match(quality, /Commit the fix and rerun the same preflight/);
+  assert.match(quality, /exit 0.*covers the selected local checks.*Confirm the target Play version.*in authorized Preview/);
 });
 
 test("the prompt and guide describe supported optional Room profile fields", () => {

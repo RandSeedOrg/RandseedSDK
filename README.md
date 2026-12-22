@@ -63,8 +63,10 @@ For Open Room, verify the final browser build includes the official RoomClient
 membership transport in a module linked from root index.html as an entry or modulepreload.
 Bind randseed.quality.json scenarios to game code with counted
 assertions and synthetic data. Outside an audit, fix, commit, and rerun.
-Report results. Mark missing evidence UNVERIFIED. Verify authorized
-Preview separately. Do not deploy or publish.
+Review all warnings. Room observation UNVERIFIED blocks acceptance.
+Address the source fix and rerun.
+Report results and mark missing evidence UNVERIFIED. Verify Room startup and
+reconnect in authorized Preview. Do not deploy or publish.
 
 Integration skill — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/game-integration/SKILL.md
 Sandbox acceptance — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/sdk-integration-self-check-prompt.md
