@@ -77,6 +77,20 @@ test("the README and linked inventory call for the final v19 browser scan", () =
   assert.match(rule, /blocked pattern fails artifact validation/);
 });
 
+test("the README and inventory describe Open Room allocation and browser evidence", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /Prefer Open Room \(the v19 default\)\. Preserve any requested allocation policy/);
+  assert.match(prompt, /after maxPlayers.*new player gets a different room.*existing player rejoins their room on the target host/);
+  assert.match(prompt, /official RoomClient membership transport in an entry module or a module preloaded by the root index\.html/);
+
+  const inventory = readFileSync(new URL("docs/sdk-interface-levels.md", repository), "utf8");
+  const allocation = inventory.split("\n").find(line => line.startsWith("| `randseed.fullstack.json` `room.allocationPolicy` |"));
+  const transport = inventory.split("\n").find(line => line.startsWith("| Open Room browser membership transport |"));
+  assert.match(allocation, /\*\*Optional\*\*.*Prefer `"open"`.*Static games.*selects `"open"` in v19/);
+  assert.match(transport, /\*\*Required\*\*.*including implicit Open/);
+  assert.match(transport, /Read-only preflight cannot establish this evidence/);
+});
+
 test("the copyable prompt preserves the game's scope and evidence boundaries", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
   assert.match(prompt, /^Integrate RandSeed into the game described above\./);
