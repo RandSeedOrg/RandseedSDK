@@ -55,17 +55,55 @@ must pass the workflow's current artifact checks.
 ## Integrate a RandSeed game with AI
 
 Paste the entire block into any coding assistant working on your game, including
-Google AI Studio, Codex, or Claude Code. Choose **Implement** to change the game
-or **Audit** for a read-only review. If the assistant only has a preview, use
-a clean checkout of the exported repository to verify the deployment build.
+Google AI Studio, Codex, or Claude Code. Add the game goals and required
+capabilities. Choose **Implement** for a new game or an authorized repair, and
+**Audit** for a read-only review. If the assistant only has a preview, use a
+clean checkout of the exported repository to verify the deployment build.
 
 ```text
-Choose Implement mode for the requested integration or Audit mode to report
-findings without editing. Inspect my game, lockfiles, and built artifacts.
-Read the linked integration skill and self-check. Use main for discovery
-and verify each artifact against the reviewed dependency used by this game.
-- Browser. Verify the @randseed/game-sdk npm version and declarations used
+Use my game goals and choose Implement mode for a new game or authorized
+repair. Use Audit mode to report findings without editing. For a new game,
+plan the minimal playable experience and set up its deployment and tests
+from the first change. For an existing game, inspect its source, lockfiles,
+and available results. Keep the intended gameplay and production backend.
+
+Read the linked integration skill and self-check. Use main for discovery.
+Verify the game and its artifacts against the resolved dependency revisions.
+Use the CLI and docs from the same reviewed SDK commit. Verify publication
+and target-host support before choosing a new browser SDK release.
+For changes that are not merged or released, main may lack the quality
+checks described here. Use a trusted checkout of the reviewed candidate
+and its matching docs, and record its commit.
+
+In Implement mode, discover the official Git SDK candidate in a separate
+directory before installing or refreshing the Node Server SDK, or before
+preparing a local CLI checkout. This step fetches source without running it.
+  sdk_sha=
+  sdk_dir="$(mktemp -d)" &&
+    git clone --no-checkout --single-branch --branch main https://github.com/RandSeedOrg/RandseedSDK.git "$sdk_dir" &&
+    sdk_sha="$(git -C "$sdk_dir" rev-parse --verify 'refs/remotes/origin/main^{commit}')" &&
+    printf '%s\n' "$sdk_sha"
+Stop here to review that exact commit's source, package.json, prepare and
+build scripts, package-lock.json, and dependencies. Use git show to inspect
+the commit without executing it. Continue only once that commit is reviewed.
+Keep sdk_dir and sdk_sha in the same shell. If any step fails or review
+evidence is missing, stop and report UNVERIFIED.
+
+Declare only the capabilities the game needs. A static game can ship a browser
+export with no room or server. Add Room for authoritative multiplayer,
+persistence for promised durable data, purchases when explicitly required,
+and Guard v2 only after verifying its prerequisites and need.
+Respect the intended player count. When online play is required and the
+count is unspecified, allow one player to start and others to join later.
+Apply each of the following Browser, Node, and Rust requirements only when the
+game uses that SDK or server technology.
+- Browser. When using @randseed/game-sdk, verify its npm version and declarations used
   to build the published browser bundle.
+  Run npm view @randseed/game-sdk dist-tags --json to find the published
+  candidate. In Implement mode, after confirming latest works with the
+  target host, run npm install --save-exact @randseed/game-sdk@latest and
+  verify the resolved version in the lockfile. Keep an already verified
+  compatible version when latest is unsuitable.
   For a version that uses the document channel, confirm the target Play Worker
   and Player Shell support it and verify the version is published before pinning
   it and updating the lockfile. Replace direct parent-window detection with
@@ -78,30 +116,75 @@ and verify each artifact against the reviewed dependency used by this game.
   explicitly selected local preview.
   Room and Agent can start independently. Shell-assisted Room session renewal
   requires a connected RuntimeClient for the same game with room.refreshSession.
-- Node. In Implement mode, install the private @randseed/server-sdk package
-  from the public https://github.com/RandSeedOrg/RandseedSDK repository root
-  at a reviewed full Git commit SHA. Verify the lockfile and packaged server
-  against that SHA.
-- Rust. Check the randseed-game-sdk revision in Cargo.lock and confirm the
-  server executable was built with that revision.
-In Implement mode, if the Node Server SDK lacks a required capability, upgrade
-when a reviewed compatible full Git commit SHA is available. Update the
-dependency and lockfile, rebuild, and verify the installed API and packaged
-server. Run local checks even if target-host evidence is unavailable. Keep
-Audit mode read-only.
+- Node. In Implement mode for a Node backend, install only the exact commit
+  reviewed above. From the game server project in the same shell, run:
+  test -n "${sdk_dir:-}" && test -n "${sdk_sha:-}" &&
+    test "$(git -C "$sdk_dir" rev-parse --verify 'HEAD^{commit}')" = "$sdk_sha" &&
+    npm install --save-exact "git+https://github.com/RandSeedOrg/RandseedSDK.git#${sdk_sha}" --no-audit --no-fund
+  The install can execute the reviewed package's prepare and build scripts.
+  Confirm the lockfile resolves the official Git root to that same full commit SHA.
+  Commit package.json and the lockfile together and use npm ci for normal
+  validation of the reviewed lock. For an intentional update, discover and
+  review the next commit before rerunning the install command with that SHA.
+  If the Node Server SDK lacks a required capability, verify the replacement
+  commit, rebuild, and verify installed and packaged support.
+- Rust. Verify the randseed-game-sdk Git identity in Cargo.lock, then build
+  the server executable with cargo build --locked. Check the packaged
+  entrypoint and run local Room checks separately when applicable.
 Verify the target Play host before enabling a new game capability.
 Documentation does not establish host support.
 
 Check deployment from the game repository, even if the editor preview works.
-- In Implement mode, run randseed preflight from the game root on Linux with
-  Node.js 24. It runs trusted dependency and build scripts from committed HEAD
-  through packaging in a temporary copy. From the game root, invoke the
-  installed binary or pass the path to node/bin/randseed.mjs in a reviewed
-  SDK checkout to Node. In Audit mode, add --read-only to inspect current
-  files. In Audit mode, use existing evidence. Do not install dependencies,
-  run builds, start servers or run state-changing tests.
-- Use reported fixes to identify what to change. Distinguish confirmed
-  failures, warnings, and skipped checks. Verify peer dependency suggestions
+- In Implement mode, run the selected CLI from the game root on Linux with
+  Node.js 24. It runs trusted scripts from committed HEAD through packaging
+  in a temporary copy. If the Git Server SDK is installed, run
+  ./node_modules/.bin/randseed preflight. After an official public release of
+  the standalone CLI, verify the registry release, then use
+  npx --yes @randseed/cli@latest preflight where appropriate. The first npx run
+  can download the CLI. Before the standalone release, use the same reviewed
+  Git checkout without installing the Server SDK in the game. Once review
+  is complete, run this from the game root in the same shell:
+  test -n "${sdk_dir:-}" && test -n "${sdk_sha:-}" &&
+    test "$(git -C "$sdk_dir" rev-parse --verify 'HEAD^{commit}')" = "$sdk_sha" &&
+    git -C "$sdk_dir" checkout --detach "$sdk_sha" &&
+    sdk_status="$(git -C "$sdk_dir" status --porcelain)" && test -z "$sdk_status" &&
+    npm --prefix "$sdk_dir" ci --ignore-scripts &&
+    npm --prefix "$sdk_dir" run build &&
+    node "$sdk_dir/node/bin/randseed.mjs" preflight
+  In Audit mode, use only an already available trusted local CLI and add
+  --read-only to inspect current files. Use --json for a structured report.
+  Use existing evidence. Do not install dependencies, run builds, start
+  servers or run state-changing tests.
+- Use offline source and dependency warnings to locate likely issues even before
+  installing game dependencies. Keep advisory findings separate from verified
+  build and artifact outcomes. For local gameplay checks, opt in with a
+  committed version 1 randseed.quality.json. Select applicable scenarios and
+  bind counted assertions to the game's implementation. Use synthetic data
+  and offline doubles for external services. Available capability IDs are
+  room, persistence, guardV2, purchases, statistics, and sdk. Each
+  test/randseed/<scenario>.test.mjs exports an async default function accepting
+  { assert, capabilities }. Use the supplied assert.ok, assert.equal, and
+  assert.deepEqual methods. For a static game with aggregate statistics,
+  the following plan selects just that scenario.
+  {"version":1,"capabilities":["statistics"],"scenarios":["assets"]}
+  For a static game without those capabilities, keep tests of its actual
+  rules and scoring and select only scenarios that apply. A copied synthetic
+  example alone leaves game-specific evidence UNVERIFIED.
+- For applicable scenarios, test failed final settlement on restart with no
+  extra tick (cold-start), both reconnect event orders and terminal frames
+  after close (multi-room), progress while storage is pending (slow-io),
+  missing and recovered clock samples and fresh projections (clock),
+  stable identities and sparse duplicate records (assets), and pinned
+  runtime and bounded scope change (version-build). Include Guard v2 and
+  purchase checks only when the game selects those features.
+- Verify that a deliberately broken implementation fails the same assertions
+  in a disposable local copy. Repair the implementation without weakening
+  tests or workflow validation, and rerun on a clean committed HEAD. Record
+  evidence for each scenario and mark missing, skipped or assertion-free
+  coverage UNVERIFIED. Verify production dependencies and the target host separately.
+- Use reported fixes to identify what to change. Apply fixes only in Implement
+  mode. Distinguish confirmed failures, warnings, and skipped checks.
+  Verify peer dependency suggestions
   against package requirements, update the package and lockfile together,
   and keep local preview working. After an authorized fix, commit the changes
   and rerun the same command. Never bypass conflicts with --force,
@@ -201,6 +284,7 @@ Server Room Host HTTP API — https://raw.githubusercontent.com/RandSeedOrg/Rand
 Server Game Data API — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/game-data-v1.md
 SDK interface inventory — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/docs/sdk-interface-levels.md
 Room preflight — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/room-preflight.md
+Game quality preflight — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/quality/README.md
 ```
 
 ## Deployment preflight
@@ -214,8 +298,25 @@ from the root of a trusted game repository.
 ./node_modules/.bin/randseed preflight
 ```
 
-Before installing game dependencies, invoke the same command from the game root with
-`node /path/to/reviewed-sdk/node/bin/randseed.mjs preflight`.
+Before installing game dependencies, use a separate SDK checkout. Follow
+the [discovery and review steps](./node/README.md#install-from-github) to
+set `sdk_dir` and `sdk_sha` without executing unreviewed code. Once that
+commit is reviewed, run from the game root in the same shell.
+
+```sh
+test -n "${sdk_dir:-}" && test -n "${sdk_sha:-}" &&
+  test "$(git -C "$sdk_dir" rev-parse --verify 'HEAD^{commit}')" = "$sdk_sha" &&
+  git -C "$sdk_dir" checkout --detach "$sdk_sha" &&
+  sdk_status="$(git -C "$sdk_dir" status --porcelain)" && test -z "$sdk_status" &&
+  npm --prefix "$sdk_dir" ci --ignore-scripts &&
+  npm --prefix "$sdk_dir" run build &&
+  node "$sdk_dir/node/bin/randseed.mjs" preflight
+```
+
+After an official public release of the standalone package, you can also
+run `npx --yes @randseed/cli@latest preflight`. Verify the registry release
+first and record the resolved CLI version. It can download the CLI on its
+first run and does not install a Server SDK in the game.
 
 - The default exports committed `HEAD` to a temporary directory and checks
   dependency installation, frontend output including the v19 browser runtime
@@ -225,7 +326,23 @@ Before installing game dependencies, invoke the same command from the game root 
   Commit the changes you want to check.
 - `--read-only` uses Node.js 20+ to inspect current files without running game
   scripts. `--build` is an alias for the default and conflicts with
-  `--read-only`.
+  `--read-only`. For a read-only audit, use a trusted CLI already available
+  locally and avoid fetching or installing packages during the audit.
+- Both modes report advisory source and dependency findings, even without a
+  game quality plan. For example, `WARNING src/main.js:2 (SOURCE_SHELL_ESCAPE)`
+  points to direct window access and suggests the browser SDK host connection.
+  The final v19 artifact check still applies. Source hints and preliminary npm
+  lock checks can help before a build and do not change the exit status by themselves.
+- To add local gameplay evidence, follow the [game quality guide](./protocol/quality/README.md).
+  A committed `randseed.quality.json` selects required scenarios after a
+  verified build and can request a synthetic Room probe for a supported Node
+  package. Run only trusted code with synthetic inputs and local fakes.
+  Without a plan the existing deployment exit behavior applies and local
+  gameplay remains unverified.
+- For Rust, use the same distribution paths for deployment inspection.
+  Run `cargo build --locked` to verify the Rust build and package the
+  declared executable. Start a disposable Rust Room server separately
+  for the local Room checks.
 - The report distinguishes confirmed failures, warnings and skipped checks.
   Fixes identify the file and, when supported by the evidence, the field,
   current value, required value or range, and a suggested replacement.
@@ -246,8 +363,9 @@ Before installing game dependencies, invoke the same command from the game root 
 - `--json` returns `scope` (`inspect` or `build`), `revision` (commit SHA or
   `null`), `checks` and `fixes`. Checks have `stage`, `status` (`PASS`, `FAIL`,
   `UNVERIFIED` or `N/A`), `code` and `message`. Fixes have `kind` (`error` or
-  `warning`), `code`, `file`, `reason` and `action`, plus any of `field`,
-  `current`, `required` and `suggested` that apply.
+  `warning`), `code`, `file`, `reason` and `action`, plus any of `line`, `field`,
+  `current`, `required` and `suggested` that apply. Quality checks add a `group`.
+  Scenario execution can include a test `file` and `assertions` count.
 - Exit `0` means the selected checks passed or were inapplicable. Exit `1`
   means a check failed. Exit `2` means invalid usage or missing evidence
   when no check failed. Missing or unsupported workflows, unavailable tools
@@ -256,10 +374,28 @@ Before installing game dependencies, invoke the same command from the game root 
 
 If your SDK revision lacks the CLI, follow the workflow checks in the
 integration prompt. Verify startup in the declared runtime separately.
-For Room games, run `randseed-room` against a separately started local
-server and verify host behavior in an authorized Preview. See
+For Room games, use `randseed-room` with a separately started local server
+when automatic local evidence is unavailable. Verify host behavior in an
+authorized Preview. See
 [fixed runtimes](./protocol/server-sdk-reference.md#supported-server-languages--fixed-runtimes)
 and [Room preflight](./protocol/room-preflight.md).
+
+For a minimal selected `cold-start` scenario, save a default export in
+`test/randseed/cold-start.test.mjs`. Bind `createBalance` to your real
+balance code and use synthetic storage from the guide's sample kit. Complete
+each scenario within 15 seconds.
+
+```js
+import { createBalance } from "../../adapter.mjs";
+import { revisionedRecord } from "../../kit.mjs";
+
+export default async function coldStart({ assert }) {
+  const game = createBalance(revisionedRecord(100));
+  await game.hydrate();
+  await game.hydrate();
+  assert.equal(game.balance(), 100);
+}
+```
 
 ## What the SDKs let you build
 

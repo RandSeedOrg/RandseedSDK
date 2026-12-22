@@ -5,12 +5,26 @@ import { checkFrontend, checkPackage } from "./deploy-artifacts.mjs";
 import { configFixes } from "./deploy-fixes.mjs";
 import { inspectPlan } from "./deploy-plan.mjs";
 import { runBuild, withSnapshot } from "./deploy-run.mjs";
+import { adviseUnverifiedRoom } from "./quality-guidance.mjs";
+import { inspectQuality, qualityCheck, scenarioReady } from "./quality-plan.mjs";
+import { inspectRoom } from "./quality-room.mjs";
+import { runScenario } from "./quality-run.mjs";
+import { inspectSdk } from "./quality-sdk.mjs";
+import { inspectSource } from "./quality-source.mjs";
 
 const USAGE = "Usage: randseed preflight [--read-only | --build] [--json]";
 const HELP = `${USAGE}
 Run from the root of a trusted game. The default checks committed HEAD through
 packaging in a temporary directory, executes the game's build scripts, and
 checks the browser output for workflow v19's blocked shell escape patterns.
+Both modes report advisory source and dependency findings without a quality
+plan. Commit randseed.quality.json with version 1, capabilities, and scenarios
+to select local checks after packaging. Each test/randseed/<id>.test.mjs must
+export a default function and use its supplied assert context to pass.
+Select room for a synthetic local Room probe of a compatible Node package
+with built SDK validators. Select sdk to require pins matching the selected
+npm v2 or v3 lock. Use trusted tests, synthetic data, and offline fixtures.
+Verify the target host separately.
   --read-only  Inspect current files without installing dependencies or running game code.
   --build      Alias for the default build mode.
   --json       Print a single JSON report.
@@ -19,6 +33,12 @@ Exit 0 for verified local checks, 1 for a failed check, or 2 for missing evidenc
 const WORKFLOW_VERSION = "19";
 const WORKFLOW_PATH = [".github", "workflows", "randseed-deploy.yml"];
 const DEFAULT_FRONTEND_DIR = "dist";
+const SCENARIO_COVERAGE = {
+  persistence: ["cold-start", "multi-room"],
+  guardV2: ["clock"],
+  purchases: ["assets"],
+  statistics: ["assets"],
+};
 const RECHECK = "If you make changes, commit them and run randseed preflight again on the trusted revision.";
 
 function readWorkflow(root) {
@@ -83,8 +103,9 @@ function exitCode(checks) {
 }
 
 function printFix(fix) {
-  const { kind, code, file, field, current, required, suggested, reason, action } = fix;
-  const location = field ? `${file} ${field}` : file;
+  const { kind, code, file, line, field, current, required, suggested, reason, action } = fix;
+  const path = line === undefined ? file : file + ":" + line;
+  const location = field ? `${path} ${field}` : path;
   console.log(`${kind === "error" ? "FIX" : "WARNING"} ${location} (${code})`);
   console.log(`  ${reason}`);
   if (current !== undefined) console.log(`  Current value ${current}`);
@@ -104,17 +125,32 @@ function printReport(report, json) {
 
   const revision = report.revision ? ` at ${report.revision}` : "";
   console.log(`RandSeed preflight (${report.scope})${revision}`);
-  for (const { stage, status, code, message } of report.checks) {
+  for (const { stage, group, status, code, message } of report.checks) {
     const diagnostic = status === "FAIL" || status === "UNVERIFIED" ? ` (${code})` : "";
-    console.log(`${status} ${stage}${diagnostic} — ${message}`);
+    console.log(`${status} ${stage}${group ? `/${group}` : ""}${diagnostic} — ${message}`);
   }
   for (const fix of report.fixes) printFix(fix);
   if (report.fixes.length) console.log(RECHECK);
 }
 
-function inspectGame(root, checks) {
-  const staticDir = inspectWorkflow(root, checks);
-  return inspectPlan(root, checks, staticDir);
+function inspectCoverage(quality, report) {
+  if (!quality) return;
+  for (const [capability, scenarios] of Object.entries(SCENARIO_COVERAGE)) {
+    if (!quality.capabilities.includes(capability) || scenarios.some(id => quality.scenarios.includes(id))) continue;
+    qualityCheck(report, capability, "UNVERIFIED", "QUALITY_COVERAGE_MISSING",
+      "No matching scenario was selected for this declared capability.",
+      `Select ${scenarios.join(" or ")} in randseed.quality.json and add assertions for ${capability}.`);
+  }
+}
+
+function inspectGame(root, report) {
+  const staticDir = inspectWorkflow(root, report.checks);
+  const plan = inspectPlan(root, report.checks, staticDir);
+  const quality = inspectQuality(root, report);
+  inspectSource(root, plan, report);
+  inspectSdk(root, plan, quality, report);
+  inspectCoverage(quality, report);
+  return { plan, quality };
 }
 
 function recordSkipped(checks, stages, message) {
@@ -156,14 +192,37 @@ function buildArtifacts(root, plan, { checks, fixes }) {
   checkPackage(root, plan, checks);
 }
 
+function finishQuality(root, quality, report) {
+  if (!quality) return;
+  const packaged = report.scope === "build" && report.checks.some(check =>
+    check.stage === "package" && (check.status === "PASS" || check.code === "PACKAGE_STATIC_GAME"));
+  for (const id of quality.scenarios) {
+    if (report.checks.some(check => check.stage === "quality" && check.group === id)) continue;
+    if (packaged) {
+      runScenario(root, quality, id, report);
+    } else if (!scenarioReady(root, quality, id)) {
+      qualityCheck(report, id, "UNVERIFIED", "QUALITY_SCENARIO_CHANGED", "The selected scenario file changed after inspection.",
+        "Keep the committed scenario file unchanged throughout preflight.");
+    } else {
+      const action = report.scope === "inspect"
+        ? "Run randseed preflight on trusted committed HEAD to execute this scenario."
+        : "Resolve the build and package prerequisites before running this scenario.";
+      qualityCheck(report, id, "UNVERIFIED", "QUALITY_SCENARIO_NOT_RUN", "The selected scenario has not run.", action);
+    }
+  }
+}
+
 function inspectAndBuild(root, report) {
-  const plan = inspectGame(root, report.checks);
+  const { plan, quality } = inspectGame(root, report);
   const mixedLocks = configFixes(root, plan, []).find(fix => fix.code === "MIXED_LOCKFILES");
   buildArtifacts(root, plan, report);
   // An npm fallback may generate a lockfile in the disposable build directory.
   report.fixes.push(...configFixes(root, plan, report.checks, report.fixes)
     .filter(fix => fix.code !== "MIXED_LOCKFILES"));
   if (mixedLocks) report.fixes.push(mixedLocks);
+  inspectRoom(root, plan, quality, report);
+  finishQuality(root, quality, report);
+  adviseUnverifiedRoom(plan, report);
 }
 
 function buildSnapshot(root, report) {
@@ -198,8 +257,11 @@ function main(args) {
   const root = process.cwd();
   if (options.scope === "build") buildSnapshot(root, report);
   else {
-    const plan = inspectGame(root, report.checks);
+    const { plan, quality } = inspectGame(root, report);
     report.fixes.push(...configFixes(root, plan, report.checks));
+    inspectRoom(root, plan, quality, report);
+    finishQuality(root, quality, report);
+    adviseUnverifiedRoom(plan, report);
   }
   printReport(report, options.json);
   return exitCode(report.checks);

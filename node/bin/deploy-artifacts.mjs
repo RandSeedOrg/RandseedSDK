@@ -196,7 +196,7 @@ export function checkFrontend(root, plan, checks, fixes = []) {
   }
 }
 
-function defaultEntrypoint(root, entrypoint) {
+export function defaultEntrypoint(root, entrypoint) {
   const candidates = [
     entrypoint,
     `build/${entrypoint}`,

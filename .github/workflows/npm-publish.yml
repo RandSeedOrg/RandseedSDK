@@ -1,0 +1,102 @@
+name: npm publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      npm_tag:
+        description: npm distribution tag for this release
+        type: choice
+        options:
+          - beta
+          - latest
+        default: latest
+        required: true
+      publish:
+        description: Publish the verified CLI package through the NPM Release environment
+        type: boolean
+        default: false
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: randseed-cli-npm-release
+  cancel-in-progress: false
+
+env:
+  NPM_TAG: ${{ inputs.npm_tag }}
+  PUBLISH: ${{ inputs.publish }}
+
+jobs:
+  verify:
+    if: github.repository == 'RandSeedOrg/RandseedSDK' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      sha256: ${{ steps.artifact.outputs.sha256 }}
+      version: ${{ steps.artifact.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify release request and checkout
+        run: |
+          set -euo pipefail
+          node scripts/verify-cli-release.mjs request
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: node --test node/test/cli-*.test.mjs
+      - name: Pack and verify the CLI tarball
+        id: artifact
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/randseed-cli"
+          node scripts/pack-cli.mjs "$RUNNER_TEMP/randseed-cli"
+          node scripts/verify-cli-release.mjs artifact "$RUNNER_TEMP/randseed-cli/randseed-cli.tgz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: randseed-cli
+          path: ${{ runner.temp }}/randseed-cli/randseed-cli.tgz
+          if-no-files-found: error
+
+  publish:
+    if: inputs.publish && github.repository == 'RandSeedOrg/RandseedSDK' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: 'NPM Release'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v4
+        with:
+          name: randseed-cli
+          path: ${{ runner.temp }}/randseed-cli
+      - name: Verify the downloaded release tarball
+        env:
+          CLI_DIGEST: ${{ needs.verify.outputs.sha256 }}
+          CLI_VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/verify-cli-release.mjs publish "$RUNNER_TEMP/randseed-cli/randseed-cli.tgz"
+      - name: Publish the verified CLI tarball
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "::error::NPM_TOKEN is required for publication in the NPM Release environment." >&2
+            exit 1
+          fi
+          npm publish "$RUNNER_TEMP/randseed-cli/randseed-cli.tgz" --ignore-scripts --registry https://registry.npmjs.org --access public --tag "$NPM_TAG"

@@ -18,14 +18,17 @@ game needs to implement.
   declaration and runtime behavior through the target Player Shell. Updating
   the platform or registry does not upgrade a deployed game bundle.
 - **Node.js/TypeScript server** uses `@randseed/server-sdk` from the root of
-  this public Git repository at a reviewed full commit SHA. The root package
-  has `private: true` and its `0.0.0-git` version is a placeholder. Verify the
-  source and full revision in the lockfile and confirm the built ESM entry
-  point and declarations. [Node.js install guide](../node/README.md#install-from-github)
-- **Rust server** uses the `randseed-game-sdk` crate. Pin a reviewed Git
-  revision in Cargo and commit the lockfile, or use a pinned local checkout
-  for development. Verify the actual Linux x86_64 executable shipped with
-  the configured runtime. [Rust install guide](../rust/randseed-game-sdk/README.md#install-from-github)
+  this public Git repository. Discover a candidate on the default branch and
+  review the exact commit before any install or update. Use its full SHA for
+  the install. For existing default-branch declarations, verify the matching
+  official source and exact commit in the lockfile before a locked build.
+  The private root package's version is a placeholder. Confirm the built
+  ESM entrypoint and declarations. [Node.js install guide](../node/README.md#install-from-github)
+- **Rust server** uses the `randseed-game-sdk` crate. Use the official Git
+  dependency on the default branch or specify a reviewed full revision.
+  Commit the exact resolved source in Cargo.lock and verify the packaged
+  Linux x86_64 executable. Local development path dependencies require
+  separate evidence. [Rust install guide](../rust/randseed-game-sdk/README.md#install-from-github)
 - These tables cover the supported Node.js and Rust server targets. Go, .NET,
   and C++ retain reference implementations for existing integrations. Check
   the [supported runtime list](../protocol/server-sdk-reference.md#supported-server-languages--fixed-runtimes)
@@ -134,16 +137,42 @@ Use business idempotency for irreversible operations.
 
 | Deployment CLI interface | Level and when it applies | If omitted or unsupported |
 | --- | --- | --- |
-| `randseed preflight` | **Recommended** before a v19 deployment. On Linux with Node.js 24, Git, tar and the game's tools, it runs trusted scripts from committed `HEAD` in a temporary copy through packaging. | Verify the build and package in the workflow if skipped. Missing evidence, including an unsupported workflow or custom package, can leave checks `UNVERIFIED`. |
+| Standalone `@randseed/cli` npm distribution | **Optional** after its official public release. Supplies the `randseed` executable and compiled validators for local checks. Verify npm release metadata before using it. | Use a reviewed checkout or the local bin of the verified Git Server SDK. In Audit mode use an already available trusted CLI. |
+| `randseed preflight` | **Recommended** before a v19 deployment. On Linux with Node.js 24, Git, tar and the game's tools, it runs trusted scripts from committed `HEAD` in a temporary copy through packaging and runs opted-in local scenarios. | Verify the build and package in the workflow if skipped. Missing evidence, including an unsupported workflow or custom package, can leave checks `UNVERIFIED`. |
 | v19 browser runtime artifact validation | **Required** for v19 browser exports. The build preflight scans the final HTML and JavaScript for `window.top`, `top.location`, `parent.location` and `window.parent` case-insensitively, including SDK and other vendor code. | A blocked pattern fails artifact validation. Trace the affected file to its source or dependency and rebuild with compatible code. Follow the workflow check if the CLI is unavailable. |
-| `--read-only` | **Optional** audit mode on Node.js 20+. Select it to inspect current files without running game scripts. | The default executes the build and packaging checks from committed `HEAD`. |
+| `--read-only` | **Optional** audit mode on Node.js 20+. Select it to inspect current files and review advisory source and dependency findings without installing game dependencies or running game scripts. | The default checks committed `HEAD` and runs selected local scenarios when applicable. |
 | `--build` | **Optional** alias for the default mode for older integrations. | The same build runs without the flag. Combining it with `--read-only` is a usage error. |
 | `--json` | **Optional** structured output. Reports include per-file `fixes` with confirmed errors or warnings when there is enough evidence. | The CLI prints human-readable results and suggested actions by default. Exit codes apply in either format. |
+| `fixes[].line` | **Optional** 1-based source location when known, used with `file`, `code`, `reason` and `action`. | Review the reported file or manifest field when location is unavailable. Advisory warnings alone do not affect exit status. |
+| `checks[].group` | **Required** for `stage: "quality"` to identify the config, scenario, or capability. | Earlier report stages do not need a group. A capability label does not prove behavior. |
+| `checks[].file` | **Required** for results from the scenario runner. | Unavailable, unselected or earlier skipped checks may use the path in suggested fixes instead. |
+| `checks[].assertions` | **Required** for results from the scenario runner, with a positive count on `PASS` and `QUALITY_SCENARIO_SAMPLE_ONLY`. | A count describes the assertions that ran. A successful scenario using the supplied synthetic game adapter reports `UNVERIFIED`. |
+| `QUALITY_ROOM_REVIEW` and `SOURCE_ROOM_*_REVIEW` | **Optional** advisory checks for a backend without a plan or source patterns associated with timing, settlement, or reconnect. | Review the suggested scenarios against actual game behavior. These warnings do not change the exit code and cannot establish a defect or a pass. |
 
-The bin is part of the Git-based `@randseed/server-sdk` package. To verify it
-before installing game dependencies, run
-`node /path/to/reviewed-sdk/node/bin/randseed.mjs preflight --help` from the
-game root. For use and exit codes, see [deployment preflight](../README.md#deployment-preflight).
+| Local quality plan and callback | Level and when it applies | If omitted or unsupported |
+| --- | --- | --- |
+| `randseed.quality.json` | **Optional** versioned opt-in for local game evidence. | Without a plan, deployment exit behavior stays the same and local gameplay remains unverified. An invalid plan fails before game scripts. |
+| `version` | **Required** for a plan. Set to `1`. | Absent or unsupported versions fail validation. |
+| `capabilities` | **Required** when using a plan. Select unique applicable names or `[]`. | Absent or unknown values fail validation. Unselected capabilities provide no corresponding evidence. |
+| `capabilities[]` | **Optional** per capability. `room` requests the supported staged Node loopback test and `sdk` requests lock evidence for declared npm and Rust SDKs. `persistence`, `guardV2`, `purchases`, and `statistics` require a matching scenario. | Selected capabilities without required evidence remain `UNVERIFIED`. A confirmed SDK mismatch fails. Automatic Room checks do not start Rust servers. |
+| SDK lock evidence | **Required** when selecting `sdk`. For Node and browser SDKs, verify the matching declaration and resolution in the selected npm lock. For the Rust SDK, verify the supported Cargo declaration and official locked Git revision. | Unsupported or incomplete Cargo inputs stay `UNVERIFIED`. Review them manually with Cargo's locked build checks. Without the capability, diagnostics remain advisory. |
+| `scenarios` | **Required** nonempty list of unique supported IDs when using a plan. | Invalid selections fail validation. A missing selected test leaves its group `UNVERIFIED`. |
+| `room` | **Optional** fixture configuration when `room` is selected. Use synthetic data. | Use the default fixture when absent. Supplying it without the capability fails validation. |
+| `room.players` | **Optional** unique synthetic seat IDs within the guide's limits. | Defaults to `seat-a` and `seat-b`. Invalid values fail validation. |
+| `room.options` | **Optional** synthetic JSON object. | Defaults to `{}`. Other value types fail validation. |
+| `test/randseed/<id>.test.mjs` default export | **Required** function for each selected scenario. Await local work from the callback. | Missing, unloadable, changed, timed-out, or skipped evidence leaves the scenario `UNVERIFIED`. A thrown callback fails. |
+| Callback context `assert.ok`, `assert.equal`, `assert.deepEqual` | **Required** to collect scenario evidence. Use at least one counted strict assertion from the context. | A scenario without a counted assertion cannot pass. A failed assertion fails even when caught. |
+| Callback context `capabilities` | **Optional** to consume. The runner supplies the plan's declared names. | Tests that do not use it still need to exercise the actual game behavior. |
+| Callback context `skip()` | **Optional** to call when a scenario cannot run. | Calling it leaves required evidence `UNVERIFIED`. An ordinary return still needs counted assertions to pass. |
+| Supplied quality sample and `kit.mjs` | **Optional** examples and test doubles. With selected scenarios, bind counted assertions to the actual game and substitute local fixtures for external dependencies. | Using the sample adapter leaves successful assertions `UNVERIFIED` with `QUALITY_SCENARIO_SAMPLE_ONLY`. Kit helpers are compatible with actual game tests. Assertion failures still fail. |
+
+From a game with the Git Server SDK installed, run
+`./node_modules/.bin/randseed preflight --help`. Before standalone CLI
+publication, use a separate reviewed SDK checkout for games without a Node
+server. See the
+[CLI and exit codes](../README.md#deployment-preflight) and the
+[quality plan and scenario guide](../protocol/quality/README.md).
+The plan and callback are CLI contracts. They do not add an SDK runtime API.
 
 A `package-lock.json` that reflects `package.json` is **Required** when v19
 selects `npm ci`. An out-of-sync lockfile stops the install. The preflight can

@@ -8,9 +8,14 @@
 > Integration skill for its resolved SDKs. Use Node.js/TypeScript or Rust for a
 > new game server. Go, .NET/C#, and C++ are **To be supported**. Audit existing
 > integrations read-only against their actual artifacts and host. In Implement
-> mode, if the Node Server SDK lacks a required capability, upgrade when a
-> reviewed compatible full Git commit SHA is available. Update the dependency
-> and lockfile, rebuild, and verify installed and packaged server support.
+> mode, for a Node Server SDK install or intentional update, discover a candidate
+> from the official RandSeedOrg/RandseedSDK Git root without executing it.
+> Review the exact commit before npm installation. Install only that full
+> reviewed SHA and verify the lockfile records the same full commit SHA. If the
+> Node Server SDK lacks a required capability, review the replacement before
+> installing it, rebuild, and verify installed and packaged server support.
+> Use the reviewed lock for verification. For Rust, verify Cargo.lock and
+> use a locked Cargo build.
 > If you cannot access linked docs, the game repository or artifacts, a shell,
 > or the target host, continue with available evidence. Mark only affected
 > checks `UNVERIFIED`, identify what is missing, and give the next step. Require
@@ -32,6 +37,10 @@
 > Enable Guard v2 only with a verified compatible deployed Worker and installed
 > Server SDK. For a browser SDK that uses the document channel, verify its
 > publication and target Play Worker and Player Shell support before upgrading.
+> Use npm view @randseed/game-sdk dist-tags --json to discover the published
+> candidate. In Implement mode, run npm install --save-exact @randseed/game-sdk@latest
+> only after verifying latest with the target host. Keep the verified
+> compatible version if latest is unsuitable and record the resolved lock.
 > Check the configured Game ID and trusted host origin, remove direct parent-window
 > access, and verify RuntimeClient.connect() in authorized Preview. Before
 > enabling an opted-in Shell feature, verify that the host advertises any
@@ -39,6 +48,23 @@
 > Keep dependent controls unavailable if the capability is missing or
 > unverified, or if a request returns CAPABILITY_UNAVAILABLE.
 > Treat HOST_UNAVAILABLE as a live connection failure.
+> In Audit mode, use an already available trusted local CLI with --read-only
+> for offline source and dependency warnings. In Implement mode, run
+> ./node_modules/.bin/randseed preflight on trusted committed HEAD when
+> the Git Server SDK is installed. For other projects, use a reviewed
+> checkout or a separate temporary Git SDK installation. After an official
+> public release, verify availability before using
+> npx --yes @randseed/cli@latest preflight. If local gameplay checks are selected in
+> randseed.quality.json, bind scenarios to actual game behavior with counted
+> assertions and synthetic data. Design these tests alongside new game
+> code. Select only applicable scenarios and use local doubles at external
+> service boundaries. Apply the report's fix suggestions, commit, and rerun
+> the same check. Exercise a deliberate defect with the same test to verify
+> that it fails before you rely on a passing result. Mark skipped,
+> assertion-free, and sample-only scenarios UNVERIFIED. Verify the target
+> host separately. Use docs from the reviewed SDK commit that supplies
+> the preflight command. For unreleased quality checks, use a trusted
+> checkout of the reviewed candidate and record its commit.
 > Report the release workflow's browser artifact scan on production output
 > separately from the build and local Room checks. Classify the interfaces as
 > required, recommended, or optional
@@ -47,8 +73,16 @@
 > Block acceptance when an applicable required check fails or lacks evidence.
 > Reconcile uncertain actions before retrying.
 
-Open the [integration skill](./game-integration/SKILL.md) and
+Open the [integration skill](./game-integration/SKILL.md),
+[game quality preflight](./quality/README.md), and
 [Room preflight](./room-preflight.md) for the exact steps.
+
+For timed or stateful games, include the applicable quality scenarios in
+the audit. Simulate clock sample loss and recovery, final settlement
+failure and restart with no further tick, both connection and snapshot
+arrival orders, and sparse archive entries overlapping live results.
+Select Guard v2 checks when the game and target support that opt-in.
+Keep source warnings, scenario results, and target-host evidence distinct.
 
 Use this part when asked to integrate the current game with applicable RandSeed
 SDKs, audit an existing integration, or verify the version actually deployed to
@@ -146,12 +180,17 @@ check in the [game data integration guide](./game-data-integration.md#required-p
 - If a Node game uses the registry package, has an incompatible lockfile, or
   lacks a required SDK capability, follow the
   [Git migration steps](../node/README.md#install-from-github) in Implement mode.
-  Pin a reviewed compatible full Git commit SHA, update the dependency and
-  lockfile, run `npm ci`, and rebuild the server bundle. Verify the installed
-  and packaged server support. Run all three local Room preflight commands
+  Review the exact official Git commit before installing or intentionally
+  updating the dependency. Install that full SHA and verify the lockfile
+  matches. Run `npm ci` with the reviewed lock, rebuild the server bundle,
+  and verify installed and packaged server support. Run all three local Room
+  preflight commands
   even if target-host evidence is unavailable. In Audit mode, report the
   findings without editing. Report verified mismatches as `FAIL` and missing
   evidence as `UNVERIFIED`.
+- Check the Rust SDK declaration and lock evidence when using Rust. Validate
+  the build with `cargo build --locked` and verify the staged executable.
+  Run the local Room checks against a separately started disposable server.
 - Record the relevant Server SDK identity and Room Host protocol version,
   backend runtime, server manifest, Sandbox deployment ID, workflow run, and
   available frontend/backend artifact hashes. Verify these against the

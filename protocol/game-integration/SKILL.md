@@ -17,9 +17,11 @@ use its reference docs and verify the resolved artifacts and target host.
 
 For the browser, use the npm `@randseed/game-sdk` resolved by the game. For
 Node.js servers, follow the [Git installation and migration guide](../../node/README.md#install-from-github).
+For installation or upgrade, discover and review the exact Git commit before
+running npm. Install only that reviewed revision.
 Check that the game lockfile resolves `@randseed/server-sdk` to the public
-RandseedSDK repository root at a reviewed full commit SHA and verify the
-installed APIs and CLI. A docs revision, floating `main`, package version
+RandseedSDK repository root and verify the full Git commit recorded in the
+lockfile, installed APIs and CLI. A docs revision, branch name, package version
 (including `0.0.0-git`), or local Gamecreator workspace cannot establish
 the game's Node SDK identity or contract. Mark mismatches `FAIL` and
 unavailable evidence `UNVERIFIED`.
@@ -117,6 +119,20 @@ required roster can fail with `400 WRONG_ROSTER` and blocks release. See
 
 ## Boundaries and evidence
 
+- Run [deployment preflight](../../README.md#deployment-preflight) from the
+  game root. Use the Git Server SDK's local bin or a separate trusted checkout
+  or temporary install. Use the standalone npm CLI after verifying an
+  official release. Audit with `--read-only` using a trusted CLI already
+  on disk. In Implement mode, use the default command on trusted committed
+  source. When selecting `sdk`, verify applicable npm and Cargo resolutions.
+  Verify the executable and a running Rust Room separately.
+- Use the [game quality guide](../quality/README.md) to opt in to applicable
+  local scenarios. Use the guide from the same reviewed SDK commit as the CLI.
+  Include tests alongside newly implemented gameplay. Bind their counted
+  assertions to actual game code with synthetic data and offline service
+  doubles. Verify a deliberately broken implementation fails the same
+  assertions. Record skips, missing assertions, and sample-only results
+  as `UNVERIFIED`. Report target-host evidence separately.
 - Keep gameplay authority and player identity on the trusted host; expose only
   public state and the recipient's own private data.
 - Do not infer deployed behavior or availability from source, SDK methods, or

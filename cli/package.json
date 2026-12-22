@@ -1,0 +1,17 @@
+{
+  "name": "@randseed/cli",
+  "version": "0.1.0",
+  "description": "RandSeed deployment and local game preflight CLI",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RandSeedOrg/RandseedSDK.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "randseed": "node/bin/randseed.mjs"
+  }
+}
