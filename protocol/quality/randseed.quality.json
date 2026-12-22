@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "capabilities": ["persistence", "guardV2", "purchases", "statistics"],
+  "scenarios": ["cold-start", "multi-room", "slow-io", "clock", "assets", "version-build"]
+}

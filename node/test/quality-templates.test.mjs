@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { inspectQuality } from "../bin/quality-plan.mjs";
+import { runScenario } from "../bin/quality-run.mjs";
+
+const example = fileURLToPath(new URL("../../protocol/quality", import.meta.url));
+const mutations = [
+  ["cold-start", "latest.units + delta", "balance.units + delta"],
+  ["cold-start", "if (!intents.length) return;", "if (!intents.length) { busy = true; return; }", "empty-lock"],
+  ["multi-room", "token !== epoch || locked", "locked"],
+  ["slow-io", "if (players.get(player) === membership) membership.history = history;",
+    "if (players.has(player)) players.get(player).history = history;"],
+  ["clock", "if (ctx.serverTimeMs >= deadlineMs) phase = \"expired\";", "if (ctx.serverTimeMs > deadlineMs) phase = \"expired\";"],
+  ["assets", "event.eventId", "event.requestId", "delivery identity"],
+  ["assets", "for (const record of result.records)", "if (cursor) return [...records.values()];\n    for (const record of result.records)", "pagination"],
+  ["version-build", "session.room !== currentRoom || session.runtime !== currentRuntime", "session.room !== currentRoom"],
+];
+
+function fixture(t) {
+  const root = mkdtempSync(join(tmpdir(), "randseed-quality-example-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const name of ["adapter.mjs", "kit.mjs", "randseed.quality.json", "test"]) {
+    cpSync(join(example, name), join(root, name), { recursive: true });
+  }
+  const report = { checks: [], fixes: [] };
+  const quality = inspectQuality(root, report);
+  assert.ok(quality, "The checked-in sample must be a valid version 1 plan");
+  assert.equal(report.checks[0].status, "PASS");
+  return { root, report, quality };
+}
+
+test("all six synthetic scenarios pass through the same counted runner used by preflight", t => {
+  const { root, quality, report } = fixture(t);
+  assert.deepEqual(new Set(quality.scenarios), new Set(mutations.map(([id]) => id)));
+  for (const id of quality.scenarios) {
+    runScenario(root, quality, id, report);
+    const check = report.checks.at(-1);
+    assert.equal(check.code, "QUALITY_SCENARIO_PASSED", id);
+    assert.equal(check.status, "PASS", id);
+    assert.ok(check.assertions >= 3, id);
+  }
+});
+
+for (const [id, before, after, variant] of mutations) {
+  test(`the ${id} scenario detects a broken ${variant ?? "game adapter"}`, t => {
+    const { root, quality, report } = fixture(t);
+    const path = join(root, "adapter.mjs");
+    const source = readFileSync(path, "utf8");
+    assert.ok(source.includes(before), "The fault must change the copied model");
+    const altered = variant === "empty-lock"
+      ? source.replace("    try {\n      " + before, "    " + after + "\n    try {")
+      : source.replaceAll(before, after);
+    assert.notEqual(altered, source);
+    writeFileSync(path, altered);
+    runScenario(root, quality, id, report);
+    const check = report.checks.at(-1);
+    assert.equal(check.code, "QUALITY_SCENARIO_FAILED");
+    assert.equal(check.status, "FAIL");
+    assert.ok(check.assertions > 0, "The broken game must reach scenario assertions");
+  });
+}
