@@ -43,8 +43,14 @@
 > source and npm warnings. In Implement mode, run randseed preflight on
 > trusted committed HEAD. If local gameplay checks are selected in
 > randseed.quality.json, bind scenarios to actual game behavior with counted
-> assertions and synthetic data. Mark skipped or assertion-free local
-> scenarios UNVERIFIED. Verify the target host separately.
+> assertions and synthetic data. Design these tests alongside new game
+> code. Select only applicable scenarios and use local doubles at external
+> service boundaries. Apply the report's fix suggestions, commit, and rerun
+> the same check. Exercise a deliberate defect with the same test to verify
+> that it fails before you rely on a passing result. Mark skipped,
+> assertion-free, and sample-only scenarios UNVERIFIED. Verify the target
+> host separately. Use docs from the reviewed SDK commit that supplies
+> the preflight command.
 > Report the release workflow's browser artifact scan on production output
 > separately from the build and local Room checks. Classify the interfaces as
 > required, recommended, or optional
@@ -56,6 +62,13 @@
 Open the [integration skill](./game-integration/SKILL.md),
 [game quality preflight](./quality/README.md), and
 [Room preflight](./room-preflight.md) for the exact steps.
+
+For timed or stateful games, include the applicable quality scenarios in
+the audit. Simulate clock sample loss and recovery, final settlement
+failure and restart with no further tick, both connection and snapshot
+arrival orders, and sparse archive entries overlapping live results.
+Select Guard v2 checks when the game and target support that opt-in.
+Keep source warnings, scenario results, and target-host evidence distinct.
 
 Use this part when asked to integrate the current game with applicable RandSeed
 SDKs, audit an existing integration, or verify the version actually deployed to

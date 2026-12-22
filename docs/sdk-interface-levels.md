@@ -142,7 +142,8 @@ Use business idempotency for irreversible operations.
 | `fixes[].line` | **Optional** 1-based source location when known, used with `file`, `code`, `reason` and `action`. | Review the reported file or manifest field when location is unavailable. Advisory warnings alone do not affect exit status. |
 | `checks[].group` | **Required** for `stage: "quality"` to identify the config, scenario, or capability. | Earlier report stages do not need a group. A capability label does not prove behavior. |
 | `checks[].file` | **Required** for results from the scenario runner. | Unavailable, unselected or earlier skipped checks may use the path in suggested fixes instead. |
-| `checks[].assertions` | **Required** for results from the scenario runner, with a positive count on `PASS`. | Unavailable or unexecuted scenarios cannot establish evidence. A count only describes the assertions that ran. |
+| `checks[].assertions` | **Required** for results from the scenario runner, with a positive count on `PASS` and `QUALITY_SCENARIO_SAMPLE_ONLY`. | A count describes the assertions that ran. A successful scenario using the supplied synthetic game adapter reports `UNVERIFIED`. |
+| `QUALITY_ROOM_REVIEW` and `SOURCE_ROOM_*_REVIEW` | **Optional** advisory checks for a backend without a plan or source patterns associated with timing, settlement, or reconnect. | Review the suggested scenarios against actual game behavior. These warnings do not change the exit code and cannot establish a defect or a pass. |
 
 | Local quality plan and callback | Level and when it applies | If omitted or unsupported |
 | --- | --- | --- |
@@ -158,6 +159,7 @@ Use business idempotency for irreversible operations.
 | Callback context `assert.ok`, `assert.equal`, `assert.deepEqual` | **Required** to collect scenario evidence. Use at least one counted strict assertion from the context. | A scenario without a counted assertion cannot pass. A failed assertion fails even when caught. |
 | Callback context `capabilities` | **Optional** to consume. The runner supplies the plan's declared names. | Tests that do not use it still need to exercise the actual game behavior. |
 | Callback context `skip()` | **Optional** to call when a scenario cannot run. | Calling it leaves required evidence `UNVERIFIED`. An ordinary return still needs counted assertions to pass. |
+| Supplied quality sample and `kit.mjs` | **Optional** examples and test doubles. With selected scenarios, bind counted assertions to the actual game and substitute local fixtures for external dependencies. | Using the sample adapter leaves successful assertions `UNVERIFIED` with `QUALITY_SCENARIO_SAMPLE_ONLY`. Kit helpers are compatible with actual game tests. Assertion failures still fail. |
 
 The bin is part of the Git-based `@randseed/server-sdk` package. To verify it
 before installing game dependencies, run
