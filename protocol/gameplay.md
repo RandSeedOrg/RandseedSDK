@@ -131,6 +131,12 @@ still uses the legacy one-tick allowance for recognized guarded input.
 
 Run `randseed preflight --read-only` for declaration and local source checks.
 Run `randseed preflight` on trusted committed code for selected evidence.
+To try all three modes offline, copy the [runnable example](./quality/examples/gameplay.mjs)
+and [shared fixtures](./gameplay-cases.json) into a test project at their
+original relative paths. Install the reviewed browser and Server SDKs there,
+then run `node protocol/quality/examples/gameplay.mjs`. The sample leaves the
+game's integration and target host unverified.
+
 A declaration alone leaves gameplay unverified. In `randseed.quality.json`,
 select the clock scenario:
 
