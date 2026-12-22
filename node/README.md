@@ -11,27 +11,27 @@ depends on them.
 
 ## Install from GitHub
 
-Install `@randseed/server-sdk` from the root of the public
-RandseedSDK Git repository. Review a commit that provides the APIs your game
-needs and use its full 40-character SHA. The root package contains the
+Install `@randseed/server-sdk` from the default branch of the public
+RandseedSDK Git repository and review the exact commit resolved by npm.
+The root package contains the
 Node.js SDK, including its ESM entry point and TypeScript declarations.
 Use the separate `@randseed/game-sdk` npm package for browser code.
 
 Run this from your game server project for a new install or to replace a
-registry install, an outdated Git dependency, or a floating branch in an
-existing lockfile. Substitute the reviewed SHA before running the command.
+registry install or outdated Git reference. For a later intentional
+default-branch refresh, run `npm update @randseed/server-sdk --no-audit --no-fund`.
 
 ```sh
-npm install "git+https://github.com/RandSeedOrg/RandseedSDK.git#<reviewed-full-commit-sha>"
-npm ci
+npm install --save-exact 'git+https://github.com/RandSeedOrg/RandseedSDK.git' --no-audit --no-fund
 ```
 
-After `npm ci`, verify the public GitHub repository and exact full commit
-SHA resolved for `@randseed/server-sdk` in the game lockfile. npm may normalize
-the HTTPS input to `github:RandSeedOrg/RandseedSDK#<sha>` in `package.json` and
-`git+ssh://git@github.com/RandSeedOrg/RandseedSDK.git#<sha>` in
-`package-lock.json`. Compare the repository identity and the full resolved
-SHA across these URL forms. Commit both files together.
+After installing or updating, verify the official repository and exact
+resolved commit in the game lockfile. npm can normalize the manifest
+declaration to `github:RandSeedOrg/RandseedSDK` and record a Git SSH URL
+with the resolved commit in the lockfile. Verify that transport is available
+in CI. Commit the manifest and reviewed lockfile together, then use `npm ci`
+for ordinary locked builds. An explicitly pinned integration can use a full
+reviewed commit in the Git reference.
 
 The private root package's `0.0.0-git` version is a metadata placeholder.
 Different sources or commits can report the same version. Treat the skill

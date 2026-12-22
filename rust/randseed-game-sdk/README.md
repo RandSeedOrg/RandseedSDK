@@ -36,12 +36,20 @@ recovery, or other opt-in contracts.
 
 ## Install from GitHub
 
-Add a reviewed Git revision to your game's `Cargo.toml` and commit its lockfile:
+Add the official Git dependency to your game's `Cargo.toml`:
 
 ```toml
 [dependencies]
-randseed-game-sdk = { git = "https://github.com/RandSeedOrg/RandseedSDK.git", rev = "<reviewed-commit-sha>" }
+randseed-game-sdk = { git = "https://github.com/RandSeedOrg/RandseedSDK.git" }
 ```
+
+Review the actual Git source and full revision in `Cargo.lock` and commit
+both files. You can specify `rev` with a reviewed full commit when the game
+needs an explicit pin. Run `cargo build --locked` on trusted source before
+verifying the packaged executable. The optional `sdk` preflight capability
+checks supported Cargo declarations and lockfile evidence without building
+or starting the game. Complex workspace and local path cases require
+manual evidence. See the [quality guide](../../protocol/quality/README.md).
 
 For local development with a pinned SDK checkout, use
 `{ path = "../RandseedSDK/rust/randseed-game-sdk" }` with the actual local
