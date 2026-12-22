@@ -329,6 +329,12 @@ check in the [game data integration guide](./game-data-integration.md#required-p
   uncertain network outcome, queued request, and business rejection. Never
   treat a tick advance, HTTP `202`, generic `409`, or timeout as proof that a
   non-idempotent action did not execute.
+- **Gameplay mode.** For a game that selects a profile, read
+  `randseed.gameplay.json` and the [gameplay mode guide](./gameplay.md).
+  Verify its action lists, the served manifest, and captured browser inputs
+  in a game-bound `clock` scenario. Compare the actual reducer action name
+  and independently expected guard before effects. Record local preflight and
+  authorized target-host evidence separately.
 - **Guarded actions.** For any guarded integration, record the manifest
   declaration and use the corresponding deployed contract. An unversioned
   `guardedHumanActions` list retains the legacy one-tick policy. Determine
@@ -337,8 +343,8 @@ check in the [game data integration guide](./game-data-integration.md#required-p
   Report `N/A` with a reason when Guard v2 is
   inapplicable. For an applicable check, use `FAIL` for known incompatibility
   and `UNVERIFIED` for missing evidence. Verify and record these layers separately:
-  - **Browser.** Check that the game passes the exact action name and original
-    `data.actionGuard` from the player's view through `RoomClient.sendAction`.
+  - **Browser.** Check that the game passes the exact `data.action` name and
+    original `data.actionGuard` from the player's view through `RoomClient.sendAction`.
     Check the guard's 1–128 byte ASCII format and allowed characters `A–Z`,
     `a–z`, `0–9`, `._:-`. Room Observation v2 (`observationProtocol: 2`) is a
     separate opt-in.
