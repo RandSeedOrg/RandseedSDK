@@ -238,8 +238,9 @@ test("Room review suggests scenario coverage at SDK and server source locations"
     ["SOURCE_ROOM_CLOCK_REVIEW", "server/room.ts", 2],
     ["SOURCE_ROOM_SETTLEMENT_REVIEW", "server/room.ts", 7],
     ["SOURCE_ROOM_RECONNECT_REVIEW", "src/session.ts", 3],
+    ["SOURCE_ROOM_PROFILE_REVIEW", "src/session.ts", 2],
   ]);
-  assert.deepEqual(game.scan(), []);
+  assert.deepEqual(game.scan(), [["SOURCE_ROOM_PROFILE_REVIEW", "src/session.ts", 2]]);
 });
 
 test("unpaired or unrelated callback and clock names do not suggest Room coverage", t => {

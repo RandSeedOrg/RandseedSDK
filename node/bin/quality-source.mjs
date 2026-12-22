@@ -2,6 +2,7 @@ import { closeSync, constants, fstatSync, openSync, opendirSync, readSync } from
 import { join, posix } from "node:path";
 import { scanRoom } from "./quality-room-source.mjs";
 import { createLinks } from "./quality-source-links.mjs";
+import { roomProfileReview } from "./quality-profile-source.mjs";
 import { reviewRoomSource } from "./quality-review-source.mjs";
 
 const MAX_ENTRIES = 4_000;
@@ -194,6 +195,13 @@ export function inspectSource(root, plan, report) {
   for (const snapshot of snapshots) {
     if (fixes.length >= MAX_FINDINGS) break;
     scanFile(snapshot, plan, fixes, follow);
+  }
+  for (const { snapshot, index, reason, action } of roomProfileReview(snapshots)) {
+    if (fixes.length >= MAX_FINDINGS) break;
+    fixes.push({
+      kind: "warning", code: "SOURCE_ROOM_PROFILE_REVIEW", file: snapshot.file,
+      line: lineAt(snapshot.source, index), reason, action,
+    });
   }
   report.fixes.push(...fixes);
 }
