@@ -6,6 +6,7 @@ import { configFixes } from "./deploy-fixes.mjs";
 import { inspectPlan } from "./deploy-plan.mjs";
 import { runBuild, withSnapshot } from "./deploy-run.mjs";
 import { inspectQuality, qualityCheck, scenarioReady } from "./quality-plan.mjs";
+import { inspectSource } from "./quality-source.mjs";
 
 const USAGE = "Usage: randseed preflight [--read-only | --build] [--json]";
 const HELP = `${USAGE}
@@ -84,8 +85,9 @@ function exitCode(checks) {
 }
 
 function printFix(fix) {
-  const { kind, code, file, field, current, required, suggested, reason, action } = fix;
-  const location = field ? `${file} ${field}` : file;
+  const { kind, code, file, line, field, current, required, suggested, reason, action } = fix;
+  const path = line === undefined ? file : file + ":" + line;
+  const location = field ? `${path} ${field}` : path;
   console.log(`${kind === "error" ? "FIX" : "WARNING"} ${location} (${code})`);
   console.log(`  ${reason}`);
   if (current !== undefined) console.log(`  Current value ${current}`);
@@ -172,6 +174,7 @@ function finishQuality(root, quality, report) {
 
 function inspectAndBuild(root, report) {
   const plan = inspectGame(root, report.checks);
+  inspectSource(root, plan, report);
   const quality = inspectQuality(root, report);
   const mixedLocks = configFixes(root, plan, []).find(fix => fix.code === "MIXED_LOCKFILES");
   buildArtifacts(root, plan, report);
@@ -215,6 +218,7 @@ function main(args) {
   if (options.scope === "build") buildSnapshot(root, report);
   else {
     const plan = inspectGame(root, report.checks);
+    inspectSource(root, plan, report);
     const quality = inspectQuality(root, report);
     report.fixes.push(...configFixes(root, plan, report.checks));
     finishQuality(root, quality, report);

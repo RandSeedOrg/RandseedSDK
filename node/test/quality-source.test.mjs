@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { inspectSource } from "../bin/quality-source.mjs";
+
+const cli = fileURLToPath(new URL("../bin/randseed.mjs", import.meta.url));
+function fixture(t) {
+  const root = mkdtempSync(join(tmpdir(), "randseed-source-review-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  return {
+    root,
+    write(name, source) {
+      const path = join(root, name);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, source);
+    },
+    scan(plan) {
+      const report = { fixes: [] };
+      inspectSource(root, plan, report);
+      return report.fixes.map(({ code, file, line }) => [code, file, line]);
+    },
+  };
+}
+
+test("source warnings locate likely Room hazards and ignore unrelated code", t => {
+  const game = fixture(t);
+  game.write("server/game.ts", [
+    "/* Date.now() and window.parent in a comment */",
+    "export const game = {",
+    "  async tick(",
+    "    { serverTimeMs }: TickContext, state: GameState",
+    "  ) {",
+    "    const time = Date.now();",
+    "    console.debug(",
+    '      "This message mentions window.top", new Date(),',
+    "    );",
+    "    return time - serverTimeMs;",
+    "  },",
+    "  onPlayerJoin: async (id) => {",
+    "    const page = await platform.data.list({ id });",
+    "    return page;",
+    "  },",
+    "};",
+    "async function unrelated() { await fetch(path); return Date.now(); }",
+    'const example = "window.parent";',
+    "const owner = object.window.parent;",
+  ].join("\r\n"));
+  game.write("src/App.tsx", "const Component = () => Date.now();\nconst frame = globalThis.window.parent;\n");
+  game.write("src/ui/animation.ts", "const animation = {\n  tick() { return Date.now(); }\n};\n");
+  const expected = [
+    ["SOURCE_ROOM_WALL_CLOCK", "server/game.ts", 6],
+    ["SOURCE_ROOM_AWAIT_IO", "server/game.ts", 13],
+    ["SOURCE_SHELL_ESCAPE", "src/App.tsx", 2],
+  ];
+  assert.deepEqual(game.scan({ backend: {} }), expected);
+  assert.deepEqual(game.scan({ backend: null }), expected);
+});
+
+test("source warnings omit output, vendor, test and unsupported paths and files", t => {
+  const game = fixture(t);
+  for (const file of ["custom/output/chunk.mjs", "dist/bundle.js", "node_modules/x/index.js",
+    "vendor/lib.js", "src/generated/component.js", ".cache/source.js", "test/game.js",
+    "src/game.spec.ts", "src/plugin.min.js", "src/unsafe\npath.js", "src/world.bundle.js"]) {
+    game.write(file, "window.top;\n");
+  }
+  game.write("src/generated-header.js", "// @generated game client\nwindow.parent;\n");
+  game.write("src/oversize.js", "window.top;\n".repeat(25_000));
+  game.write("src/binary.js", Buffer.from("window.top;\0"));
+  game.write("src/large.js", "export {};\n".repeat(501));
+  symlinkSync("large.js", join(game.root, "src", "linked.js"));
+  symlinkSync("src", join(game.root, "linked"), "dir");
+  assert.deepEqual(game.scan({ frontend: "./custom/output/" }), [["SOURCE_FILE_LENGTH", "src/large.js", 501]]);
+});
+
+test("preflight reports source locations in both formats without running game code", t => {
+  const game = fixture(t);
+  game.write(".github/workflows/randseed-deploy.yml", "# randseed-workflow-version: 19\n");
+  game.write("index.html", "<html><head></head></html>");
+  game.write("package.json", JSON.stringify({ scripts: { build: "touch executed-marker" } }));
+  game.write("src/main.js", "// ignored window.top\nconst source = window.parent;\n");
+  const run = (...args) => spawnSync(process.execPath, [cli, "preflight", "--read-only", ...args],
+    { cwd: game.root, encoding: "utf8" });
+  const json = run("--json");
+  assert.equal(json.status, 0, json.stderr);
+  const report = JSON.parse(json.stdout);
+  const [fix] = report.fixes.filter(item => item.code === "SOURCE_SHELL_ESCAPE");
+  assert.deepEqual([fix.kind, fix.file, fix.line], ["warning", "src/main.js", 2]);
+  assert.match(fix.action, /documented browser SDK/);
+  assert.doesNotMatch(json.stdout, /const source =/);
+  assert.match(run().stdout, /WARNING src\/main.js:2 \(SOURCE_SHELL_ESCAPE\)/);
+  assert.equal(existsSync(join(game.root, "executed-marker")), false);
+});
+
+test("a build scans the committed source and does not replace artifact validation", {
+  skip: !(process.platform === "linux" && process.versions.node.startsWith("24.")),
+}, t => {
+  const game = fixture(t);
+  game.write(".github/workflows/randseed-deploy.yml", "# randseed-workflow-version: 19\n");
+  game.write("index.html", "<html><head></head></html>");
+  game.write("src/main.js", "const embedded = window.top;\n");
+  function git(...args) {
+    const result = spawnSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd: game.root, encoding: "utf8" });
+    assert.equal(result.status, 0, result.error?.message ?? result.stderr);
+  }
+  git("init", "--quiet");
+  git("add", "-A");
+  git("-c", "user.name=Source Test", "-c", "user.email=test@example.invalid",
+    "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Source fixture");
+  game.write("src/main.js", "const embedded = false;\n");
+  const result = spawnSync(process.execPath, [cli, "preflight", "--json"], { cwd: game.root, encoding: "utf8" });
+  assert.equal(result.status, 1, result.error?.message ?? result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.ok(report.fixes.some(fix => fix.kind === "warning" && fix.code === "SOURCE_SHELL_ESCAPE"));
+  assert.ok(report.checks.some(check => check.status === "FAIL" && check.code === "BROWSER_SHELL_ESCAPE"));
+});
