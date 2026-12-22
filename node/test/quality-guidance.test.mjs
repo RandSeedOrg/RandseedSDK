@@ -87,8 +87,11 @@ test("Room review is absent for a static game or an invalid or configured qualit
 test("a committed backend without a plan receives guidance during the default packaging check", BUILD, t => {
   const game = fixture(t);
   game.backend();
+  game.save("dist/index.html", '<html><head><script type="module" src="/room.js"></script></head></html>');
+  game.save("dist/room.js", 'export const roomHeaders = revision => ({ "X-RandSeed-Room-Membership-V1": String(revision) });');
   game.commit();
   const report = game.run(0, []);
+  assert.ok(report.checks.some(check => check.code === "ROOM_MEMBERSHIP_TRANSPORT_READY"));
   assert.ok(report.checks.some(check => check.code === "PACKAGE_ARCHIVE_READY"));
   assert.equal(findFix(report, CODE, CONFIG).kind, "warning");
 });
