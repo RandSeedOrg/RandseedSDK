@@ -51,7 +51,7 @@ function validConfig(value) {
     && (room === undefined || capabilities.includes("room") && validRoom(room));
 }
 
-function readRegularFile(root, relative, maxBytes) {
+export function readRegularFile(root, relative, maxBytes) {
   const segments = relative.split("/");
   let path = root;
   for (const [index, segment] of segments.entries()) {
