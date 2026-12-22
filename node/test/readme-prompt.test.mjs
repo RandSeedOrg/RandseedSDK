@@ -118,14 +118,10 @@ test("Git SDK discovery and review precede every install or intentional refresh"
   }
 });
 
-test("both CLI fallback examples build within the exact reviewed checkout", () => {
-  const prompt = readReadmePrompt();
-  const guide = readFileSync(new URL("README.md", repository), "utf8").split("### Run the CLI from the game root")[1];
-  for (const source of [prompt, guide]) {
-    const text = source.replace(/\s+/g, " ");
-    assert.ok(text.includes(gitGuard + ' git -C "$sdk_dir" checkout --detach "$sdk_sha" &&'));
-    assert.match(text, /status --porcelain\)" && test -z "\$sdk_status" && npm --prefix "\$sdk_dir" ci --ignore-scripts && npm --prefix "\$sdk_dir" run build && node "\$sdk_dir\/node\/bin\/randseed\.mjs" preflight/);
-  }
+test("the CLI fallback builds within the exact reviewed checkout", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.ok(prompt.includes(gitGuard + ' git -C "$sdk_dir" checkout --detach "$sdk_sha" &&'));
+  assert.match(prompt, /status --porcelain\)" && test -z "\$sdk_status" && npm --prefix "\$sdk_dir" ci --ignore-scripts && npm --prefix "\$sdk_dir" run build && node "\$sdk_dir\/node\/bin\/randseed\.mjs" preflight/);
 });
 
 test("both prompts guide SDK upgrades, Guard v2 checks, and limited access", () => {
@@ -186,8 +182,21 @@ test("the browser interface inventory requires verifying Shell capabilities for 
   assert.match(inventory, /^\| `RuntimeClient\.getCapabilities\(\)` \| \*\*Recommended\*\*/m);
 });
 
-test("the browser upgrade guide gates fullscreen and accounts for a decline", () => {
-  const readme = readFileSync(new URL("README.md", repository), "utf8").replace(/\s+/g, " ");
-  assert.match(readme, /getCapabilities\(\)\.includes\("display\.requestFullscreen"\)/);
-  assert.match(readme, /display\.requestFullscreen\(\).{0,160}declined request/);
+test("the browser audit guide covers capability gating and failed requests", () => {
+  const guide = readFileSync(new URL("protocol/sdk-integration-self-check-prompt.md", repository), "utf8");
+  const browser = guide.split("### 2. Audit the browser Game SDK")[1].split("### 3.")[0].replace(/\s+/g, " ");
+  assert.match(browser, /verify each capability required by an opted-in Shell feature before enabling its controls/);
+  assert.match(browser, /handles `CAPABILITY_UNAVAILABLE` if a request is refused/);
+});
+
+test("the README keeps one visible copy action and its established links", () => {
+  const readme = readFileSync(new URL("README.md", repository), "utf8");
+  const opening = readme.split("## What the SDKs let you build")[0];
+  assert.match(opening, /^# RandSeed SDKs\n/);
+  assert.match(opening, /\n## Integrate the RandSeed SDK to Publish a Game\n\n\*\*Copy the prompt\*\* and paste it after your game description[\s\S]*?\n\n```text\n/);
+  assert.doesNotMatch(opening, /<details\b/i);
+  for (const alias of ["supported-server-languages--fixed-runtimes", "upgrade-the-browser-sdk-for-the-player-shell",
+    "integrate-a-randseed-game-with-ai", "deployment-preflight", "run-the-cli-from-the-game-root"]) {
+    assert.ok(opening.includes(`id="${alias}"`));
+  }
 });
