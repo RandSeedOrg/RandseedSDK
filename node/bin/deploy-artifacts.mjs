@@ -1,9 +1,11 @@
 import { spawnSync } from "node:child_process";
 import {
-  copyFileSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync,
+  closeSync, constants, copyFileSync, fstatSync, lstatSync, mkdirSync, mkdtempSync,
+  openSync, readdirSync, readFileSync, readSync,
   rmSync, writeFileSync,
 } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, normalize, relative } from "node:path";
+import { inspectRoomMembership, unreadableRoomMembership } from "./deploy-room-membership.mjs";
 
 const MIB = 1024 * 1024;
 const MAX_BROWSER_FILE_BYTES = 16 * MIB;
@@ -152,13 +154,23 @@ function checkBrowserRules(root, files) {
   }
 }
 
-function checkBrowserOutput(root, output, fallback) {
+function projectedBrowserFiles(root, output, fallback) {
   const staged = { files: new Map(), directories: new Set() };
   if (!fallback || lstatSync(output, { throwIfNoEntry: false })) collectBrowserFiles(root, output, staged);
   // Step 5 copies into the existing output directory and replaces matching files.
   if (fallback) collectBrowserFiles(root, root, staged, output);
-  checkBrowserSizes(staged.files);
-  checkBrowserRules(root, staged.files);
+  return staged.files;
+}
+
+function frontendOutput(root, plan) {
+  const frontend = normalize(plan.frontend).replace(/\/$/, "");
+  if (plan.frontend.includes("..") || frontend === "." || !frontend) {
+    throw new ArtifactError("ARTIFACT_PATH_UNSAFE", "Place frontend output in a folder inside the game root.");
+  }
+  const output = regularFile(root, `${frontend}/index.html`);
+  const fallback = !output && plan.manager === null;
+  const index = output ?? (fallback ? regularFile(root, "index.html") : null);
+  return { frontend, fallback, index };
 }
 
 function reportError(checks, stage, error) {
@@ -168,17 +180,13 @@ function reportError(checks, stage, error) {
 
 export function checkFrontend(root, plan, checks, fixes = []) {
   try {
-    const frontend = normalize(plan.frontend).replace(/\/$/, "");
-    if (plan.frontend.includes("..") || frontend === "." || !frontend) {
-      throw new ArtifactError("ARTIFACT_PATH_UNSAFE", "Place frontend output in a folder inside the game root.");
-    }
-    const output = regularFile(root, `${frontend}/index.html`);
-    const fallback = !output && plan.manager === null;
-    const index = output ?? (fallback ? regularFile(root, "index.html") : null);
+    const { frontend, fallback, index } = frontendOutput(root, plan);
     if (!index) {
       return record(checks, "frontend", "FAIL", "FRONTEND_INDEX_MISSING", "Build or stage a root index.html in the configured output directory.");
     }
-    checkBrowserOutput(root, join(root, frontend), fallback);
+    const files = projectedBrowserFiles(root, join(root, frontend), fallback);
+    checkBrowserSizes(files);
+    checkBrowserRules(root, files);
     const html = readFileSync(index.path, "utf8");
     if (!/<head\b[^>]*>/i.test(html)) {
       return record(checks, "frontend", "FAIL", "INDEX_HTML_HEAD_REQUIRED", "Add a head element for RandSeed deployment metadata.");
@@ -194,6 +202,47 @@ export function checkFrontend(root, plan, checks, fixes = []) {
     if (error instanceof ArtifactError && error.fix) fixes.push(error.fix);
     return reportError(checks, "frontend", error);
   }
+}
+
+function readProjectedArtifact(root, files, name, limit) {
+  const path = files.get(name);
+  if (!path) return null;
+  const file = regularFile(root, relative(root, path));
+  if (!file) throw new Error("The checked browser artifact changed.");
+  const fd = openSync(file.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) throw new Error("Expected a regular browser artifact.");
+    if (stat.size > limit) return { oversize: true };
+    const bytes = Buffer.alloc(stat.size);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const count = readSync(fd, bytes, offset, bytes.length - offset);
+      if (!count) throw new Error("The checked browser artifact changed.");
+      offset += count;
+    }
+    if (fstatSync(fd).size !== stat.size) throw new Error("The checked browser artifact changed.");
+    return { bytes };
+  } finally {
+    closeSync(fd);
+  }
+}
+
+export function checkOpenRoomFrontend(root, plan, checks, fixes) {
+  let file = "index.html";
+  let outcome;
+  try {
+    const { frontend, fallback } = frontendOutput(root, plan);
+    file = safeAssetName(`${frontend}/index.html`) ?? file;
+    const files = projectedBrowserFiles(root, join(root, frontend), fallback);
+    const read = (name, limit) => readProjectedArtifact(root, files, name, limit);
+    outcome = inspectRoomMembership(files, read, GAME_ID_METADATA_BYTES, MAX_BROWSER_FILE_BYTES);
+  } catch {
+    outcome = unreadableRoomMembership();
+  }
+  const { status, code, message, action } = outcome;
+  record(checks, "frontend", status, code, message);
+  if (action) fixes.push({ kind: status === "FAIL" ? "error" : "warning", code, file, reason: message, action });
 }
 
 export function defaultEntrypoint(root, entrypoint) {

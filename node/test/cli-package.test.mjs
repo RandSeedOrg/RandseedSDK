@@ -77,6 +77,7 @@ test("the extracted CLI has separate public metadata and source provenance", t =
   const paths = packed.files.map(file => file.path);
   assert.ok(paths.every(path => /^(?:package\.json|README\.md|LICENSE|node\/bin\/[\w-]+\.mjs|node\/dist\/[\w-]+\.js)$/.test(path)));
   for (const path of [BIN, "node/bin/room-check.mjs", "node/bin/quality-cargo.mjs", "node/dist/validators.js",
+    "node/bin/deploy-room-membership.mjs", "node/bin/deploy-room-modules.mjs",
     "node/dist/contract-validation.js", "README.md", "LICENSE"]) {
     assert.ok(paths.includes(path), path);
   }
@@ -124,7 +125,7 @@ test("the packed CLI completes an opted-in local Room check using its bundled va
   saveGame(game, "dist/index.html", "<html><head></head><body></body></html>");
   saveGame(game, "build/server.mjs", ROOM);
   saveGame(game, "randseed.fullstack.json", JSON.stringify({
-    backend: { runtime: "nodejs-24", entrypoint: "build/server.mjs" },
+    backend: { runtime: "nodejs-24", entrypoint: "build/server.mjs" }, room: { allocationPolicy: "matchmaking" },
   }));
   saveGame(game, "randseed.quality.json", JSON.stringify({
     version: 1, capabilities: ["room"], scenarios: ["version-build"], room: { players: ["seat-test"] },

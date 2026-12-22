@@ -50,7 +50,9 @@ function fixture(t) {
 }
 
 function roomConfig(game, runtime) {
-  game.save("randseed.fullstack.json", JSON.stringify({ backend: { runtime, entrypoint: SERVER } }));
+  game.save("randseed.fullstack.json", JSON.stringify({
+    backend: { runtime, entrypoint: SERVER }, room: { allocationPolicy: "matchmaking" },
+  }));
 }
 
 function roomServer(rosterVersion) {
