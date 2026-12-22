@@ -51,6 +51,7 @@ async function checkReconnect(assert, driver) {
   await driver.emit("current", fresh);
   await checkAction(assert, driver, false, "A fresh snapshot without a connected status must not allow input");
   await driver.emit("current", connected);
+  assert.equal(driver.observe().snapshotId, fresh.id, "The connected view uses this reconnect's fresh snapshot");
   await checkAction(assert, driver, true, "Snapshot-first recovery opens input when the connection returns");
 }
 

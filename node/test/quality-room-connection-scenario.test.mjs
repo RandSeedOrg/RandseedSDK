@@ -17,13 +17,14 @@ function createGame({ entry, targetProtocol, defect }, createTransport) {
   let status = "idle";
   let snapshot;
   let players = null;
+  const losesReconnectSnapshot = defect === "drop-reconnect-snapshot" || defect === "stale-reconnect-snapshot";
 
   function onStatus(next) {
     status = next;
     if (status === "connected") return;
     players = null;
     if (status === "closed") current.transport.disconnect();
-    else snapshot = null;
+    else if (status !== "reconnecting" || defect !== "stale-reconnect-snapshot") snapshot = null;
   }
 
   function enter() {
@@ -35,7 +36,11 @@ function createGame({ entry, targetProtocol, defect }, createTransport) {
       ...(targetProtocol === 2 && defect !== "protocol" ? { observationProtocol: 2 } : {}),
       onStatusChange(next) { if (canReceive()) onStatus(next); },
       onSnapshot(next) {
-        if (canReceive() || (isCurrent() && status === "closed" && next.phase === "ended")) snapshot = next;
+        if (!isCurrent() || status === "error") return;
+        if (status === "closed" && next.phase !== "ended") return;
+        if (status === "reconnecting" && losesReconnectSnapshot) return;
+        // A current client can receive the fresh snapshot before it is ready to send.
+        snapshot = next;
       },
       onPlayersChanged(next) { if (canReceive()) players = next; },
     };
@@ -151,4 +156,13 @@ test("preflight leaves an unknown target protocol unverified", BUILD, t => {
   const report = fixture(t).run({ entry: "on-demand" }, 2);
   assert.equal(report.code, "QUALITY_SCENARIO_SKIPPED");
   assert.equal(report.assertions, 0);
+});
+
+test("preflight fails when reconnect loses a fresh snapshot or displays an earlier active snapshot", BUILD, t => {
+  const game = fixture(t);
+  for (const defect of ["drop-reconnect-snapshot", "stale-reconnect-snapshot"]) {
+    const report = game.run({ ...onDemand, defect }, 1);
+    assert.equal(report.code, "QUALITY_SCENARIO_FAILED", defect);
+    assert.ok(report.assertions > 0, defect);
+  }
 });
