@@ -2,6 +2,7 @@ import { closeSync, constants, fstatSync, openSync, opendirSync, readSync } from
 import { join, posix } from "node:path";
 import { scanRoom } from "./quality-room-source.mjs";
 import { createLinks } from "./quality-source-links.mjs";
+import { reviewRoomSource } from "./quality-review-source.mjs";
 
 const MAX_ENTRIES = 4_000;
 const MAX_DEPTH = 12;
@@ -31,6 +32,18 @@ const ADVICE = {
   SOURCE_ROOM_AWAIT_IO: [
     "This Room callback awaits network or game data I/O on the callback path.",
     "Keep slow I/O out of the callback. Test delayed reads and recover failed writes with revision checks and idempotent retries.",
+  ],
+  SOURCE_ROOM_RECONNECT_REVIEW: [
+    "This RoomClient handles both connection and snapshot events. Their delivery order can affect input and the displayed result.",
+    "In multi-room, test both event orders for the current connection, late old-room events, and a final snapshot after close. Render the terminal state with input locked.",
+  ],
+  SOURCE_ROOM_CLOCK_REVIEW: [
+    "This server function computes deltas from both host time and elapsed time. Confirm a missing host sample is counted only once.",
+    "In clock, test present, missing and recovered samples and verify the projected clock on an empty tick. Keep elapsed and persisted epoch time separate.",
+  ],
+  SOURCE_ROOM_SETTLEMENT_REVIEW: [
+    "This Room callback both produces result units and schedules settlement. A result event alone cannot verify that game records were written.",
+    "In cold-start and slow-io, fail the write after the last tick, restart and retry from durable pending state. Assert the same match ID only settles once.",
   ],
   SOURCE_FILE_LENGTH: [
     "This source file exceeds the 500-line review threshold.",
@@ -134,7 +147,8 @@ function lineAt(source, index) {
   return source.slice(0, index).split(/\r\n|\r|\n/).length;
 }
 
-function scanFile({ file, source, code, lineCount }, plan, fixes, follow) {
+function scanFile(snapshot, plan, fixes, follow) {
+  const { file, source, code, lineCount } = snapshot;
   const add = (code, line, via) => {
     if (fixes.length >= MAX_FINDINGS) return;
     const [reason, action] = ADVICE[code];
@@ -157,10 +171,12 @@ function scanFile({ file, source, code, lineCount }, plan, fixes, follow) {
   const browserFile = /(?:^|\/)(?:ui|frontend|client|browser|components|pages)\/|\.[jt]sx$/i.test(file);
   const serverFile = /(?:^|\/)(?:server|backend|room|rooms)(?:\/|\.[jt]s$)/i.test(file);
   const gameModule = /(?:^|\/)(?:server|room|game)[^/]*\.[cm]?[jt]s$/i.test(file);
-  if (!browserFile && (serverFile || (plan?.backend && gameModule))) {
+  const server = !browserFile && (serverFile || (plan?.backend && gameModule));
+  if (server) {
     scanRoom(code, emit, (block, out) => follow(file, block, out));
   }
   if (lineCount > LINE_LIMIT) add("SOURCE_FILE_LENGTH", LINE_LIMIT + 1);
+  if (plan?.backend) reviewRoomSource(snapshot, server, emit);
 }
 
 export function inspectSource(root, plan, report) {

@@ -213,3 +213,47 @@ async function onPlayerJoin(storage: Unknown) {
   game.write("server/helpers.ts", "export async function update() { await fetch('/example'); }");
   assert.deepEqual(game.scan(), []);
 });
+
+test("Room review suggests scenario coverage at SDK and server source locations", t => {
+  const game = fixture(t);
+  game.write("src/session.ts", [
+    'import { RoomClient as Client } from "@randseed/game-sdk";',
+    "const client = new Client({",
+    "  onStatusChange: status => { setStatus(status); },",
+    "  onSnapshot: snapshot => { render(snapshot); },",
+    "});",
+  ].join("\n"));
+  game.write("server/room.ts", [
+    "export function advance(frame: Frame): number {",
+    "  if (frame.serverTimeMs != null) return frame.serverTimeMs! - previous;",
+    "  return frame.elapsedSeconds - prior;",
+    "}",
+    "  function tick() {",
+    "    const resultUnits = getResults();",
+    "    queue.enqueueSettlement(command);",
+    "    return { resultUnits };",
+    "  }",
+  ].join("\n"));
+  assert.deepEqual(game.scan({ backend: {} }), [
+    ["SOURCE_ROOM_CLOCK_REVIEW", "server/room.ts", 2],
+    ["SOURCE_ROOM_SETTLEMENT_REVIEW", "server/room.ts", 7],
+    ["SOURCE_ROOM_RECONNECT_REVIEW", "src/session.ts", 3],
+  ]);
+  assert.deepEqual(game.scan(), []);
+});
+
+test("unpaired or unrelated callback and clock names do not suggest Room coverage", t => {
+  const game = fixture(t);
+  game.write("src/client/widgets.ts", [
+    'import { RoomClient } from "./local.ts";',
+    "const view = new RoomClient({ onStatusChange() {}, onSnapshot() {} });",
+  ].join("\n"));
+  game.write("server/room.ts", [
+    "export function mixed(frame: Frame, unrelated: Other): number {",
+    "  // return frame.elapsedSeconds - prior;",
+    "  return (frame.serverTimeMs - previous) + (unrelated.elapsedSeconds - prior);",
+    "}",
+    "function tick() { queue.scheduleSettlement({}); }",
+  ].join("\n"));
+  assert.deepEqual(game.scan({ backend: {} }), []);
+});
