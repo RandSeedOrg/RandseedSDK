@@ -50,6 +50,10 @@ const ADVICE = {
     "This Room callback both produces result units and schedules settlement. A result event alone cannot verify that game records were written.",
     "In cold-start and slow-io, fail the write after the last tick, restart and retry from durable pending state. Assert the same match ID only settles once.",
   ],
+  SOURCE_ROOM_READ_BUDGET_REVIEW: [
+    "This Room server path waits for a pending write before spending the remaining deadline on an authoritative data read.",
+    "Test an exhausted read, a stale result during a pending write, and a fresh read after write acknowledgment. Keep wallet-dependent actions gated until authoritative state is verified, preserve unrelated actions and original request identities, and never replay an uncertain result.",
+  ],
   SOURCE_FILE_LENGTH: [
     "This source file exceeds the 500-line review threshold.",
     "Consider extracting a cohesive responsibility into a separate module.",
