@@ -108,3 +108,35 @@ new projects and upgraded games, including bundled SDKs.
 | RE-03 | Guidance for an unconfigured backend, scenario-specific fixes and two fixed external source snapshots |
 | RE-04 | Restart, final-frame, time, projection, history and scope changes with injected faults and sample-only controls |
 | RE-05/06 | An independent game, broken and repaired revisions, and a single copyable implementation and audit prompt |
+
+## Distribution and dependency evidence
+
+The optional `@randseed/cli` package exposes a single `randseed` executable.
+It ships the same preflight implementation and the compiled validators
+used by its Room checks. It does not install the private Node Server SDK
+or change the Rust SDK. A reviewed SDK commit is built and packed in an
+isolated job. Publishing requires a separate permission and the same
+verified archive. A successful local pack or a package name that returns
+no results on npm cannot establish publication or publishing rights.
+
+Read-only inspection reads bounded files without invoking npm or Cargo.
+It checks that supported declarations point at the official SDK source
+and that the corresponding lock identifies a specific commit. A moving
+declaration only selects a source. Its lock records the revision to
+review, commit and reproduce. This cannot establish that a commit is
+current or that a deployed game is using it. The quality plan's SDK
+requirement aggregates applicable evidence across languages. A missing
+or ambiguous source cannot pass merely because a different SDK matches.
+Without the requirement, these findings remain advisory.
+
+| Task | Verification |
+| --- | --- |
+| PUB-S1 | Default Git source, main and exact revision declarations, resolved npm identities, mismatched roots and links |
+| PUB-S2 | Cargo manifest and lock evidence, supported workspace inheritance, mismatched or ambiguous sources and read-only behavior |
+| PUB-P1/2 | Build, pack, inspect and consume a self-contained archive in isolated projects, including an existing same-name executable |
+| PUB-S3 | One copyable prompt, updated adoption and quality guides, explicit release and host prerequisites |
+
+After building, run `node --test node/test/cli-*.test.mjs node/test/quality-*.test.mjs`.
+Pack with `node scripts/pack-cli.mjs "$out"` where `out` is an empty
+absolute directory outside this checkout. Check the source commit,
+archive identity and digest before authorizing any later release.
