@@ -1,24 +1,22 @@
 # Game quality preflight
 
-Run the deployment preflight from your game root using a reviewed SDK
-checkout. No game dependency installation or quality configuration is needed
-for the offline review. Use Node.js 20 or later.
-
-To try an unmerged preflight update, fetch its pull request head in the SDK
-checkout. For [draft #51](https://github.com/RandSeedOrg/RandseedSDK/pull/51),
-use `git fetch origin pull/51/head` and `git rev-parse FETCH_HEAD`. Review the
-commit and check out that full SHA in a separate directory. Read this guide
-from the same SHA as the command. Record the SHA in test reports so others can
-reproduce the result after the draft changes.
+Run the deployment preflight from the game root. In an npm game with the
+Git Server SDK installed, use its local executable. Use Node.js 20 or
+later in read-only mode. An offline audit requires a trusted CLI already
+available locally and does not need a game install or quality configuration.
 
 ```sh
-node /path/to/reviewed-sdk/node/bin/randseed.mjs preflight --read-only
+./node_modules/.bin/randseed preflight --read-only
 ```
 
 Omit `--read-only` on Linux with Node.js 24 to check the game's committed
 `HEAD` through the v19 build and package checks, then run selected local
-scenarios. The same command is available as `randseed preflight` with the
-reviewed Git SDK installed. See the [deployment prerequisites](../../README.md#deployment-preflight).
+scenarios. Static and non-Node games can use a separate temporary Git
+install or reviewed SDK checkout. After an official public release, verify
+the registry package before using `npx --yes @randseed/cli@latest preflight`.
+Use this guide from the SDK commit that supplied your CLI. For unreleased
+changes, obtain a reviewed checkout of the exact candidate before testing.
+See [deployment prerequisites](../../README.md#deployment-preflight).
 
 ## Review source warnings
 
@@ -39,7 +37,8 @@ exit status by itself.
 | `QUALITY_ROOM_REVIEW` | A configured backend has no local quality plan. Select applicable scenarios and bind them to the actual game. The warning leaves the deployment exit status unchanged. |
 | `SOURCE_FILE_LENGTH` | Review whether a source file over 500 lines mixes responsibilities that can be extracted. |
 | `NPM_ROOT_LOCK_DRIFT` | Compare direct declarations with the root record in the selected npm v2 or v3 lockfile. Refresh the lock in a clean copy using CI's Node.js and npm versions and verify with `npm ci`. |
-| `SDK_PIN_REQUIRED`, `SDK_LOCK_PIN_MISMATCH` | Use an exact published browser SDK release or a reviewed full commit for the Node Server SDK from the RandSeedOrg/RandseedSDK Git repository root. For a selected npm lock, check both the root declaration and resolved entry. |
+| `SDK_PIN_REQUIRED`, `SDK_LOCK_PIN_MISMATCH` | Check an exact published browser release, or an official Node Git dependency on the default branch, `main`, or a full commit. Match the npm root declaration and resolved entry. For Rust, compare the official SDK declaration with the Git source and resolved revision in Cargo.lock. |
+| `SDK_PIN_EVIDENCE_UNAVAILABLE` | Review missing or unsupported npm or Cargo lock evidence manually. For Rust, verify the selected dependency and run a locked Cargo build in a trusted checkout. |
 
 Warnings include a path and, when available, a source line or manifest field.
 An offline lock check cannot resolve transitive dependencies or confirm a
@@ -80,8 +79,8 @@ scenarios for a game with persistence.
 
 | Capability | Evidence required when declared |
 | --- | --- |
-| `room` | Run the existing Room integration checker against the verified standard package's staged Node entrypoint on an ephemeral loopback port. The build CLI uses Linux Node 24 and supports the generic Node runtime or an explicit Node 24 runtime. Use compiled SDK validators from the reviewed checkout or prepared Git package. |
-| `sdk` | Verify each declared RandSeed npm browser or Git Node Server SDK pin against the selected npm v2 or v3 lockfile. Missing or unsupported evidence stays `UNVERIFIED`. |
+| `room` | Run the existing Room integration checker against the verified standard package's staged Node entrypoint on an ephemeral loopback port. The build CLI uses Linux Node 24 and supports the generic Node runtime or an explicit Node 24 runtime. Use compiled validators from the standalone CLI, prepared Git package, or reviewed build. Start Rust servers separately to run local Room checks. |
+| `sdk` | Verify each declared browser and Node SDK with the selected npm v2 or v3 lockfile, and verify supported Rust SDK declarations against Cargo.lock. Missing or unsupported evidence stays `UNVERIFIED`. |
 | `persistence` | Select `cold-start` or `multi-room` and assert the promised game behavior. |
 | `guardV2` | Select `clock` and verify the game's guard and timeout ordering. |
 | `purchases`, `statistics` | Select `assets` and verify each selected behavior. |
@@ -91,6 +90,17 @@ covers only what its assertions exercise. Capability labels do not establish
 coverage or verify the target host. Use the [Room preflight](../room-preflight.md)
 for an independently started server when automatic probing is unavailable.
 Verify the actual startup environment and host separately.
+
+The Rust check supports a direct official Git dependency in root Cargo.toml
+and explicit inheritance in a simple virtual workspace. List up to 32
+unique member directories by safe relative path, with no globs, excludes,
+symlinks or root package. Declare the SDK in workspace.dependencies and
+have a listed member inherit it with `workspace = true` in its dependencies.
+The check supports Cargo.lock formats 3 and 4, expects one Rust SDK entry,
+and compares its source, declared Git ref and full resolved SHA. Path or
+registry dependencies, aliases, overrides and complex workspaces require
+manual evidence. A passing offline check does not execute Cargo, determine
+remote branch head, or verify the packaged Rust executable.
 
 ## Bind tests to the game
 

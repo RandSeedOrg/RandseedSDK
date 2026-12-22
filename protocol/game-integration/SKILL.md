@@ -18,8 +18,8 @@ use its reference docs and verify the resolved artifacts and target host.
 For the browser, use the npm `@randseed/game-sdk` resolved by the game. For
 Node.js servers, follow the [Git installation and migration guide](../../node/README.md#install-from-github).
 Check that the game lockfile resolves `@randseed/server-sdk` to the public
-RandseedSDK repository root at a reviewed full commit SHA and verify the
-installed APIs and CLI. A docs revision, floating `main`, package version
+RandseedSDK repository root and verify the full Git commit recorded in the
+lockfile, installed APIs and CLI. A docs revision, branch name, package version
 (including `0.0.0-git`), or local Gamecreator workspace cannot establish
 the game's Node SDK identity or contract. Mark mismatches `FAIL` and
 unavailable evidence `UNVERIFIED`.
@@ -118,9 +118,12 @@ required roster can fail with `400 WRONG_ROSTER` and blocks release. See
 ## Boundaries and evidence
 
 - Run [deployment preflight](../../README.md#deployment-preflight) from the
-  game root. Use `--read-only` for offline source and npm lock advice without
-  installing game dependencies or running scripts. For a trusted committed
-  revision in Implement mode, use the default command to verify artifacts.
+  game root. Use the Git Server SDK's local bin or a separate trusted checkout
+  or temporary install. Use the standalone npm CLI after verifying an
+  official release. Audit with `--read-only` using a trusted CLI already
+  on disk. In Implement mode, use the default command on trusted committed
+  source. When selecting `sdk`, verify applicable npm and Cargo resolutions.
+  Verify the executable and a running Rust Room separately.
 - Use the [game quality guide](../quality/README.md) to opt in to applicable
   local scenarios. Use the guide from the same reviewed SDK commit as the CLI.
   Include tests alongside newly implemented gameplay. Bind their counted
