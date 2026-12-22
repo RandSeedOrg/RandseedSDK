@@ -1,0 +1,84 @@
+# Game quality preflight design and acceptance tracker
+
+## Scope
+
+Extend the deployment report produced by the reviewed Node CLI. A game
+selects local scenarios in a committed version 1 plan. No other repository
+must change to get source advice. Deployment v19 still owns its install,
+browser validation and packaging behavior. Game authors own their data model,
+test adapters and assertions. No persistence API, server SDK export, payment
+contract, host behavior or production gate changes.
+
+The command composes the filesystem readers, build adapter, optional local
+Room probe and counted test runner. No additional dependencies. Shared
+runtime types, other server languages and protocol wire fixtures are
+unaffected. See the [game guide](../../../protocol/quality/README.md) for
+the consumer contract.
+
+## Evidence lifecycle
+
+No persisted state machine, external mutations, concurrent writers or
+migration. Every invocation creates a fresh report. A retry exports the
+selected revision again. A result applies only to its inputs and scope.
+
+| Evidence | Condition | Outcome and recovery |
+| --- | --- | --- |
+| Source hints | JS, TS or direct npm dependency risk | Advisory fix with rule code and bounded location. Review the implementation and build separately. |
+| Unconfigured game | No quality plan | N/A for local game scenarios. The existing deployment exit status stands. |
+| Invalid selection | Invalid schema or unsafe test path | FAIL before starting game programs. Fix the selection. |
+| Required evidence | Missing test, skipped execution, timeout, no counted assertion or unsupported prerequisite | UNVERIFIED. Supply the evidence and rerun. |
+| Required test | Failed assertion or scenario exception | FAIL. Reproduce against the game adapter and correct the defect. |
+| Verified group | Completed local checks | PASS only for that group. Check the target platform separately. |
+
+Read-only uses the current directory and never invokes game programs.
+A build runs trusted code in a temporary export. Scenario file identity is
+captured before the build and checked again before execution. A temporary
+directory, short-lived child processes and reduced environments limit routine
+cross-run interference. Arbitrary game code can still access the machine.
+Use synthetic identities and fixtures, offline fakes and a disposable
+environment free of production credentials. Never infer production
+compatibility from a local pass.
+
+Exit precedence remains 1 for a failed check, otherwise 2 for missing
+required evidence, otherwise 0. Invalid usage exits 2. The JSON document
+contains stable statuses and codes, never scenario output or raw stack
+traces. Source analysis is heuristic and independent of the mandatory
+artifact scan. Dependency declarations alone cannot establish that a package
+is published, compatible, or included in the deployed executable.
+
+## Architecture checks
+
+- [x] One report and one-way calls from CLI orchestration to local adapters.
+- [x] No durable job state. Idempotence of real player mutations is outside
+  this local checker. Synthetic tests exercise duplicate and stale inputs.
+- [x] Example value checks use integer units. No payment fulfillment occurs.
+- [x] Each atomic change includes its tests within the 300-line limit. Source
+  files target fewer than 500 lines with a hard limit of 1,000. Functions
+  are limited to 60 lines and three control-flow levels.
+- [x] CLI help, inventory, prompts and package checks cover the integration.
+  No change to the browser SDK or public server language declarations.
+
+## Implementation tracker
+
+The baseline is `a42a9ad`. The following checks belong to the same draft
+and concern local evidence only.
+
+| Task | Boundary | Verification |
+| --- | --- | --- |
+| Q-01 | Versioned plan and stable group reporting | Missing, malformed, unsafe, oversized and changed files, committed HEAD versus inspection |
+| Q-02 | Bounded source advice | Source locations, comments, UI and vendor exclusions, unchanged v19 rejection |
+| Q-03 | Direct npm declarations and SDK pins | Matching, different, incomplete, private and unsupported inputs |
+| Q-04 | Counted scenario execution | Assertion counts, failed and caught assertions, skip, empty, premature exit, privacy and timeout |
+| Q-05 | CLI composition | Both scopes and formats, legacy behavior and mixed results |
+| Q-06 | Opt-in local Room evidence | Real loopback synthetic game, negative contract, missing prerequisites and cleanup |
+| Q-07 | Six game scenario examples | Successful assertions and injected faults, no real players or purchases |
+| Q-08 | Consumer contract | Inventory and prompt tests, copyable example and upgrade limits |
+| Q-09 | Final integration | Package contents, CLI smoke tests, Node suite, fixtures, budget and whitespace |
+
+Run the focused checks with
+`node --test node/test/quality-*.test.mjs node/test/deploy-*.test.mjs node/test/readme-prompt.test.mjs`
+after `npm run build`. Use Linux and Node 24 for the full build-mode coverage.
+Run `npm test`, `node scripts/check-fixtures.mjs` and
+`npm pack --dry-run --ignore-scripts --json` for release-shape evidence.
+Browser layout, end-to-end platform tests, an actual game's business logic
+and target-host verification require separate evidence.
