@@ -6,6 +6,7 @@ import { configFixes } from "./deploy-fixes.mjs";
 import { inspectPlan } from "./deploy-plan.mjs";
 import { runBuild, withSnapshot } from "./deploy-run.mjs";
 import { inspectQuality, qualityCheck, scenarioReady } from "./quality-plan.mjs";
+import { inspectRoom } from "./quality-room.mjs";
 import { runScenario } from "./quality-run.mjs";
 import { inspectSdk } from "./quality-sdk.mjs";
 import { inspectSource } from "./quality-source.mjs";
@@ -15,9 +16,14 @@ const HELP = `${USAGE}
 Run from the root of a trusted game. The default checks committed HEAD through
 packaging in a temporary directory, executes the game's build scripts, and
 checks the browser output for workflow v19's blocked shell escape patterns.
-Both modes report advisory source and dependency findings. A version 1
-randseed.quality.json selects local scenarios to run after a successful build.
-Use synthetic inputs and run only trusted scenarios. Verify the host separately.
+Both modes report advisory source and dependency findings without a quality
+plan. Commit randseed.quality.json with version 1, capabilities, and scenarios
+to select local checks after packaging. Each test/randseed/<id>.test.mjs must
+export a default function and use its supplied assert context to pass.
+Select room for a synthetic local Room probe of a compatible Node package
+with built SDK validators. Select sdk to require pins matching the selected
+npm v2 or v3 lock. Use trusted tests, synthetic data, and offline fixtures.
+Verify the target host separately.
   --read-only  Inspect current files without installing dependencies or running game code.
   --build      Alias for the default build mode.
   --json       Print a single JSON report.
@@ -213,6 +219,7 @@ function inspectAndBuild(root, report) {
   report.fixes.push(...configFixes(root, plan, report.checks, report.fixes)
     .filter(fix => fix.code !== "MIXED_LOCKFILES"));
   if (mixedLocks) report.fixes.push(mixedLocks);
+  inspectRoom(root, plan, quality, report);
   finishQuality(root, quality, report);
 }
 
@@ -250,6 +257,7 @@ function main(args) {
   else {
     const { plan, quality } = inspectGame(root, report);
     report.fixes.push(...configFixes(root, plan, report.checks));
+    inspectRoom(root, plan, quality, report);
     finishQuality(root, quality, report);
   }
   printReport(report, options.json);
