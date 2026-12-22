@@ -1,7 +1,8 @@
 # Deployment preflight design
 
-**Approved scope, local inspection through packaging.** The command builds
-on the [integration prompt and v19 checklist](./preflight.md).
+The command builds on the [integration prompt and v19 checklist](./preflight.md).
+See the [quality preflight design](./quality.md) for source diagnostics and
+opt-in local evidence after packaging.
 
 ## Scope and boundaries
 
@@ -54,9 +55,9 @@ invocation is independent and retry creates a new temporary directory.
 Recreate the standard v19 package in the disposable area from the first
 eligible regular entrypoint and the generated manifest. Check the archive
 itself for the declared entry and matching manifest. Report custom archive
-handling as unverified when the default path cannot reproduce it. No
-external server, Room startup, or Play host is launched. Use the existing
-Room preflight separately.
+handling as unverified when the default path cannot reproduce it. A game
+can select a synthetic local Room probe after packaging. Check container
+startup and the Play host separately.
 
 ## Size and verification
 
