@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { scenarioReview } from "./quality-guidance.mjs";
 import { qualityCheck, scenarioReady } from "./quality-plan.mjs";
 
 const WORKER = fileURLToPath(new URL("./quality-worker.mjs", import.meta.url));
@@ -11,7 +12,7 @@ const RESULT = /^(pass|failed|skip|empty|unloadable):(0|[1-9]\d{0,14})\n$/;
 
 const OUTCOMES = {
   failed: ["FAIL", "QUALITY_SCENARIO_FAILED", "The local scenario threw or failed an assertion.",
-    "Run the scenario with synthetic inputs and fix the failing game behavior or assertion."],
+    "Reproduce the failed assertion with synthetic inputs and fix the game behavior it exercises."],
   skip: ["UNVERIFIED", "QUALITY_SCENARIO_SKIPPED", "The local scenario called skip().",
     "Supply synthetic fixtures for the required behavior and exercise it without skipping."],
   empty: ["UNVERIFIED", "QUALITY_SCENARIO_NO_ASSERTIONS", "The local scenario completed without a counted assertion.",
@@ -63,6 +64,7 @@ function note(report, id, file, outcome, assertions) {
     ? ["PASS", "QUALITY_SCENARIO_PASSED", `The local scenario passed ${assertions} assertion(s).`]
     : OUTCOMES[outcome];
   qualityCheck(report, id, ...result);
+  if (outcome === "failed" && scenarioReview(id)) report.fixes.at(-1).action += ` ${scenarioReview(id)}`;
   Object.assign(report.checks.at(-1), { file, assertions });
 }
 

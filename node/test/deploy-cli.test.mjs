@@ -262,7 +262,7 @@ writeFileSync("build/server.mjs", "export {};");`);
   revision = commit(game.directory);
   const complete = buildReport(game, revision, 0);
   assert.ok(complete.checks.some(check => check.code === "PACKAGE_ARCHIVE_READY"));
-  assert.deepEqual(complete.fixes, []);
+  assert.deepEqual(complete.fixes.map(fix => fix.code), ["QUALITY_ROOM_REVIEW"]);
   assert.equal(git(game.directory, "status", "--porcelain"), "");
 });
 
@@ -337,7 +337,10 @@ writeFileSync("dist/index.html", "<html><head></head></html>");`;
   game.write("frontend.mjs", writeAssetScript + writeIndexScript);
   game.write("backend.mjs", 'throw new Error("Should not run");');
   const frontend = buildReport(game, commit(game.directory), 1);
-  assert.deepEqual(frontend.fixes.map(fix => [fix.file, fix.code]), [[`dist/${asset}`, "BROWSER_SHELL_ESCAPE"]]);
+  assert.deepEqual(frontend.fixes.map(fix => [fix.file, fix.code]), [
+    [`dist/${asset}`, "BROWSER_SHELL_ESCAPE"],
+    ["randseed.quality.json", "QUALITY_ROOM_REVIEW"],
+  ]);
   assert.ok(frontend.checks.some(check => check.stage === "backend" && check.code === "PREREQUISITE_UNAVAILABLE"));
   const terminal = game.run("preflight");
   assert.equal(terminal.status, 1);

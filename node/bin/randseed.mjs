@@ -5,6 +5,7 @@ import { checkFrontend, checkPackage } from "./deploy-artifacts.mjs";
 import { configFixes } from "./deploy-fixes.mjs";
 import { inspectPlan } from "./deploy-plan.mjs";
 import { runBuild, withSnapshot } from "./deploy-run.mjs";
+import { adviseUnverifiedRoom } from "./quality-guidance.mjs";
 import { inspectQuality, qualityCheck, scenarioReady } from "./quality-plan.mjs";
 import { inspectRoom } from "./quality-room.mjs";
 import { runScenario } from "./quality-run.mjs";
@@ -221,6 +222,7 @@ function inspectAndBuild(root, report) {
   if (mixedLocks) report.fixes.push(mixedLocks);
   inspectRoom(root, plan, quality, report);
   finishQuality(root, quality, report);
+  adviseUnverifiedRoom(plan, report);
 }
 
 function buildSnapshot(root, report) {
@@ -259,6 +261,7 @@ function main(args) {
     report.fixes.push(...configFixes(root, plan, report.checks));
     inspectRoom(root, plan, quality, report);
     finishQuality(root, quality, report);
+    adviseUnverifiedRoom(plan, report);
   }
   printReport(report, options.json);
   return exitCode(report.checks);
