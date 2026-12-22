@@ -32,6 +32,23 @@ export function createBalance(store) {
   };
 }
 
+// The game owns the durable intent store and an idempotent result writer.
+export function createSettlement({ enqueue, pending, writeResultOnce, acknowledge }) {
+  return {
+    finish: result => enqueue(result),
+    async retryPending() {
+      for (const result of await pending()) {
+        try {
+          await writeResultOnce(result);
+          await acknowledge(result.matchId);
+        } catch {
+          // Keep the intent available for recovery after a transient failure.
+        }
+      }
+    },
+  };
+}
+
 export function createRoomSession() {
   let epoch = 0;
   let ready = false;
@@ -59,6 +76,33 @@ export function createRoomSession() {
       return true;
     },
     balance: () => units,
+  };
+}
+
+// Hold the current connection's transport status and validated snapshot.
+export function createConnectionGate() {
+  let current;
+  return {
+    begin() {
+      const token = Symbol("fixture-connection");
+      current = { token, transport: "connecting", frame: undefined };
+      return token;
+    },
+    connected(token) {
+      if (token !== current?.token || current.transport === "closed") return;
+      current.transport = "connected";
+    },
+    closed(token) {
+      if (token === current?.token) current.transport = "closed";
+    },
+    acceptSnapshot(token, frame) {
+      if (token !== current?.token) return;
+      if (current.frame?.phase === "ended") return;
+      if (current.transport === "closed" && frame.phase !== "ended") return;
+      current.frame = frame;
+    },
+    visible: () => current?.frame,
+    canAct: () => current?.transport === "connected" && current.frame?.phase === "active",
   };
 }
 
@@ -140,4 +184,13 @@ export async function readStatistics(list, maxPages) {
 export function reconnect(session, currentRoom, currentRuntime) {
   if (session.room !== currentRoom || session.runtime !== currentRuntime) return null;
   return session.socketUrl;
+}
+
+export async function openWithScopeRefresh(binding, open, refreshScope) {
+  try {
+    return await open(binding);
+  } catch (error) {
+    if (error.code !== "ROOM_SCOPE_CHANGED") throw error;
+    return open({ ...binding, scope: await refreshScope() });
+  }
 }

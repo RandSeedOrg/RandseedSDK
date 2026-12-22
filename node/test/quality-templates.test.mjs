@@ -11,13 +11,21 @@ const example = fileURLToPath(new URL("../../protocol/quality", import.meta.url)
 const mutations = [
   ["cold-start", "latest.units + delta", "balance.units + delta"],
   ["cold-start", "if (!intents.length) return;", "if (!intents.length) { busy = true; return; }", "empty-lock"],
+  ["cold-start", "// Keep the intent available for recovery after a transient failure.",
+    "await acknowledge(result.matchId);", "pending settlement"],
   ["multi-room", "token !== epoch || locked", "locked"],
+  ["multi-room", 'current.transport = "connected";', 'if (!current.frame) return;\n      current.transport = "connected";',
+    "connection event order"],
+  ["multi-room", 'current.transport === "closed" && frame.phase !== "ended"', 'current.transport === "closed"',
+    "final snapshot"],
   ["slow-io", "if (players.get(player) === membership) membership.history = history;",
     "if (players.has(player)) players.get(player).history = history;"],
   ["clock", "if (ctx.serverTimeMs >= deadlineMs) phase = \"expired\";", "if (ctx.serverTimeMs > deadlineMs) phase = \"expired\";"],
   ["assets", "event.eventId", "event.requestId", "delivery identity"],
   ["assets", "for (const record of result.records)", "if (cursor) return [...records.values()];\n    for (const record of result.records)", "pagination"],
   ["version-build", "session.room !== currentRoom || session.runtime !== currentRuntime", "session.room !== currentRoom"],
+  ["version-build", "return open({ ...binding, scope: await refreshScope() });",
+    "return openWithScopeRefresh({ ...binding, scope: await refreshScope() }, open, refreshScope);", "unbounded scope retry"],
 ];
 
 function fixture(t) {
