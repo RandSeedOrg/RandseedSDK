@@ -99,6 +99,10 @@ The browser SDK validates the first authoritative snapshot and acknowledges
 first observation when the host requires it. Warming a runtime or receiving
 a room assignment can precede readiness. Show matching and startup feedback
 while the SDK connects. See [startup and browser migration](./room-host-v1.md#startup-and-browser-migration).
+Set numeric `observationProtocol: 2` on `RoomClient` when required by the
+verified target Play Worker. On a verified v1 host, use a compatible ACK-capable
+browser SDK and omit the option. Follow the [Room connection guide](./quality/README.md#design-room-entry-and-readiness)
+to gate input on connected status and fresh state and handle failed negotiation.
 
 The room host owns tick scheduling. In a Session Stream step it validates the
 message and projected roster, applies lifecycle events in their array order,

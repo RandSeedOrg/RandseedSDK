@@ -74,6 +74,9 @@ runtimes, concrete interfaces, and Room and data contracts.
 - **Full-stack Room allocation:** Prefer Open Room for new games. Preserve the
   game's requested policy and verify required capacity overflow on the target
   release. Follow the [allocation and browser build guide](../quality/README.md#choose-a-room-allocation-policy).
+- **Room connection:** Use the [Room entry and readiness guide](../quality/README.md#design-room-entry-and-readiness)
+  to choose when to connect, configure the verified target protocol, gate input
+  on fresh state and verify reconnect and teardown.
 - **Room profile UI:** When showing players, use the [public Room roster](../quality/README.md#display-public-room-profiles)
   with the active allocation and safe fallbacks. Verify the connected UI in
   authorized Preview.
