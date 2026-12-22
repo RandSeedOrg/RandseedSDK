@@ -4,6 +4,7 @@ import { scanRoom } from "./quality-room-source.mjs";
 import { createLinks } from "./quality-source-links.mjs";
 import { roomProfileReview } from "./quality-profile-source.mjs";
 import { roomObservationReview } from "./quality-room-connection.mjs";
+import { roomLifecycleReview } from "./quality-room-lifecycle.mjs";
 import { reviewRoomSource } from "./quality-review-source.mjs";
 
 const MAX_ENTRIES = 4_000;
@@ -197,6 +198,10 @@ export function inspectSource(root, plan, report) {
     if (fixes.length >= MAX_FINDINGS) break;
     fixes.push({ kind: "warning", code: "SOURCE_ROOM_OBSERVATION_REVIEW", file: snapshot.file,
       line: lineAt(snapshot.source, index), reason, action });
+  }
+  for (const { snapshot, index, code, reason, action } of roomLifecycleReview(snapshots)) {
+    if (fixes.length >= MAX_FINDINGS) break;
+    fixes.push({ kind: "warning", code, file: snapshot.file, line: lineAt(snapshot.source, index), reason, action });
   }
   for (const snapshot of snapshots) {
     if (fixes.length >= MAX_FINDINGS) break;
