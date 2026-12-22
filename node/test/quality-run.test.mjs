@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -63,6 +63,24 @@ test("a completed scenario counts strict assertions and receives only synthetic 
     };
   `);
   game.run("PASS", "PASSED", 4);
+});
+
+test("game assertions may use kit helpers and import the unused sample adapter", t => {
+  const game = fixture(t, `
+    import "../../adapter.mjs";
+    import { deferred } from "../../kit.mjs";
+    import { score } from "../../game.mjs";
+    export default async ({ assert }) => {
+      const saved = deferred();
+      saved.resolve(6);
+      assert.equal(score(await saved.promise, 2), 10);
+    };
+  `);
+  for (const fileName of ["adapter.mjs", "kit.mjs"]) {
+    copyFileSync(new URL(`../../protocol/quality/${fileName}`, import.meta.url), join(game.root, fileName));
+  }
+  writeFileSync(join(game.root, "game.mjs"), "export const score = (previous, bonus) => previous + bonus * 2;");
+  game.run("PASS", "PASSED", 1);
 });
 
 const cases = [

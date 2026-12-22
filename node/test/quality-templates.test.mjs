@@ -13,6 +13,8 @@ const mutations = [
   ["cold-start", "if (!intents.length) return;", "if (!intents.length) { busy = true; return; }", "empty-lock"],
   ["cold-start", "// Keep the intent available for recovery after a transient failure.",
     "await acknowledge(result.matchId);", "pending settlement"],
+  ["cold-start", "await writeResultOnce(result.matchId, result);", "await writeResultOnce(Symbol(), result);",
+    "unstable settlement key"],
   ["multi-room", "token !== epoch || locked", "locked"],
   ["multi-room", 'current.transport = "connected";', 'if (!current.frame) return;\n      current.transport = "connected";',
     "connection event order"],
@@ -45,14 +47,14 @@ function fixture(t) {
   return { root, report, quality };
 }
 
-test("all six synthetic scenarios pass through the same counted runner used by preflight", t => {
+test("six synthetic scenario successes are reported as sample-only by the preflight runner", t => {
   const { root, quality, report } = fixture(t);
   assert.deepEqual(new Set(quality.scenarios), new Set(mutations.map(([id]) => id)));
   for (const id of quality.scenarios) {
     runScenario(root, quality, id, report);
     const check = report.checks.at(-1);
-    assert.equal(check.code, "QUALITY_SCENARIO_PASSED", id);
-    assert.equal(check.status, "PASS", id);
+    assert.equal(check.code, "QUALITY_SCENARIO_SAMPLE_ONLY", id);
+    assert.equal(check.status, "UNVERIFIED", id);
     assert.ok(check.assertions >= 3, id);
   }
 });
@@ -62,7 +64,7 @@ test("clock and projection assertions run without the Guard v2 capability", t =>
   quality.capabilities = quality.capabilities.filter(capability => capability !== "guardV2");
   runScenario(root, quality, "clock", report);
   const check = report.checks.at(-1);
-  assert.equal(check.code, "QUALITY_SCENARIO_PASSED");
+  assert.equal(check.code, "QUALITY_SCENARIO_SAMPLE_ONLY");
   assert.equal(check.assertions, 7);
 });
 

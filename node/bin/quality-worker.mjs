@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 const assertions = [strict.ok, strict.equal, strict.deepEqual];
 const names = ["ok", "equal", "deepEqual"];
 const RESULT_FD = 3;
+const sampleAdapter = Symbol.for("randseed.quality.sample-adapter");
 
 function countedAssertions(state) {
   return Object.freeze(Object.fromEntries(assertions.map((assert, index) => [
@@ -46,10 +47,12 @@ async function exercise(scenario, capabilities) {
   });
   if (state.failed) return ["failed", state.count];
   if (state.skipped) return ["skip", state.count];
-  return [state.count ? "pass" : "empty", state.count];
+  if (!state.count) return ["empty", 0];
+  return [globalThis[sampleAdapter] === true ? "sample" : "pass", state.count];
 }
 
 const [, , path, capabilities] = process.argv;
+globalThis[sampleAdapter] = false;
 const scenario = await loadScenario(path);
 const [outcome, count] = scenario ? await exercise(scenario, JSON.parse(capabilities)) : ["unloadable", 0];
 writeSync(RESULT_FD, `${outcome}:${count}\n`);

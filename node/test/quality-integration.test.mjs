@@ -117,17 +117,17 @@ test("preflight runs an opted-in private Room from the staged package", BUILD, t
   assert.equal(check(game.run(2), "room").code, "QUALITY_ROOM_RUNTIME_UNSUPPORTED");
 });
 
-test("preflight runs all six copied starter scenarios with local fixtures", BUILD, t => {
+test("preflight counts copied starter scenarios and leaves game behavior unverified", BUILD, t => {
   const game = fixture(t);
   for (const name of ["randseed.quality.json", "adapter.mjs", "kit.mjs", "test"]) {
     cpSync(join(DEMO, name), join(game.root, name), { recursive: true });
   }
   game.commit();
-  const report = game.run(0);
-  assert.deepEqual(report.checks.filter(item => item.code === "QUALITY_SCENARIO_PASSED").map(item => item.group), [
-    "cold-start", "multi-room", "slow-io", "clock", "assets", "version-build",
-  ]);
-  assert.ok(report.checks.filter(item => item.code === "QUALITY_SCENARIO_PASSED").every(item => item.assertions > 0));
+  const report = game.run(2);
+  const samples = report.checks.filter(item => item.code === "QUALITY_SCENARIO_SAMPLE_ONLY");
+  assert.deepEqual(samples.map(item => item.group), ["cold-start", "multi-room", "slow-io", "clock", "assets", "version-build"]);
+  assert.ok(samples.every(item => item.status === "UNVERIFIED" && item.assertions > 0));
+  assert.match(report.fixes.find(item => item.code === "QUALITY_SCENARIO_SAMPLE_ONLY").action, /your game's implementation/);
 
   const path = "test/randseed/cold-start.test.mjs";
   rmSync(join(game.root, path));
@@ -135,5 +135,5 @@ test("preflight runs all six copied starter scenarios with local fixtures", BUIL
   assert.equal(check(game.run(2), "cold-start").code, "QUALITY_SCENARIO_UNAVAILABLE");
   cpSync(join(DEMO, path), join(game.root, path));
   game.commit();
-  assert.equal(check(game.run(0), "cold-start").status, "PASS");
+  assert.equal(check(game.run(2), "cold-start").code, "QUALITY_SCENARIO_SAMPLE_ONLY");
 });

@@ -1,6 +1,12 @@
 // Synthetic game model for the sample. Bind each scenario to your game's
 // own implementation and inject test doubles for its external calls.
+function markSampleUse() {
+  const marker = Symbol.for("randseed.quality.sample-adapter");
+  if (globalThis[marker] === false) globalThis[marker] = true;
+}
+
 export function createBalance(store) {
+  markSampleUse();
   let balance;
   let busy = false;
 
@@ -34,12 +40,13 @@ export function createBalance(store) {
 
 // The game owns the durable intent store and an idempotent result writer.
 export function createSettlement({ enqueue, pending, writeResultOnce, acknowledge }) {
+  markSampleUse();
   return {
     finish: result => enqueue(result),
     async retryPending() {
       for (const result of await pending()) {
         try {
-          await writeResultOnce(result);
+          await writeResultOnce(result.matchId, result);
           await acknowledge(result.matchId);
         } catch {
           // Keep the intent available for recovery after a transient failure.
@@ -50,6 +57,7 @@ export function createSettlement({ enqueue, pending, writeResultOnce, acknowledg
 }
 
 export function createRoomSession() {
+  markSampleUse();
   let epoch = 0;
   let ready = false;
   let locked = false;
@@ -81,6 +89,7 @@ export function createRoomSession() {
 
 // Hold the current connection's transport status and validated snapshot.
 export function createConnectionGate() {
+  markSampleUse();
   let current;
   return {
     begin() {
@@ -107,6 +116,7 @@ export function createConnectionGate() {
 }
 
 export function createRoster(readHistory) {
+  markSampleUse();
   const players = new Map();
   let tick = 0;
   async function attachHistory(player, membership) {
@@ -127,6 +137,7 @@ export function createRoster(readHistory) {
 }
 
 export function createGuardedPhase(deadlineMs) {
+  markSampleUse();
   let phase = "open";
   let accepted = 0;
   return {
@@ -142,6 +153,7 @@ export function createGuardedPhase(deadlineMs) {
 }
 
 export function createClockProjection(initialMs) {
+  markSampleUse();
   let remainingMs = initialMs;
   let previousElapsedMs = 0;
   let previousServerMs;
@@ -167,6 +179,7 @@ export function createClockProjection(initialMs) {
 }
 
 export async function recoverAction(result, receipt, offerNewAttempt) {
+  markSampleUse();
   if (result.status === 409 && result.code === "ROOM_CONFLICT" && result.inputConflict === "stale_tick") {
     return offerNewAttempt();
   }
@@ -174,6 +187,7 @@ export async function recoverAction(result, receipt, offerNewAttempt) {
 }
 
 export function createInventory(wallet, initialUnits) {
+  markSampleUse();
   let units = initialUnits;
   let reserved = 0;
   const events = new Set();
@@ -200,6 +214,7 @@ function mergeStatistics(earlier, incoming) {
 }
 
 export async function readStatistics(list, maxPages) {
+  markSampleUse();
   const records = new Map();
   let cursor;
   for (let page = 0; page < maxPages; page += 1) {
@@ -214,11 +229,13 @@ export async function readStatistics(list, maxPages) {
 // Treat the fixture URL as opaque. In a game, keep the whole URL supplied
 // by the host and use the allocated room binding for reconnect.
 export function reconnect(session, currentRoom, currentRuntime) {
+  markSampleUse();
   if (session.room !== currentRoom || session.runtime !== currentRuntime) return null;
   return session.socketUrl;
 }
 
 export async function openWithScopeRefresh(binding, open, refreshScope) {
+  markSampleUse();
   try {
     return await open(binding);
   } catch (error) {

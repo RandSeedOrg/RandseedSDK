@@ -8,9 +8,11 @@ import { qualityCheck, scenarioReady } from "./quality-plan.mjs";
 const WORKER = fileURLToPath(new URL("./quality-worker.mjs", import.meta.url));
 const SCENARIO_TIMEOUT_MS = 15_000;
 const MAX_RESULT_BYTES = 1024;
-const RESULT = /^(pass|failed|skip|empty|unloadable):(0|[1-9]\d{0,14})\n$/;
+const RESULT = /^(pass|sample|failed|skip|empty|unloadable):(0|[1-9]\d{0,14})\n$/;
 
 const OUTCOMES = {
+  sample: ["UNVERIFIED", "QUALITY_SCENARIO_SAMPLE_ONLY", "The assertions used the supplied synthetic game model.",
+    "Bind this scenario to your game's implementation, use local doubles for external services, and rerun preflight."],
   failed: ["FAIL", "QUALITY_SCENARIO_FAILED", "The local scenario threw or failed an assertion.",
     "Reproduce the failed assertion with synthetic inputs and fix the game behavior it exercises."],
   skip: ["UNVERIFIED", "QUALITY_SCENARIO_SKIPPED", "The local scenario called skip().",
@@ -51,7 +53,7 @@ function execute(root, path, capabilities, timeout) {
     if (!result.error && result.status === 0 && evidence) {
       const [, outcome, count] = evidence;
       const assertions = Number(count);
-      if (outcome !== "pass" || assertions > 0) return { outcome, assertions };
+      if (assertions > 0 || !["pass", "sample"].includes(outcome)) return { outcome, assertions };
     }
     return { outcome: "incomplete", assertions: 0 };
   } finally {

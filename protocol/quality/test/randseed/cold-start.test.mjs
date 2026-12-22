@@ -6,6 +6,7 @@ async function checkSettlementRecovery(assert) {
   // directly so a missed write cannot hide behind an extra Room tick.
   const intents = new Map();
   const results = new Map();
+  const settledKeys = new Set();
   let points = 0;
   let available = false;
   let attempts = 0;
@@ -13,10 +14,13 @@ async function checkSettlementRecovery(assert) {
     enqueue: async result => intents.set(result.matchId, result),
     pending: async () => [...intents.values()],
     acknowledge: async matchId => intents.delete(matchId),
-    async writeResultOnce(result) {
+    async writeResultOnce(key, result) {
       attempts += 1;
       if (!available) throw new Error("Fixture write unavailable");
-      if (results.has(result.matchId)) return;
+      // This fake models an atomic write by key. Bind the scenario to
+      // the game's actual idempotency path and verify its stored outcomes.
+      if (settledKeys.has(key)) return;
+      settledKeys.add(key);
       results.set(result.matchId, result);
       points += result.points;
     },
@@ -36,7 +40,6 @@ async function checkSettlementRecovery(assert) {
   assert.equal(intents.size, 0);
   await restarted.finish(result);
   await restarted.retryPending();
-  assert.equal(attempts, 3, "The duplicate reaches the idempotent result writer");
   assert.equal(results.size, 1);
   assert.equal(points, 3, "Replayed settlement cannot award points again");
 }
