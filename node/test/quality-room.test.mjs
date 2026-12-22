@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -39,7 +41,7 @@ function server(privateRoster) {
     assert.equal(process.env.RANDSEED_QUALITY_FIXTURE_SECRET, undefined);
     assert.equal(process.env.PREFLIGHT_PLAYERS, undefined);
     assert.equal(JSON.parse(readFileSync("manifest.json")).entrypoint, "game.mjs");
-    assert.equal(import.meta.main, true);
+    if (import.meta.main !== undefined) assert.equal(import.meta.main, true);
     console.log("private-marker");
     createServer(async (request, response) => {
       assert.equal(request.socket.localAddress, "127.0.0.1");
@@ -64,7 +66,7 @@ function server(privateRoster) {
   `;
 }
 
-test("verified package runs private Room integration with synthetic inputs", { skip: !locallySupported || major !== "24" }, t => {
+test("verified package runs private Room integration with synthetic inputs", { skip: !locallySupported }, t => {
   const name = "RANDSEED_QUALITY_FIXTURE_SECRET";
   process.env[name] = "private-marker";
   t.after(() => delete process.env[name]);
@@ -74,7 +76,7 @@ test("verified package runs private Room integration with synthetic inputs", { s
   assert.match(check.message, /Target host UNVERIFIED/);
 });
 
-test("verified package reports the failing contract route without logs", { skip: !locallySupported || major !== "24" }, t => {
+test("verified package reports the failing contract route without logs", { skip: !locallySupported }, t => {
   const [check] = fixture(t, server(2)).run();
   assert.equal(check.status, "FAIL");
   assert.equal(check.code, "QUALITY_ROOM_CONTRACT_FAILED");
@@ -94,4 +96,26 @@ test("incomplete startup cannot pass", { skip: !locallySupported }, t => {
   const [check] = fixture(t, "throw new Error('private-marker');").run();
   assert.equal(check.status, "UNVERIFIED");
   assert.equal(check.code, "QUALITY_ROOM_STARTUP_UNAVAILABLE");
+});
+
+test("Room integration cannot load a dependency omitted from the backend package", { skip: !locallySupported }, t => {
+  const game = fixture(t, 'import "./support.mjs";\n' + server(1));
+  writeFileSync(join(game.root, "build", "support.mjs"), "export {};");
+  const [check] = game.run();
+  assert.equal(check.status, "UNVERIFIED");
+  assert.equal(check.code, "QUALITY_ROOM_STARTUP_UNAVAILABLE");
+});
+
+test("the probe uses its own listener even while the declared port is occupied", { skip: !locallySupported }, async t => {
+  let requests = 0;
+  const unrelated = createServer((_request, response) => {
+    requests += 1;
+    response.end("unexpected");
+  }).listen(0, "127.0.0.1");
+  t.after(() => unrelated.close());
+  await once(unrelated, "listening");
+  const game = fixture(t, server(1));
+  game.plan.backend.port = unrelated.address().port;
+  assert.equal(game.run()[0].code, "QUALITY_ROOM_PASSED");
+  assert.equal(requests, 0);
 });
