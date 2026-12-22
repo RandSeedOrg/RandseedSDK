@@ -32,6 +32,13 @@ declaration, missing, wrong or unresolved options remain unverified for a
 recognized official `RoomClient`. Address the reported source fix and rerun
 on trusted committed code.
 
+CLI `0.2.0` is the first release candidate that checks an optional
+`randseed.gameplay.json`. Use the [gameplay mode guide](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/gameplay.md)
+to select a mode and supply evidence through the existing `clock` scenario.
+Read-only mode inspects the declaration. Trusted build mode can check the
+manifest and captured input with game-bound assertions. Missing gameplay
+evidence stays unverified.
+
 Exit code 0 covers the selected verified checks. Exit code 1 means a failed
 check. Exit code 2 means required evidence is unavailable or arguments are
 invalid. Verify the target host separately.

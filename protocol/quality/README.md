@@ -203,6 +203,25 @@ Source review warnings identify code to inspect. Their absence provides no
 behavior evidence. Use fault injection against the game's implementation
 to verify each relevant behavior.
 
+## Verify a gameplay profile
+
+If your Room game declares `randseed.gameplay.json`, follow the
+[gameplay mode guide](../gameplay.md) and select the existing `clock` scenario.
+Read-only preflight reviews the declaration and source. Its gameplay evidence
+remains unverified until the selected scenario executes on trusted committed
+code.
+
+Pass the complete actual Room manifest to `gameplay.checkManifest`. Capture
+the browser's actual sent data and use `gameplay.checkAction` for each named
+action in both hybrid lists, every state-based action, or at least one
+real-time action when no list is needed. Pass the reducer's dispatched name
+and the authoritative expected guard where applicable. Pair these checks with
+game-bound counted assertions. Test deliberate rejections using the game
+itself, since a rejected evidence call latches a failure.
+
+Check target host support, the served bundle, and receipts in authorized
+Preview. Leave local evidence unverified when no applicable test ran.
+
 ## Select local scenarios
 
 Review opponents, storage, payment, and other external dependencies in your
@@ -340,7 +359,7 @@ Use `--json` for structured `checks` and `fixes`. Quality checks name their
 group and selected scenario results include the file and assertion count
 when execution returns evidence. A failed check exits 1. Missing required
 evidence or invalid usage exits 2. An exit of 0 applies only to the selected
-checks. Without a quality plan the deployment exit behavior is unchanged
+checks. Without a quality plan or gameplay declaration, deployment exit behavior is unchanged
 and the report says local gameplay remains unverified. Record the commit and
 per-scenario outcomes. Verify authorized Preview, deployed persistence, and
 browser behavior separately.
