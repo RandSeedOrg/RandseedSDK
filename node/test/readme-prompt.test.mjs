@@ -49,15 +49,14 @@ test("the README prompt distinguishes the Guard v2 layers and opt-ins", () => {
   assert.match(prompt, /^- Game server\.[\s\S]*?original guard[\s\S]*?before mutation/m);
 });
 
-test("the README prompt gives the same default preflight through each supported installation", () => {
-  const prompt = readReadmePrompt().replace(/\s+/g, " ");
-  assert.match(prompt, /In Implement mode, run the selected CLI .*committed HEAD through packaging/);
-  assert.match(prompt, /\.\/node_modules\/\.bin\/randseed preflight/);
-  assert.match(prompt, /After an official public release .*verify the registry release, then use npx --yes @randseed\/cli@latest preflight/);
-  assert.match(prompt, /npm --prefix "\$sdk_dir" ci --ignore-scripts && npm --prefix "\$sdk_dir" run build && node "\$sdk_dir\/node\/bin\/randseed\.mjs" preflight/);
-  assert.match(prompt, /In Audit mode, use only an already available trusted local CLI and add --read-only to inspect current files/);
-  assert.match(prompt, /reported fixes .*confirmed failures, warnings, and skipped checks/);
-  assert.match(prompt, /commit the changes and rerun the same command/);
+test("the README prompt separates trusted preflight from a read-only audit", () => {
+  const prompt = readReadmePrompt();
+  const instructions = prompt.replace(/\s+/g, " ");
+  assert.match(prompt, /^npx --yes @randseed\/cli@latest preflight$/m);
+  assert.match(instructions, /In Implement mode, verify the official CLI package.*trusted game root on Linux with Node\.js 24 and no production credentials/);
+  assert.match(instructions, /runs game scripts from committed HEAD in a temporary copy/);
+  assert.match(instructions, /For an audit, use only a trusted preinstalled CLI with preflight --read-only --json/);
+  assert.match(instructions, /existing evidence without editing, installing, building, or starting services/);
 });
 
 test("the README prompt includes v19 browser rules and clean lockfile repair", () => {
@@ -79,19 +78,13 @@ test("the README prompt asks for actual local scenario evidence when configured"
   assert.match(prompt, /Verify production dependencies and the target host separately/);
 });
 
-test("the copyable prompt guides new games and repairs with reproducible installs and real test evidence", () => {
+test("the copyable prompt preserves scope and asks for applicable scenarios", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
-  assert.match(prompt, /Implement mode for a new game or authorized repair/);
-  assert.match(prompt, /Audit mode to report findings without editing/);
-  assert.match(prompt, /CLI and docs from the same reviewed SDK commit/);
-  assert.ok(prompt.includes(gitInstall));
-  assert.match(prompt, /lockfile resolves the official Git root to that same full commit SHA/);
-  assert.match(prompt, /use npm ci for normal validation of the reviewed lock/);
-  assert.match(prompt, /Cargo\.lock.*cargo build --locked/);
-  assert.match(prompt, /online play is required and the count is unspecified, allow one player to start and others to join later/);
+  assert.match(prompt, /^Integrate RandSeed into the game described above\./);
+  assert.match(prompt, /online play has no specified count, let one player start and others join/);
+  assert.match(prompt, /Static games can ship without a server/);
+  assert.match(prompt, /Use only the capabilities this game needs/);
   assert.doesNotMatch(prompt, /pull\/\d+|\b[0-9a-f]{40}\b/);
-  assert.match(prompt, /static game can ship a browser export with no room or server/);
-  assert.match(prompt, /Browser, Node, and Rust requirements only when the game uses that SDK or server technology/);
   assert.match(prompt, /room, persistence, guardV2, purchases, statistics, and sdk/);
   assert.match(prompt, /assert\.ok, assert\.equal, and assert\.deepEqual/);
   const example = prompt.match(/\{"version":1[^}]+\}/)?.[0];
@@ -103,43 +96,37 @@ test("the copyable prompt guides new games and repairs with reproducible install
   assert.match(prompt, /copied synthetic example alone leaves game-specific evidence UNVERIFIED/);
 });
 
-test("Git SDK discovery and review precede every install or intentional refresh", () => {
-  const nodeGuide = readFileSync(new URL("node/README.md", repository), "utf8");
-  const readme = readFileSync(new URL("README.md", repository), "utf8");
-  for (const source of [nodeGuide, readme]) {
-    const text = source.replace(/\s+/g, " ");
-    assert.match(text, /sdk_sha= sdk_dir="\$\(mktemp -d\)" && git clone --no-checkout --single-branch --branch main https:\/\/github\.com\/RandSeedOrg\/RandseedSDK\.git "\$sdk_dir" &&/);
-    assert.match(text, /rev-parse --verify 'refs\/remotes\/origin\/main\^\{commit\}'.*Stop.*review.*prepare and build scripts.*package-lock\.json.*npm install --save-exact/);
-    assert.ok(text.includes(gitGuard + " " + gitInstall));
-    const commands = source.match(/^\s*npm install.*RandSeedOrg\/RandseedSDK\.git.*$/gm);
-    assert.equal(commands?.length, 1);
-    assert.ok(commands[0].trim().startsWith(gitInstall));
-    assert.doesNotMatch(source, /npm update @randseed\/server-sdk|npm install --prefix "\$sdk_dir" --no-save/);
-  }
-});
+test("Git SDK installation requires the exact reviewed source revision", () => {
+  const guide = readFileSync(new URL("node/README.md", repository), "utf8");
+  const text = guide.replace(/\s+/g, " ");
+  assert.match(text, /sdk_sha= sdk_dir="\$\(mktemp -d\)" && git clone --no-checkout --single-branch --branch main https:\/\/github\.com\/RandSeedOrg\/RandseedSDK\.git "\$sdk_dir" &&/);
+  assert.match(text, /rev-parse --verify 'refs\/remotes\/origin\/main\^\{commit\}'.*Stop.*review.*prepare and build scripts.*package-lock\.json.*npm install --save-exact/);
+  assert.ok(text.includes(gitGuard + " " + gitInstall));
+  const commands = guide.match(/^\s*npm install.*RandSeedOrg\/RandseedSDK\.git.*$/gm);
+  assert.equal(commands?.length, 1);
+  assert.ok(commands[0].trim().startsWith(gitInstall));
+  assert.doesNotMatch(guide, /npm update @randseed\/server-sdk|npm install --prefix "\$sdk_dir" --no-save/);
 
-test("the CLI fallback builds within the exact reviewed checkout", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
-  assert.ok(prompt.includes(gitGuard + ' git -C "$sdk_dir" checkout --detach "$sdk_sha" &&'));
-  assert.match(prompt, /status --porcelain\)" && test -z "\$sdk_status" && npm --prefix "\$sdk_dir" ci --ignore-scripts && npm --prefix "\$sdk_dir" run build && node "\$sdk_dir\/node\/bin\/randseed\.mjs" preflight/);
+  assert.match(prompt, /Before npm installs or updates @randseed\/server-sdk, review the official Git commit, scripts, lockfile, and dependencies without executing them/);
+  assert.match(prompt, /Install the reviewed full SHA and verify the lock/);
+  assert.match(prompt, /official SDK source and revision in Cargo\.lock, then run cargo build --locked/);
+  assert.doesNotMatch(readReadmePrompt(), /npm (?:install|update) [^\n]*@randseed\/server-sdk|git clone/);
 });
 
-test("both prompts guide SDK upgrades, Guard v2 checks, and limited access", () => {
-  const selfCheck = readFileSync(new URL("protocol/sdk-integration-self-check-prompt.md", repository), "utf8");
-  const quote = selfCheck.match(/^> .+(?:\r?\n> .+)*/m)?.[0];
+test("the standalone self-check guides SDK upgrades, Guard v2 checks, and limited access", () => {
+  const guide = readFileSync(new URL("protocol/sdk-integration-self-check-prompt.md", repository), "utf8");
+  const quote = guide.match(/^> .+(?:\r?\n> .+)*/m)?.[0];
   assert.ok(quote, "Missing the self-check prompt");
-
-  for (const copy of [readReadmePrompt(), quote.replace(/^> /gm, "")]) {
-    const prompt = copy.replace(/\s+/g, " ");
-    assert.match(prompt, /Implement mode.{0,110}Node (?:backend|Server SDK)/i);
-    assert.match(prompt, /Node Server SDK lacks a required capability.*rebuild.*verify installed and packaged/i);
-    assert.match(prompt, /lockfile.*(?:full commit SHA|exact commit resolved)/i);
-    assert.match(prompt, /official public release.*npx --yes @randseed\/cli@latest preflight/i);
-    assert.match(prompt, /read-only.*Audit|Audit.*read-only/i);
-    assert.match(prompt, /whether the game needs Guard v2/);
-    assert.match(prompt, /\bUNVERIFIED\b.*\bN\/A\b/);
-    assert.match(prompt, /cannot access.*a shell.*target host.*continue.*\bUNVERIFIED\b/);
-  }
+  const prompt = quote.replace(/^> /gm, "").replace(/\s+/g, " ");
+  assert.match(prompt, /Implement mode.{0,110}Node (?:backend|Server SDK)/i);
+  assert.match(prompt, /Node Server SDK lacks a required capability.*rebuild.*verify installed and packaged/i);
+  assert.match(prompt, /lockfile.*(?:full commit SHA|exact commit resolved)/i);
+  assert.match(prompt, /official public release.*npx --yes @randseed\/cli@latest preflight/i);
+  assert.match(prompt, /read-only.*Audit|Audit.*read-only/i);
+  assert.match(prompt, /whether the game needs Guard v2/);
+  assert.match(prompt, /\bUNVERIFIED\b.*\bN\/A\b/);
+  assert.match(prompt, /cannot access.*a shell.*target host.*continue.*\bUNVERIFIED\b/);
 });
 
 test("linked guides also require review before npm installation or update", () => {
@@ -153,23 +140,28 @@ test("linked guides also require review before npm installation or update", () =
   assert.match(read("protocol/game-integration/SKILL.md"), /discover and review the exact Git commit before running npm/);
 });
 
-test("both prompts carry the document channel prerequisites and artifact check", () => {
+test("the prompts carry the document channel prerequisites and artifact check", () => {
   const selfCheck = readFileSync(new URL("protocol/sdk-integration-self-check-prompt.md", repository), "utf8");
   const quote = selfCheck.match(/^> .+(?:\r?\n> .+)*/m)?.[0];
   assert.ok(quote, "Missing the self-check prompt");
-  for (const copy of [readReadmePrompt(), quote.replace(/^> /gm, "")]) {
-    const prompt = copy.replace(/\s+/g, " ");
-    assert.match(prompt, /document channel.{0,110}Play Worker and Player Shell/);
-    assert.match(prompt, /RuntimeClient\.connect\(\)/);
-    assert.match(prompt, /npm view @randseed\/game-sdk dist-tags --json/);
-    assert.match(prompt, /npm install --save-exact @randseed\/game-sdk@latest/);
-    assert.match(prompt, /compatible version (?:when|if) latest is unsuitable/);
-    assert.match(prompt, /trusted checkout of the reviewed candidate/);
-    assert.match(prompt, /before enabling.{0,100}host advertises.{0,30}required capability/i);
-    assert.match(prompt, /keep.{0,30}controls unavailable[^.]*capability is missing[^.]*CAPABILITY_UNAVAILABLE/i);
-    assert.match(prompt, /HOST_UNAVAILABLE/);
-    assert.match(prompt, /browser artifact scan/);
-  }
+  const guide = quote.replace(/^> /gm, "").replace(/\s+/g, " ");
+  assert.match(guide, /document channel.{0,110}Play Worker and Player Shell/);
+  assert.match(guide, /RuntimeClient\.connect\(\)/);
+  assert.match(guide, /npm view @randseed\/game-sdk dist-tags --json/);
+  assert.match(guide, /npm install --save-exact @randseed\/game-sdk@latest/);
+  assert.match(guide, /compatible version (?:when|if) latest is unsuitable/);
+  assert.match(guide, /trusted checkout of the reviewed candidate/);
+  assert.match(guide, /before enabling.{0,100}host advertises.{0,30}required capability/i);
+  assert.match(guide, /keep.{0,30}controls unavailable[^.]*capability is missing[^.]*CAPABILITY_UNAVAILABLE/i);
+  assert.match(guide, /HOST_UNAVAILABLE/);
+  assert.match(guide, /browser artifact scan/);
+
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /Pin a verified, host-compatible @randseed\/game-sdk release/);
+  assert.match(prompt, /Play Worker and Player Shell for document-channel support/);
+  assert.match(prompt, /Await RuntimeClient\.connect\(\) and verify capabilities before enabling controls/);
+  assert.match(prompt, /Handle refusal or unavailability\. Never access parent or top windows/);
+  assert.match(prompt, /Use mocks only in explicit local preview/);
 });
 
 test("the browser interface inventory requires verifying Shell capabilities for opted-in controls", () => {
