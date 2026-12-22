@@ -20,9 +20,10 @@ checks the browser output for workflow v19's blocked shell escape patterns.
 Build mode requires Linux, Node.js 22 or 24, Git, and a committed HEAD.
 Workflow v19 builds with Node.js 24. Use its toolchain for deployment parity.
 For Open Room in v19, also check membership transport in the final browser modules.
-Both modes report unverified observation evidence for a detected RoomClient
-with missing, incompatible or unresolved options. Check the target Play
-requirement and verify runtime readiness separately in authorized Preview.
+Both modes check local RoomClient options against targetObservationProtocol
+(numeric 1 or 2) when declared in version 1 randseed.quality.json. With no
+target declared, missing, incompatible or unresolved options for a detected
+RoomClient leave Observation evidence unverified. Verify the host in Preview.
 Both modes report advisory source and dependency findings without a quality
 plan. Commit randseed.quality.json with version 1, capabilities, and scenarios
 to select local checks after packaging. Each test/randseed/<id>.test.mjs must
@@ -132,7 +133,8 @@ function printReport(report, json) {
   const revision = report.revision ? ` at ${report.revision}` : "";
   console.log(`RandSeed preflight (${report.scope})${revision}`);
   for (const { stage, group, status, code, message } of report.checks) {
-    const diagnostic = status === "FAIL" || status === "UNVERIFIED" || code === "ROOM_MEMBERSHIP_TRANSPORT_READY"
+    const diagnostic = status === "FAIL" || status === "UNVERIFIED"
+      || code === "ROOM_MEMBERSHIP_TRANSPORT_READY" || code === "ROOM_OBSERVATION_TARGET_MATCH"
       ? ` (${code})` : "";
     console.log(`${status} ${stage}${group ? `/${group}` : ""}${diagnostic} — ${message}`);
   }
@@ -154,7 +156,7 @@ function inspectGame(root, report) {
   const staticDir = inspectWorkflow(root, report.checks);
   const plan = inspectPlan(root, report.checks, staticDir);
   const quality = inspectQuality(root, report);
-  inspectSource(root, plan, report);
+  inspectSource(root, plan, report, quality?.targetObservationProtocol);
   inspectSdk(root, plan, quality, report);
   inspectCoverage(quality, report);
   return { plan, quality };

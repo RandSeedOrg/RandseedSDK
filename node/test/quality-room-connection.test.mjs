@@ -10,6 +10,8 @@ import { inspectSource } from "../bin/quality-source.mjs";
 
 const CODE = "SOURCE_ROOM_OBSERVATION_REVIEW";
 const REQUIRED = "ROOM_OBSERVATION_TARGET_UNVERIFIED";
+const MISMATCH = "ROOM_OBSERVATION_TARGET_MISMATCH";
+const MATCH = "ROOM_OBSERVATION_TARGET_MATCH";
 const FILE = "src/room.ts";
 const SDK = 'import { RoomClient } from "@randseed/game-sdk";';
 const CLI = fileURLToPath(new URL("../bin/randseed.mjs", import.meta.url));
@@ -55,6 +57,7 @@ new RoomClient({ ...overrides });` });
   assert.match(fixes[0].suggested, /observationProtocol: 2 if the target requires it/);
   assert.match(fixes[0].action, /If the target Play host requires.*ROOM_SDK_UPGRADE_REQUIRED.*observationProtocol: 2.*after ambiguous spreads and before connect\(\)/);
   assert.match(fixes[0].action, /Commit the changes.*rerun.*redeploying.*Guard v2 and browser membership.*legacy-only host, omit the option/);
+  assert.match(fixes[0].action, /Declare the verified Play target.*targetObservationProtocol: 1 or 2.*Never select legacy just to pass/);
   assert.doesNotMatch(JSON.stringify(fixes), /private-value/);
 });
 
@@ -155,8 +158,61 @@ test("required Observation checks count all recognized gaps beyond the fix displ
 test("Observation guidance preserves fallback advice for unrelated checks", () => {
   const fixes = configFixes(".", null, [
     { status: "UNVERIFIED", code: REQUIRED },
+    { status: "FAIL", code: MISMATCH },
     { status: "UNVERIFIED", code: "ARTIFACT_CHECK_UNAVAILABLE" },
   ]);
   assert.deepEqual(fixes.map(fix => [fix.code, fix.file]),
     [["REVIEW_CHECK", ".github/workflows/randseed-deploy.yml"]]);
+});
+
+function inspectTarget(t, target, source) {
+  const root = game(t, { [FILE]: `${SDK}\n${source}` });
+  const report = { fixes: [], checks: [] };
+  inspectSource(root, null, report, target);
+  return report;
+}
+
+test("reports a local match only when every recognized constructor matches the declared target", t => {
+  for (const [target, source] of [
+    [1, "new RoomClient();\nnew RoomClient({ ...{ matchOptions } });"],
+    [2, "new RoomClient({ ...opaque, observationProtocol: 2 });\nnew RoomClient({ observationProtocol: 2, ...(opts ? { diagnostics } : {}) });"],
+  ]) {
+    const { checks, fixes } = inspectTarget(t, target, source);
+    assert.deepEqual(checks.map(({ stage, status, code }) => [stage, status, code]), [["config", "PASS", MATCH]]);
+    assert.match(checks[0].message, /Verify the target host and served bundle separately/);
+    assert.ok(!fixes.some(fix => fix.code === CODE));
+    assert.ok(fixes.some(fix => fix.code === "SOURCE_ROOM_PROFILE_REVIEW"));
+  }
+});
+
+test("retains the source location of a declared-target mismatch beyond the warning cap", t => {
+  const source = Array.from({ length: 50 }, () => "new RoomClient(unknown);").join("\n");
+  const { checks, fixes } = inspectTarget(t, 2, `${source}\nnew RoomClient({});`);
+  assert.deepEqual(checks.map(({ stage, status, code }) => [stage, status, code]), [["config", "FAIL", MISMATCH]]);
+  assert.equal(fixes.length, 40);
+  assert.ok(fixes.some(fix => fix.code === CODE && fix.kind === "error" && fix.file === FILE && fix.line === 52
+    && fix.suggested === "observationProtocol: 2"));
+});
+
+test("does not accept numeric 1 as legacy omission and does not infer the host", t => {
+  const { checks, fixes } = inspectTarget(t, 1, "new RoomClient({ observationProtocol: 1 });");
+  assert.equal(checks[0].code, MISMATCH);
+  assert.equal(fixes[0].kind, "error");
+  assert.match(fixes[0].suggested, /Remove observationProtocol/);
+  assert.match(fixes[0].action, /Confirm the target Play host uses the legacy/);
+});
+
+test("leaves indirect, opaque or incomplete source evidence unverified for a declared target", t => {
+  for (const [target, source] of [
+    [1, "export const client = createClient();"],
+    [2, "new RoomClient({ observationProtocol: 2, ...opaque });"],
+    [1, "new RoomClient({ __proto__: options });"],
+    [1, String.raw`new RoomClient({ observationProtoco\u006c: 2 });`],
+    [2, "new RoomClient({ observationProtocol: option });"],
+  ]) {
+    const { checks, fixes } = inspectTarget(t, target, source);
+    assert.deepEqual(checks.map(({ stage, status, code }) => [stage, status, code]), [["config", "UNVERIFIED", REQUIRED]]);
+    assert.equal(fixes[0].code, CODE);
+    assert.equal(fixes[0].file, source.includes("new RoomClient") ? FILE : "randseed.quality.json");
+  }
 });
