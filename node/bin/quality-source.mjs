@@ -1,8 +1,8 @@
 import { closeSync, constants, fstatSync, openSync, opendirSync, readSync } from "node:fs";
 import { join, posix } from "node:path";
-import { scanRoom } from "./quality-room-source.mjs";
+import { callableBody, matchingEnd, scanRoom } from "./quality-room-source.mjs";
 import { createLinks } from "./quality-source-links.mjs";
-import { roomProfileReview } from "./quality-profile-source.mjs";
+import { roomProfileReview, sdkConstructions } from "./quality-profile-source.mjs";
 import { roomObservationReview } from "./quality-room-connection.mjs";
 import { roomLifecycleReview } from "./quality-room-lifecycle.mjs";
 import { reviewRoomSource } from "./quality-review-source.mjs";
@@ -15,6 +15,8 @@ const MAX_TOTAL_BYTES = 8 * 1024 * 1024;
 const MAX_LINE_LENGTH = 2_048;
 const MAX_FINDINGS = 40;
 const LINE_LIMIT = 500;
+const ACTION_EXPRESSION_LIMIT = 4_096;
+const GUARDED_ACTION_REVIEW = "SOURCE_ROOM_GUARDED_ACTION_REVIEW";
 const IGNORED_DIRS = new Set([
   "build", "dist", "out", "target", "coverage", "generated", "vendor", "vendors",
   "node_modules", "third_party", "third-party", "test", "tests", "__tests__",
@@ -219,6 +221,116 @@ function inspectObservation(snapshots, target, report, fixes) {
   reportObservation(report, fixes, target, counts);
 }
 
+function declaredGuardedActions(snapshots) {
+  const names = new Set();
+  for (const { code, source, file } of snapshots) {
+    if (!/(?:^|\/)(?:server|backend|rooms?)(?:\/|[._-])|manifest\.[cm]?[jt]s$/i.test(file)) continue;
+    const start = /\bguardedHumanActions\s*:\s*\[/.exec(code);
+    if (!start) continue;
+    const bracket = start.index + start[0].length - 1;
+    const end = matchingEnd(code, bracket, Math.min(code.length, bracket + ACTION_EXPRESSION_LIMIT));
+    if (end < 0) continue;
+    const entries = source.slice(bracket + 1, end - 1).split(",").map(entry => entry.trim());
+    if (entries.at(-1) === "") entries.pop();
+    const literals = entries.map(entry => /^(['"])([a-z0-9_]{1,64})\1$/.exec(entry)?.[2]);
+    if (literals.length <= 64 && literals.every(Boolean)) literals.forEach(name => names.add(name));
+  }
+  return names;
+}
+
+const escapeActionPattern = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function guardedReceiver(code, { index, variable }) {
+  if (variable) return variable;
+  const before = code.slice(Math.max(0, index - 384), index);
+  return /(?:^|[\r\n])\s*(this\.[\w$]+)\s*=\s*(?:[\w$.]+\s*\?[^;]{0,256}:\s*)?$/.exec(before)?.[1];
+}
+
+function typeOnlyArgument(snapshot, offset, names) {
+  const { code, source } = snapshot;
+  const brace = /^\s*\{/.exec(code.slice(offset, offset + ACTION_EXPRESSION_LIMIT));
+  if (!brace) return false;
+  const start = offset + brace[0].length - 1;
+  const end = matchingEnd(code, start, Math.min(code.length, start + ACTION_EXPRESSION_LIMIT));
+  if (end < 0) return false;
+  const object = code.slice(start, end);
+  if (/\baction\b|\.\.\.|[\[{]/.test(object.slice(1))) return false;
+  const raw = source.slice(start, end);
+  if (/['"]action['"]\s*:/.test(raw)) return false;
+  const type = /^\{\s*type\s*:\s*(['"])([a-z0-9_]{1,64})\1\s*[,}]/.exec(raw)?.[2];
+  return names.has(type);
+}
+
+function localPayloadBuilder(code, offset, callIndex) {
+  const argument = code.slice(offset, offset + ACTION_EXPRESSION_LIMIT);
+  const direct = /^\s*this\.([\w$]+)\s*\(/.exec(argument);
+  if (direct) return direct[1];
+  const local = /^\s*([\w$]+)\s*[,)]/.exec(argument)?.[1];
+  if (!local) return;
+  const escaped = escapeActionPattern(local);
+  const before = code.slice(Math.max(0, callIndex - ACTION_EXPRESSION_LIMIT), callIndex);
+  const assignment = new RegExp("\\bconst\\s+" + escaped + "\\s*=\\s*this\\.([\\w$]+)\\s*\\(").exec(before);
+  if (!assignment) return;
+  const between = before.slice(assignment.index + assignment[0].length);
+  if (new RegExp("\\b" + escaped + "\\s*[.\\[]|[(,]\\s*" + escaped + "\\s*[,)]").test(between)) return;
+  return assignment[1];
+}
+
+function missingSerializedAction(code, method) {
+  if (!method) return;
+  const pattern = new RegExp("^[ \\t]*(?:(?:private|public|protected|async)\\s+)*" +
+    escapeActionPattern(method) + "\\s*\\(", "gm");
+  const match = pattern.exec(code);
+  if (!match || pattern.test(code)) return;
+  const body = callableBody(code, match.index + match[0].length - 1);
+  if (!body || body.end - body.start > ACTION_EXPRESSION_LIMIT) return;
+  const contents = code.slice(body.start, body.end);
+  const payload = /\bconst\s+([\w$]+)(?:\s*:[^=;\r\n]+)?\s*=\s*\{\s*type\s*:/.exec(contents)?.[1];
+  if (!payload) return;
+  const escaped = escapeActionPattern(payload);
+  const returnsPayload = new RegExp("\\breturn\\s+" + escaped + "\\s*[;}\\r\\n]").test(contents);
+  const uncertain = /\baction\s*:|\.\.\./.test(contents) ||
+    new RegExp("\\b" + escaped + "\\s*(?:\\.\\s*action\\b|\\[)|[(,]\\s*" + escaped + "\\s*[,)]").test(contents);
+  if (!returnsPayload || uncertain) return;
+  const guard = new RegExp("\\b" + escaped + "\\s*\\.\\s*actionGuard\\s*=(?!=)").exec(contents);
+  if (guard) return body.start + guard.index;
+}
+
+function guardedActionFinding(snapshot, construction, names) {
+  const { code } = snapshot;
+  const receiver = guardedReceiver(code, construction);
+  if (!receiver) return;
+  const send = new RegExp("(?<![\\w$.])" + escapeActionPattern(receiver) + "\\s*\\??\\.\\s*sendAction\\s*\\(", "g");
+  send.lastIndex = construction.index;
+  let examined = 0;
+  for (const call of code.matchAll(send)) {
+    if (examined++ === 32) return;
+    const offset = call.index + call[0].length;
+    if (typeOnlyArgument(snapshot, offset, names)) return call.index;
+    const missing = missingSerializedAction(code, localPayloadBuilder(code, offset, call.index));
+    if (missing !== undefined) return missing;
+  }
+}
+
+function inspectGuardedActionSource(snapshots, fixes) {
+  const names = declaredGuardedActions(snapshots);
+  if (!names.size) return;
+  for (const snapshot of snapshots) {
+    if (fixes.length >= MAX_FINDINGS) return;
+    for (const construction of sdkConstructions(snapshot)) {
+      if (construction.sdk !== "RoomClient") continue;
+      const index = guardedActionFinding(snapshot, construction, names);
+      if (index === undefined) continue;
+      fixes.push({
+        kind: "warning", code: GUARDED_ACTION_REVIEW, file: snapshot.file, line: lineAt(snapshot.source, index),
+        field: "data.action", reason: "This RoomClient appears to send guarded data with a game-owned type but no platform action field.",
+        action: "Check the declared guarded intent sends data.action and the original data.actionGuard. Preserve the game's type and existing checks. Use createGameplayAction when adopting a compatible gameplay profile. Leave unrelated requests on their existing paths, and verify the sent data and server outcome in an offline scenario.",
+      });
+      break;
+    }
+  }
+}
+
 export function inspectSource(root, plan, report, targetObservationProtocol) {
   const limits = { entries: MAX_ENTRIES, bytes: MAX_TOTAL_BYTES };
   const output = plan?.frontend && posix.normalize(plan.frontend).replace(/\/$/, "");
@@ -232,6 +344,7 @@ export function inspectSource(root, plan, report, targetObservationProtocol) {
   const follow = createLinks(snapshots);
   const fixes = [];
   inspectObservation(snapshots, targetObservationProtocol, report, fixes);
+  if (plan?.backend) inspectGuardedActionSource(snapshots, fixes);
   for (const { snapshot, index, code, reason, action } of roomLifecycleReview(snapshots)) {
     if (fixes.length >= MAX_FINDINGS) break;
     fixes.push({ kind: "warning", code, file: snapshot.file, line: lineAt(snapshot.source, index), reason, action });
