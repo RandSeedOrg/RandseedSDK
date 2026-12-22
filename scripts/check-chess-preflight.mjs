@@ -13,6 +13,8 @@ const ROOM_SOURCE = "server/game/randseedGameServer.ts";
 const ROOM_REVIEW = ["QUALITY_ROOM_REVIEW", "randseed.quality.json"];
 const SHELL_SOURCE = "src/services/live/randseedSdkRuntime.ts";
 const ROOM_ADAPTER = "src/services/live/randseedRoomAdapter.ts";
+const OBSERVATION_FIX = "SOURCE_ROOM_OBSERVATION_REVIEW";
+const OBSERVATION_CHECK = "ROOM_OBSERVATION_TARGET_UNVERIFIED";
 const ORIGINAL_WARNINGS = [
   ...[
     "src/App.tsx", "src/components/BoardSidePanel.tsx", "src/components/ChessBoard3D.tsx",
@@ -23,6 +25,7 @@ const ORIGINAL_WARNINGS = [
   ...[195, 218, 271, 292].map(line => ["SOURCE_ROOM_AWAIT_IO", ROOM_SOURCE, line]),
   ["SOURCE_ROOM_WALL_CLOCK", ROOM_SOURCE, 280],
   ["SOURCE_ROOM_RECONNECT_REVIEW", ROOM_ADAPTER, 191],
+  [OBSERVATION_FIX, ROOM_ADAPTER, 187],
   ROOM_REVIEW,
 ];
 const UPDATED_WARNINGS = [
@@ -30,12 +33,13 @@ const UPDATED_WARNINGS = [
   ["SOURCE_ROOM_CLOCK_REVIEW", "server/game/clockController.ts", 104],
   ["SOURCE_ROOM_SETTLEMENT_REVIEW", ROOM_SOURCE, 287],
   ["SOURCE_ROOM_RECONNECT_REVIEW", ROOM_ADAPTER, 194],
+  [OBSERVATION_FIX, ROOM_ADAPTER, 190],
   ROOM_REVIEW,
 ];
 const RESOLVED = new Set(["SOURCE_FILE_LENGTH", "SOURCE_ROOM_AWAIT_IO", "SOURCE_ROOM_WALL_CLOCK"]);
 const EXPECTED = new Map([[ORIGINAL, ORIGINAL_WARNINGS], [UPDATED, UPDATED_WARNINGS]]);
 
-function run(cwd, command, args, input) {
+function run(cwd, command, args, input, expectedStatus = 0) {
   const env = {
     PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_ALLOW_PROTOCOL: "", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0",
@@ -44,7 +48,7 @@ function run(cwd, command, args, input) {
     cwd, env, input, timeout: TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES,
     killSignal: "SIGKILL", stdio: ["pipe", "pipe", "pipe"],
   });
-  if (result.error || result.status !== 0) throw new Error("Unable to run the regression check.");
+  if (result.error || result.status !== expectedStatus) throw new Error("Unable to run the regression check.");
   return result.stdout;
 }
 
@@ -83,7 +87,8 @@ function inspectRevision(root, revision, cli) {
   try {
     const archive = git(root, ["archive", "--format=tar", revision]);
     run(snapshot, "tar", ["--extract", "--file", "-"], archive);
-    const output = run(snapshot, process.execPath, [cli, "preflight", "--read-only", "--json"]);
+    // These historical commits have an unresolved Room Observation target.
+    const output = run(snapshot, process.execPath, [cli, "preflight", "--read-only", "--json"], undefined, 2);
     const report = JSON.parse(output);
     if (!validInspection(report)) {
       throw new Error("Unexpected preflight report.");
@@ -95,10 +100,17 @@ function inspectRevision(root, revision, cli) {
 }
 
 export function validInspection(report) {
-  return report?.scope === "inspect" && report.revision === null &&
-    Array.isArray(report.fixes) && Array.isArray(report.checks) && report.checks.some(check =>
-      check?.stage === "quality" && check.group === "config" &&
-      check.code === "QUALITY_NOT_CONFIGURED" && check.status === "N/A");
+  if (report?.scope !== "inspect" || report.revision !== null || !Array.isArray(report.checks)
+      || !Array.isArray(report.fixes) || !report.fixes.every(fix => fix?.kind === "warning")) return false;
+  const { checks } = report;
+  if (!checks.every(check => ["PASS", "N/A", "UNVERIFIED"].includes(check?.status))) return false;
+  const unresolved = checks.filter(check => check.status === "UNVERIFIED" || check.code === OBSERVATION_CHECK);
+  return unresolved.length === 1 && unresolved[0].stage === "config"
+    && unresolved[0].code === OBSERVATION_CHECK && unresolved[0].status === "UNVERIFIED"
+    && checks.some(check => check.stage === "workflow" && check.code === "WORKFLOW_V19" && check.status === "PASS")
+    && checks.some(check => check.stage === "config" && check.code === "CONFIG_VALID" && check.status === "PASS")
+    && checks.some(check => check.stage === "quality" && check.group === "config"
+      && check.code === "QUALITY_NOT_CONFIGURED" && check.status === "N/A");
 }
 
 function matchesWarning(fix, code, file, line) {
@@ -133,7 +145,9 @@ export function checkChessPreflight(directory) {
     if (!EXPECTED.has(revision) || !cleanCheckout(root, revision)) {
       throw new Error("Unexpected checkout.");
     }
-    return checkWarnings(revision, inspectRevision(root, revision, CLI));
+    const result = checkWarnings(revision, inspectRevision(root, revision, CLI));
+    if (result.status === 0) result.messages.push(`Preflight exit 2 was expected for ${OBSERVATION_CHECK}.`);
+    return result;
   } catch {
     return { status: 2, messages: [`Use a clean Chess checkout at ${ORIGINAL} or ${UPDATED} with Git, tar, and the local SDK CLI available.`] };
   }
