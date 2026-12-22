@@ -71,6 +71,9 @@ Read the linked integration skill and self-check. Use main for discovery.
 Verify the game and its artifacts against the resolved dependency revisions.
 Use the CLI and docs from the same reviewed SDK commit. Verify publication
 and target-host support before choosing a new browser SDK release.
+For changes that are not merged or released, main may lack the quality
+checks described here. Use a trusted checkout of the reviewed candidate
+and its matching docs, and record its commit.
 
 Declare only the capabilities the game needs. A static game can ship a browser
 export with no room or server. Add Room for authoritative multiplayer,
@@ -82,6 +85,11 @@ Apply each of the following Browser, Node, and Rust requirements only when the
 game uses that SDK or server technology.
 - Browser. When using @randseed/game-sdk, verify its npm version and declarations used
   to build the published browser bundle.
+  Run npm view @randseed/game-sdk dist-tags --json to find the published
+  candidate. In Implement mode, after confirming latest works with the
+  target host, run npm install --save-exact @randseed/game-sdk@latest and
+  verify the resolved version in the lockfile. Keep an already verified
+  compatible version when latest is unsuitable.
   For a version that uses the document channel, confirm the target Play Worker
   and Player Shell support it and verify the version is published before pinning
   it and updating the lockfile. Replace direct parent-window detection with

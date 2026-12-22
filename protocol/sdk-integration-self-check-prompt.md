@@ -34,6 +34,10 @@
 > Enable Guard v2 only with a verified compatible deployed Worker and installed
 > Server SDK. For a browser SDK that uses the document channel, verify its
 > publication and target Play Worker and Player Shell support before upgrading.
+> Use npm view @randseed/game-sdk dist-tags --json to discover the published
+> candidate. In Implement mode, run npm install --save-exact @randseed/game-sdk@latest
+> only after verifying latest with the target host. Keep the verified
+> compatible version if latest is unsuitable and record the resolved lock.
 > Check the configured Game ID and trusted host origin, remove direct parent-window
 > access, and verify RuntimeClient.connect() in authorized Preview. Before
 > enabling an opted-in Shell feature, verify that the host advertises any
@@ -56,7 +60,8 @@
 > that it fails before you rely on a passing result. Mark skipped,
 > assertion-free, and sample-only scenarios UNVERIFIED. Verify the target
 > host separately. Use docs from the reviewed SDK commit that supplies
-> the preflight command.
+> the preflight command. For unreleased quality checks, use a trusted
+> checkout of the reviewed candidate and record its commit.
 > Report the release workflow's browser artifact scan on production output
 > separately from the build and local Room checks. Classify the interfaces as
 > required, recommended, or optional

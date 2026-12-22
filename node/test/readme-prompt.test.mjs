@@ -127,6 +127,10 @@ test("both prompts carry the document channel prerequisites and artifact check",
     const prompt = copy.replace(/\s+/g, " ");
     assert.match(prompt, /document channel.{0,110}Play Worker and Player Shell/);
     assert.match(prompt, /RuntimeClient\.connect\(\)/);
+    assert.match(prompt, /npm view @randseed\/game-sdk dist-tags --json/);
+    assert.match(prompt, /npm install --save-exact @randseed\/game-sdk@latest/);
+    assert.match(prompt, /compatible version (?:when|if) latest is unsuitable/);
+    assert.match(prompt, /trusted checkout of the reviewed candidate/);
     assert.match(prompt, /before enabling.{0,100}host advertises.{0,30}required capability/i);
     assert.match(prompt, /keep.{0,30}controls unavailable[^.]*capability is missing[^.]*CAPABILITY_UNAVAILABLE/i);
     assert.match(prompt, /HOST_UNAVAILABLE/);
