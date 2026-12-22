@@ -35,65 +35,74 @@ test("the README prompt carries its instructions and docs when copied", () => {
   assert.ok(links.has(browserDocs), "Missing the npm browser SDK docs URL");
 
   assert.match(prompt, /\b(?:implement|integrate)\b/i);
-  assert.match(prompt, /\b(?:run|execute)\b\s+(?:\w+\s+)*(?:checks|tests)\b/i);
   assert.match(prompt, /\brestart\b/i);
   assert.match(prompt, /\brelease\b/i);
 });
 
-test("the README prompt distinguishes the Guard v2 layers and opt-ins", () => {
-  const prompt = readReadmePrompt();
-  assert.match(prompt, /^- Browser\..*data\.actionGuard[\s\S]*?RoomClient\.sendAction/m);
-  assert.match(prompt, /observationProtocol: 2\).*separate opt-in/);
-  assert.match(prompt, /^- Server SDK\.[\s\S]*?serverTimeMs[\s\S]*?guardedHumanActionsVersion: 2/m);
-  assert.match(prompt, /^- Play Worker\.[\s\S]*?deployed Worker[\s\S]*?installed Server SDK/m);
-  assert.match(prompt, /^- Game server\.[\s\S]*?original guard[\s\S]*?before mutation/m);
+test("the README requires Room evidence and links the Guard v2 checks", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /authoritative snapshot after joining or reconnecting/);
+  assert.match(prompt, /Discard old connection events, verify matching applied action receipts/);
+  assert.match(prompt, /Use serverTimeMs to expire phases before validation/);
+  assert.match(prompt, /Enable Guard v2 only when needed and verified on the deployed Play Worker and installed Server SDK/);
+  const guide = readFileSync(new URL("protocol/sdk-integration-self-check-prompt.md", repository), "utf8");
+  const guard = guide.split("- **Guarded actions.**")[1].split("- Do not expose")[0].replace(/\s+/g, " ");
+  assert.match(guard, /Browser.*data\.actionGuard.*RoomClient\.sendAction/);
+  assert.match(guard, /observationProtocol: 2.*separate opt-in/);
+  assert.match(guard, /Server SDK.*guardedHumanActionsVersion: 2.*serverTimeMs.*live and replay/);
+  assert.match(guard, /Play Worker.*older-tick admission.*deployed Worker and installed Server SDK compatibility/);
+  assert.match(guard, /Game server.*original guard.*before mutation.*no side effects/);
 });
 
 test("the README prompt separates trusted preflight from a read-only audit", () => {
   const prompt = readReadmePrompt();
   const instructions = prompt.replace(/\s+/g, " ");
   assert.match(prompt, /^npx --yes @randseed\/cli@latest preflight$/m);
-  assert.match(instructions, /In Implement mode, verify the official CLI package.*trusted game root on Linux with Node\.js 24 and no production credentials/);
+  assert.match(instructions, /Unless I request an audit, commit the changes before checking the game\. Verify the official CLI package.*trusted game root on Linux with Node\.js 24 and no production credentials/);
   assert.match(instructions, /runs game scripts from committed HEAD in a temporary copy/);
   assert.match(instructions, /For an audit, use only a trusted preinstalled CLI with preflight --read-only --json/);
-  assert.match(instructions, /existing evidence without editing, installing, building, or starting services/);
+  assert.match(instructions, /Use existing evidence\. No edits, installs, builds, or servers/);
 });
 
-test("the README prompt includes v19 browser rules and clean lockfile repair", () => {
+test("the README and linked inventory call for the final v19 browser scan", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /Verify workflow v19's final browser scan, including SDK, vendor and lazy chunks/);
+  const inventory = readFileSync(new URL("docs/sdk-interface-levels.md", repository), "utf8");
+  const rule = inventory.split("\n").find(line => line.startsWith("| v19 browser runtime artifact validation |"));
+  assert.ok(rule, "Missing v19 browser artifact guidance");
   for (const pattern of ["window.top", "top.location", "parent.location", "window.parent"]) {
-    assert.ok(prompt.includes(pattern), `Missing v19 shell escape pattern ${pattern}`);
+    assert.ok(rule.includes(pattern), `Missing v19 shell escape pattern ${pattern}`);
   }
-  assert.match(prompt, /includes bundled dependencies and the browser SDK/);
-  assert.match(prompt, /clean checkout without node_modules.*npm install --package-lock-only --ignore-scripts.*run npm ci/);
-  assert.match(prompt, /In Audit mode, review existing results and artifacts/);
+  assert.match(rule, /including SDK and other vendor code/);
+  assert.match(rule, /blocked pattern fails artifact validation/);
 });
 
-test("the README prompt asks for actual local scenario evidence when configured", () => {
-  const prompt = readReadmePrompt().replace(/\s+/g, " ");
-  assert.match(prompt, /offline source and dependency warnings.*before installing game dependencies/);
-  assert.match(prompt, /randseed\.quality\.json.*counted assertions to the game's implementation/);
-  assert.match(prompt, /synthetic data and offline doubles/);
-  assert.match(prompt, /missing, skipped or assertion-free coverage UNVERIFIED/);
-  assert.match(prompt, /Verify production dependencies and the target host separately/);
-});
-
-test("the copyable prompt preserves scope and asks for applicable scenarios", () => {
+test("the copyable prompt preserves the game's scope and evidence boundaries", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
   assert.match(prompt, /^Integrate RandSeed into the game described above\./);
   assert.match(prompt, /online play has no specified count, let one player start and others join/);
   assert.match(prompt, /Static games can ship without a server/);
-  assert.match(prompt, /Use only the capabilities this game needs/);
+  assert.match(prompt, /Select only needed capabilities/);
   assert.doesNotMatch(prompt, /pull\/\d+|\b[0-9a-f]{40}\b/);
-  assert.match(prompt, /room, persistence, guardV2, purchases, statistics, and sdk/);
-  assert.match(prompt, /assert\.ok, assert\.equal, and assert\.deepEqual/);
-  const example = prompt.match(/\{"version":1[^}]+\}/)?.[0];
-  assert.deepEqual(JSON.parse(example), { version: 1, capabilities: ["statistics"], scenarios: ["assets"] });
+  assert.match(prompt, /randseed\.quality\.json scenarios to game code with counted assertions and synthetic data/);
+  assert.match(prompt, /Outside an audit, fix, commit, and rerun/);
+  assert.match(prompt, /Report results\. Mark missing evidence UNVERIFIED/);
+  assert.match(prompt, /Verify authorized Preview separately\. Do not deploy or publish/);
+});
+
+test("the linked quality guide specifies meaningful scenario evidence", () => {
+  const guide = readFileSync(new URL("protocol/quality/README.md", repository), "utf8");
+  const example = guide.match(/\x60{3}json\n([\s\S]*?)\n\x60{3}/)[1];
+  assert.deepEqual(JSON.parse(example), { version: 1, capabilities: ["persistence"], scenarios: ["cold-start", "version-build"] });
   for (const scenario of ["cold-start", "multi-room", "slow-io", "clock", "assets", "version-build"]) {
-    assert.ok(prompt.includes(`(${scenario})`), `Missing scenario ${scenario}`);
+    assert.ok(guide.includes("| `" + scenario + "` |"), `Missing scenario ${scenario}`);
   }
-  assert.match(prompt, /deliberately broken implementation fails the same assertions.*without weakening tests or workflow validation.*committed HEAD/);
-  assert.match(prompt, /copied synthetic example alone leaves game-specific evidence UNVERIFIED/);
+  const quality = guide.replace(/\s+/g, " ");
+  assert.match(quality, /assert\.ok.*assert\.equal.*assert\.deepEqual/);
+  assert.match(quality, /Missing, skipped, timed-out, and assertion-free scenarios cannot pass/);
+  assert.match(quality, /QUALITY_SCENARIO_SAMPLE_ONLY.*UNVERIFIED/);
+  const selfCheck = readFileSync(new URL("protocol/sdk-integration-self-check-prompt.md", repository), "utf8");
+  assert.match(selfCheck.replace(/\n> /g, " "), /Exercise a deliberate defect with the same test to verify that it fails/);
 });
 
 test("Git SDK installation requires the exact reviewed source revision", () => {
