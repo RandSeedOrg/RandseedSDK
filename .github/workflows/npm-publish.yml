@@ -12,7 +12,7 @@ on:
         default: latest
         required: true
       publish:
-        description: Publish the verified CLI package through the sdk-release environment
+        description: Publish the verified CLI package through the NPM Release environment
         type: boolean
         default: false
         required: true
@@ -68,7 +68,7 @@ jobs:
     if: inputs.publish && github.repository == 'RandSeedOrg/RandseedSDK' && github.ref == 'refs/heads/main'
     needs: verify
     runs-on: ubuntu-latest
-    environment: sdk-release
+    environment: 'NPM Release'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -96,7 +96,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
-            echo "::error::NPM_TOKEN is required for publication in the sdk-release environment." >&2
+            echo "::error::NPM_TOKEN is required for publication in the NPM Release environment." >&2
             exit 1
           fi
           npm publish "$RUNNER_TEMP/randseed-cli/randseed-cli.tgz" --ignore-scripts --registry https://registry.npmjs.org --access public --tag "$NPM_TAG"

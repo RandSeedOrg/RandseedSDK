@@ -75,7 +75,7 @@ test("verification builds and uploads the exact checked artifact without credent
 
 test("publish verifies the same archive and only the last step can read the token", () => {
   ordered(publish, [
-    "needs: verify", "environment: sdk-release", "actions/download-artifact@v4",
+    "needs: verify", "environment: 'NPM Release'", "actions/download-artifact@v4",
     "name: randseed-cli", `CLI_DIGEST: ${github("needs.verify.outputs.sha256")}`,
     `CLI_VERSION: ${github("needs.verify.outputs.version")}`,
     `scripts/verify-cli-release.mjs publish ${archive}`, "name: Publish the verified CLI tarball",

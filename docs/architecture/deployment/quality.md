@@ -154,7 +154,7 @@ registry. The root Server SDK remains private. The SDK repository's
 | --- | --- | --- |
 | Start | Manual dispatch on the official repository's main branch | Bind this run to the event commit. Reject other sources. |
 | Verify | Tests and package validation pass | Record the source, version and digest and upload one tarball. Without a publish request, stop here. |
-| Publish | Explicit request and environment authorization | Verify the same archive again before publishing with the selected tag and scripts disabled. |
+| Publish | Explicit request and authorization through `NPM Release` | Verify the same archive again before publishing with the selected tag and scripts disabled. |
 | Failure | Build failure, missing authorization or mismatched artifact | Stop. Check the run and npm version before retrying. Never replace an existing version. |
 
 Separate dispatches can use different commits. Check the verified version,

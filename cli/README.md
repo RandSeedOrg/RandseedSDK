@@ -35,14 +35,13 @@ releases only `@randseed/cli` to the public npm registry. Update the version
 in `cli/package.json` through review before release. The private root
 `@randseed/server-sdk` package is separate.
 
-1. In **RandSeedOrg/RandseedSDK**, open **Settings → Environments** and
-   configure `sdk-release`. Restrict deployments to the `main` branch and
-   set required reviewers if available. Protect `main` as a separate
-   repository safeguard.
-2. For public publication, add the environment secret `NPM_TOKEN` in
-   RandseedSDK. It must be authorized to create or publish `@randseed/cli`.
-   Gamecreator's secrets do not transfer. Never enter a token as a workflow
-   input. The verification job can run without it.
+1. In **RandSeedOrg/RandseedSDK**, use **Settings → Environments → NPM Release**.
+   Restrict deployments to the `main` branch and set required reviewers if
+   available. Protect `main` as a separate repository safeguard.
+2. The publish job uses `NPM_TOKEN` from **NPM Release**. Confirm the token
+   has permission to create or publish `@randseed/cli`. Gamecreator's secrets
+   do not transfer. The dispatch form has no token input, and verification
+   runs without a token.
 3. After the workflow is merged, open **Actions → npm publish → Run workflow**
    and select `main`. Use `npm_tag: latest` (default) or `npm_tag: beta`.
    Leave `publish` unchecked to build, test, and upload the verified tarball
