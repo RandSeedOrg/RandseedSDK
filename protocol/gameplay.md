@@ -11,6 +11,25 @@ counts, tick cadence, and stream durability are separate decisions. The same
 mode can serve a single player or a group. Room Observation v2 remains an
 independent browser setting for hosts that require it.
 
+## Choose how players enter a room
+
+Set `room.allocationPolicy` in `randseed.fullstack.json`. Workflow v19 defaults
+to `open` for Open Room. Choose `matchmaking` when the game calls for match-based
+grouping. Either allocation policy supports all three gameplay declarations.
+A shared chess lobby, a matchmade chess duel, and a table game can each use
+`state-based` if their actions depend on a still-valid game state.
+
+Decide when to start admission separately. A shared play space can call
+`RoomClient.connect()` once the player is authorized if automatic entry is
+intended. A lobby with a Play button, table choice, or duel invitation should
+call `connect()` after that choice. `warm()` only prepares capacity.
+Enable gameplay input after the current connection and its first fresh
+authorized snapshot are ready.
+
+Configure Room Observation on the browser `RoomClient` for the verified Play
+host. Choose Guard v2 for supported state-based actions. Verify admission and
+gameplay separately in the target Preview. See the [Room quality guide](quality/README.md).
+
 ## Declare the mode once
 
 Place one `randseed.gameplay.json` at the game root. Keep it a regular file of
