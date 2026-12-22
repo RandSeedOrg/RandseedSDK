@@ -116,6 +116,10 @@ for (const [defect, exit, code] of [[null, 0, "QUALITY_SCENARIO_PASSED"], ["stuc
     const coldStart = report.checks.find(check => check.group === "cold-start");
     assert.equal(coldStart.code, code);
     assert.ok(coldStart.assertions > 0);
+    if (exit === 1) {
+      const fix = report.fixes.find(finding => finding.code === code);
+      assert.match(fix.action, /fresh read after write acknowledgment.*release net-zero.*without replay/);
+    }
     assert.doesNotMatch(result.stdout, /fixture-wallet-unavailable|fixture-wallet-recovered/);
   });
 }

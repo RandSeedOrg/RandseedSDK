@@ -193,6 +193,8 @@ Use business idempotency for irreversible operations.
 | Callback context `capabilities` | **Optional** to consume. The runner supplies the plan's declared names. | Tests that do not use it still need to exercise the actual game behavior. |
 | Callback context `skip()` | **Optional** to call when a scenario cannot run. | Calling it leaves required evidence `UNVERIFIED`. An ordinary return still needs counted assertions to pass. |
 | Supplied quality sample and `kit.mjs` | **Optional** examples and test doubles. With selected scenarios, bind counted assertions to the actual game and substitute local fixtures for external dependencies. | Using the sample adapter leaves successful assertions `UNVERIFIED` with `QUALITY_SCENARIO_SAMPLE_ONLY`. Kit helpers are compatible with actual game tests. Assertion failures still fail. |
+| `verifyWalletRecovery(context, driver)` | **Optional** cold-start helper for a wallet that needs a fresh authoritative balance after recovery. Use a selected scenario and the runner's counted assertions. | Supply equivalent game-bound evidence when the wallet is required. Local results leave the target host unverified. |
+| Wallet recovery `driver.run(step)`, `driver.observe()` | **Required** when using the helper. Bind the declared steps and measured effects to actual game code with synthetic storage and request identities. | Missing or failed assertions cannot establish recovery. See the [wallet driver contract](../protocol/quality/README.md#verify-wallet-recovery-against-game-code). |
 
 From a game with the Git Server SDK installed, run
 `./node_modules/.bin/randseed preflight --help`. Before standalone CLI

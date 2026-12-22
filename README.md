@@ -62,6 +62,9 @@ Select only needed capabilities.
   Migrate only selected gameplay actions. Preserve unrelated claim, purchase,
   and fulfillment routes, identifiers, guards, and receipts. Review existing
   guarded manifest policies before changing admission.
+- Wallet-dependent actions require verified authoritative balance. In cold-start,
+  test stale or exhausted reads during pending writes, recovery after a fresh
+  read, and net-zero batch cleanup. Keep unrelated actions on their existing paths.
 - When showing Room players, prefer public roster displayName and avatarUrl.
   Match self by RoomClient allocation.playerId. Use fallbacks when unavailable.
   Count only the current roster and clear stale profile UI on session changes.

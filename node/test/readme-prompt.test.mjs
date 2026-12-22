@@ -69,6 +69,17 @@ test("the README requires Room evidence and links the Guard v2 checks", () => {
   assert.match(guard, /Game server.*original guard.*before mutation.*no side effects/);
 });
 
+test("the wallet prompt and guide require authoritative recovery with original operation identity", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /Wallet-dependent actions require verified authoritative balance/);
+  assert.match(prompt, /stale or exhausted reads during pending writes.*net-zero batch cleanup.*unrelated actions/);
+  const guide = readFileSync(new URL("protocol/quality/README.md", repository), "utf8").replace(/\s+/g, " ");
+  assert.match(guide, /Reconcile an unknown outcome with the original operation identity/);
+  assert.match(guide, /Exercise authoritative rejection even if the UI disables the action/);
+  assert.match(guide, /verifyWalletRecovery\(context, createWalletDriver\(\)\)/);
+  assert.match(guide, /A revision-only write does not count as a balance change/);
+});
+
 test("Room startup guidance uses an explicit entry policy and target protocol", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
   assert.match(prompt, /Auto-join only an explicitly shared room after authorization/);

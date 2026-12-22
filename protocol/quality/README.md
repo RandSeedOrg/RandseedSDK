@@ -185,6 +185,7 @@ exit status by itself.
 | `SOURCE_ROOM_AWAIT_IO` | Review awaited network or game data operations in Room callbacks, including supported TypeScript signatures and bounded helper chains. Keep slow I/O off callback paths and test revision checks and idempotent recovery. |
 | `SOURCE_ROOM_CLOCK_REVIEW` | When code mixes host samples with elapsed time, check for duplicate time deductions after a missing sample and refresh visible clock projections after ordinary ticks. |
 | `SOURCE_ROOM_SETTLEMENT_REVIEW` | When a final tick queues settlement, confirm the work survives restart without a later tick. Retry a failed write and verify each result and score effect applies once. |
+| `SOURCE_ROOM_READ_BUDGET_REVIEW` | A pending-write wait and authoritative read consume the same deadline. Verify an exhausted read, stale data while pending, and recovery after a write acknowledgment and fresh read. |
 | `SOURCE_ROOM_RECONNECT_REVIEW` | When separate connection and snapshot callbacks drive readiness, verify both arrival orders, rejection of stale callbacks, and terminal rendering while input stays locked. |
 | `SOURCE_ROOM_OBSERVATION_REVIEW` | The constructor option conflicts with the declared target or remains uncertain. Without a declaration, missing or unresolved numeric `2` evidence also needs review. Follow [the observation evidence check](#resolve-unverified-room-observation-evidence). |
 | `SOURCE_ROOM_CONNECTION_REVIEW` | Review whether the intended entry reaches `connect()`, keeps input disabled until connected with a fresh snapshot, and cleans up the old client. A source finding cannot determine the game's desired admission policy. |
@@ -288,6 +289,47 @@ services. The [test kit](./kit.mjs) provides a deferred result, a revisioned
 record, and paginated data with a synthetic cursor. The kit helpers can
 support tests of actual game logic. Prefer separate frontend output so the
 static export does not copy test inputs and modules into the browser bundle.
+
+### Verify wallet recovery against game code
+
+Use the optional [wallet recovery helper](./wallet-recovery.mjs) for games
+whose seat, reward, or spend operations require a verified durable balance.
+Show cached balance only as display information. Keep the server's wallet
+gate active during failed or stale reads, and keep unrelated operations on
+their existing paths. A queued input remains pending until its matching
+receipt. Reconcile an unknown outcome with the original operation identity.
+After definitive rejection and a fresh verified read, a player can choose a
+new valid intent.
+
+Select `cold-start` with the `persistence` capability in
+`randseed.quality.json`. Copy `wallet-recovery.mjs` into
+`test/randseed/support/` and call it from `test/randseed/cold-start.test.mjs`.
+Implement `createWalletDriver` beside the test, bound to your game's actual
+wallet logic with local storage doubles and synthetic records.
+
+```js
+import { verifyWalletRecovery } from "./support/wallet-recovery.mjs";
+import { createWalletDriver } from "./bind-wallet-driver.mjs";
+
+export default context => verifyWalletRecovery(context, createWalletDriver());
+```
+
+The driver exposes `run(step)` and a synchronous `observe()`. Support
+`refresh` with outcomes `unavailable`, `stale`, `budget-exhausted`, and
+`fresh`, as well as `hold-write` and `acknowledge-write` to control storage.
+Bind `claim` with its `requestId` to the real wallet-dependent handler, such
+as a seat action. Exercise authoritative rejection even if the UI disables
+the action. Return its `rejected` or `applied` status. Use `unrelated` to
+exercise an independently valid action. `observe()` reads the actual
+`verified`, `claimAttempts`, `appliedClaims` and `unrelatedEffects`.
+
+Bind `reset-adjustments` with the synthetic starting `balance`, `adjust`
+with its signed integer `delta`, and `flush` to the write queue. Observe
+`writeLane`, `durableBalance`, and `persistedAdjustments` as nonzero net
+balance changes. A revision-only write does not count as a balance change.
+Verify a net-zero batch releases the lane and the next nonzero batch applies
+once. Commit, run `randseed preflight`, and check a deliberate stale-read or
+stuck-write failure before restoring the passing fixture.
 
 ### Test Room entry against game code
 
