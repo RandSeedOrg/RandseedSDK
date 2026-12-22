@@ -68,17 +68,16 @@ from the first change. For an existing game, inspect its source, lockfiles,
 and available results. Keep the intended gameplay and production backend.
 
 Read the linked integration skill and self-check. Use main for discovery.
-Verify the game and its artifacts against the reviewed dependency revision.
-If the quality CLI is still in draft, inspect
-https://github.com/RandSeedOrg/RandseedSDK/pull/51 and pin its exact reviewed
-head commit. Use the CLI and the docs from that immutable checkout.
-The draft and the linked main documentation can differ. Verify publication
-and host support separately before using a new browser SDK version in a release.
+Verify the game and its artifacts against the resolved dependency revisions.
+Use the CLI and docs from the same reviewed SDK commit. Verify publication
+and target-host support before choosing a new browser SDK release.
 
 Declare only the capabilities the game needs. A static game can ship a browser
 export with no room or server. Add Room for authoritative multiplayer,
 persistence for promised durable data, purchases when explicitly required,
 and Guard v2 only after verifying its prerequisites and need.
+Respect the intended player count. When online play is required and the
+count is unspecified, allow one player to start and others to join later.
 Apply each of the following Browser, Node, and Rust requirements only when the
 game uses that SDK or server technology.
 - Browser. When using @randseed/game-sdk, verify its npm version and declarations used
@@ -95,29 +94,37 @@ game uses that SDK or server technology.
   explicitly selected local preview.
   Room and Agent can start independently. Shell-assisted Room session renewal
   requires a connected RuntimeClient for the same game with room.refreshSession.
-- Node. In Implement mode for a Node backend, install the private @randseed/server-sdk package
-  from the public https://github.com/RandSeedOrg/RandseedSDK repository root
-  at a reviewed full Git commit SHA. Verify the lockfile and packaged server
-  against that SHA.
-- Rust. For a Rust backend, check the randseed-game-sdk revision in Cargo.lock and confirm the
-  server executable was built with that revision.
-In Implement mode, if the Node Server SDK lacks a required capability, upgrade
-when a reviewed compatible full Git commit SHA is available. Update the
-dependency and lockfile, rebuild, and verify the installed API and packaged
-server. Run local checks even if target-host evidence is unavailable. Keep
-Audit mode read-only.
+- Node. In Implement mode for a Node backend, use the official Git Server SDK.
+  For an npm project, run npm install --save-exact 'git+https://github.com/RandSeedOrg/RandseedSDK.git' --no-audit --no-fund
+  from the server project. Confirm that npm's lockfile resolves the official
+  RandSeedOrg/RandseedSDK Git root to a full commit SHA. Review and record
+  that commit, commit package.json and the lockfile together, and use npm ci
+  in normal validation. For an intentional default-branch refresh, run
+  npm update @randseed/server-sdk --no-audit --no-fund and verify the resulting
+  commit. If the Node Server SDK lacks a required capability, verify the
+  replacement commit, rebuild, and verify installed and packaged support.
+- Rust. Verify the randseed-game-sdk Git identity in Cargo.lock, then build
+  the server executable with cargo build --locked. Check the packaged
+  entrypoint and run local Room checks separately when applicable.
 Verify the target Play host before enabling a new game capability.
 Documentation does not establish host support.
 
 Check deployment from the game repository, even if the editor preview works.
-- In Implement mode, run randseed preflight from the game root on Linux with
-  Node.js 24. It runs trusted dependency and build scripts from committed HEAD
-  through packaging in a temporary copy. Before installing game dependencies,
-  run node /path/to/reviewed-sdk/node/bin/randseed.mjs preflight from the game
-  root. In Audit mode, add --read-only to inspect current files. Use --json
-  for a structured report. In Audit mode, use existing evidence. Do not
-  install dependencies, run builds, start servers or run state-changing tests.
-- Use offline source and npm warnings to locate likely issues even before
+- In Implement mode, run the selected CLI from the game root on Linux with
+  Node.js 24. It runs trusted scripts from committed HEAD through packaging
+  in a temporary copy. If the Git Server SDK is installed, run
+  ./node_modules/.bin/randseed preflight. After an official public release of
+  the standalone CLI, verify the registry release, then use
+  npx --yes @randseed/cli@latest preflight where appropriate. The first npx run
+  can download the CLI. Before the standalone release, use a reviewed checkout
+  or install the CLI into a temporary directory, keeping the game dependencies
+  unchanged. From the game root, run:
+  sdk_dir="$(mktemp -d)" && npm install --prefix "$sdk_dir" --no-save --no-audit --no-fund 'git+https://github.com/RandSeedOrg/RandseedSDK.git' && "$sdk_dir/node_modules/.bin/randseed" preflight
+  In Audit mode, use only an already available trusted local CLI and add
+  --read-only to inspect current files. Use --json for a structured report.
+  Use existing evidence. Do not install dependencies, run builds, start
+  servers or run state-changing tests.
+- Use offline source and dependency warnings to locate likely issues even before
   installing game dependencies. Keep advisory findings separate from verified
   build and artifact outcomes. For local gameplay checks, opt in with a
   committed version 1 randseed.quality.json. Select applicable scenarios and
@@ -260,8 +267,20 @@ from the root of a trusted game repository.
 ./node_modules/.bin/randseed preflight
 ```
 
-Before installing game dependencies, invoke the same command from the game root with
-`node /path/to/reviewed-sdk/node/bin/randseed.mjs preflight`.
+Before installing game dependencies, use a reviewed checkout's
+`node/bin/randseed.mjs` or use the Git SDK in a separate temporary prefix.
+From the game root:
+
+```sh
+sdk_dir="$(mktemp -d)" &&
+  npm install --prefix "$sdk_dir" --no-save --no-audit --no-fund 'git+https://github.com/RandSeedOrg/RandseedSDK.git' &&
+  "$sdk_dir/node_modules/.bin/randseed" preflight
+```
+
+After an official public release of the standalone package, you can also
+run `npx --yes @randseed/cli@latest preflight`. Verify the registry release
+first and record the resolved CLI version. It can download the CLI on its
+first run and does not install a Server SDK in the game.
 
 - The default exports committed `HEAD` to a temporary directory and checks
   dependency installation, frontend output including the v19 browser runtime
@@ -271,7 +290,8 @@ Before installing game dependencies, invoke the same command from the game root 
   Commit the changes you want to check.
 - `--read-only` uses Node.js 20+ to inspect current files without running game
   scripts. `--build` is an alias for the default and conflicts with
-  `--read-only`.
+  `--read-only`. For a read-only audit, use a trusted CLI already available
+  locally and avoid fetching or installing packages during the audit.
 - Both modes report advisory source and dependency findings, even without a
   game quality plan. For example, `WARNING src/main.js:2 (SOURCE_SHELL_ESCAPE)`
   points to direct window access and suggests the browser SDK host connection.
@@ -283,6 +303,10 @@ Before installing game dependencies, invoke the same command from the game root 
   package. Run only trusted code with synthetic inputs and local fakes.
   Without a plan the existing deployment exit behavior applies and local
   gameplay remains unverified.
+- For Rust, use the same distribution paths for deployment inspection.
+  Run `cargo build --locked` to verify the Rust build and package the
+  declared executable. Start a disposable Rust Room server separately
+  for the local Room checks.
 - The report distinguishes confirmed failures, warnings and skipped checks.
   Fixes identify the file and, when supported by the evidence, the field,
   current value, required value or range, and a suggested replacement.
