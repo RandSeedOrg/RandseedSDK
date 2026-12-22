@@ -1,0 +1,56 @@
+{
+  "profiles": [
+    {
+      "config": { "gameplayMode": "state-based", "actions": ["move", "join_seat"] },
+      "manifest": { "guardedHumanActionsVersion": 2, "guardedHumanActions": ["move", "join_seat"] },
+      "examples": [
+        {
+          "name": "move",
+          "fields": { "type": "move", "uci": "e2e4" },
+          "guard": "turn:7.w-0",
+          "data": { "type": "move", "uci": "e2e4", "action": "move", "actionGuard": "turn:7.w-0" }
+        }
+      ]
+    },
+    {
+      "config": { "gameplayMode": "real-time" },
+      "manifest": {},
+      "examples": [
+        { "name": "steer", "fields": { "axis": 1 }, "data": { "axis": 1, "action": "steer" } }
+      ]
+    },
+    {
+      "config": { "gameplayMode": "hybrid", "actions": { "state-based": ["interact"], "real-time": ["steer"] } },
+      "manifest": { "guardedHumanActionsVersion": 2, "guardedHumanActions": ["interact"] },
+      "examples": [
+        { "name": "interact", "fields": {}, "guard": "state_1", "data": { "action": "interact", "actionGuard": "state_1" } },
+        { "name": "steer", "fields": { "type": "motion" }, "data": { "type": "motion", "action": "steer" } }
+      ]
+    }
+  ],
+  "invalidConfigs": [
+    null,
+    { "gameplayMode": "realtime" },
+    { "gameplayMode": "state-based" },
+    { "gameplayMode": "state-based", "actions": [] },
+    { "gameplayMode": "state-based", "actions": ["move", "move"] },
+    { "gameplayMode": "state-based", "actions": ["Move"] },
+    { "gameplayMode": "state-based", "actions": ["move\n"] },
+    { "gameplayMode": "real-time", "actions": ["steer"] },
+    { "gameplayMode": "real-time", "lobby": true },
+    { "gameplayMode": "real-time", "profile": true },
+    { "gameplayMode": "hybrid", "actions": { "state-based": ["interact"], "real-time": ["interact"] } },
+    { "gameplayMode": "hybrid", "actions": { "state-based": ["interact"], "real-time": [] } },
+    { "gameplayMode": "hybrid", "actions": { "state-based": ["interact"], "real-time": ["steer"], "other": [] } }
+  ],
+  "rejectedActions": [
+    { "gameplayMode": "state-based", "name": "move", "data": { "type": "move", "actionGuard": "turn_1" }, "expectedGuard": "turn_1" },
+    { "gameplayMode": "state-based", "name": "move", "data": { "action": "move" }, "expectedGuard": "turn_1" },
+    { "gameplayMode": "state-based", "name": "move", "data": { "action": "move", "actionGuard": "old" }, "expectedGuard": "turn_1" },
+    { "gameplayMode": "state-based", "name": "move", "data": { "action": "join_seat", "actionGuard": "turn_1" }, "expectedGuard": "turn_1" },
+    { "gameplayMode": "hybrid", "name": "unknown", "data": { "action": "unknown" } },
+    { "gameplayMode": "hybrid", "name": "steer", "data": { "action": "steer", "actionGuard": "not_a_state_action" } },
+    { "gameplayMode": "real-time", "name": "steer", "data": { "action": "steer" }, "expectedGuard": "not_a_state_action" },
+    { "gameplayMode": "real-time", "name": "bad-action", "data": { "action": "bad-action" } }
+  ]
+}
