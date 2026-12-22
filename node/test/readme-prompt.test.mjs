@@ -75,6 +75,25 @@ test("the README prompt asks for actual local scenario evidence when configured"
   assert.match(prompt, /Verify production dependencies and the target host separately/);
 });
 
+test("the copyable prompt guides new games and repairs with a pinned CLI and real test evidence", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /Implement mode for a new game or authorized repair/);
+  assert.match(prompt, /Audit mode to report findings without editing/);
+  assert.match(prompt, /pin its exact reviewed head commit.*CLI and the docs from that immutable checkout/);
+  assert.match(prompt, /node \/path\/to\/reviewed-sdk\/node\/bin\/randseed\.mjs preflight.*--read-only.*--json/);
+  assert.match(prompt, /static game can ship a browser export with no room or server/);
+  assert.match(prompt, /Browser, Node, and Rust requirements only when the game uses that SDK or server technology/);
+  assert.match(prompt, /room, persistence, guardV2, purchases, statistics, and sdk/);
+  assert.match(prompt, /assert\.ok, assert\.equal, and assert\.deepEqual/);
+  const example = prompt.match(/\{"version":1[^}]+\}/)?.[0];
+  assert.deepEqual(JSON.parse(example), { version: 1, capabilities: ["statistics"], scenarios: ["assets"] });
+  for (const scenario of ["cold-start", "multi-room", "slow-io", "clock", "assets", "version-build"]) {
+    assert.ok(prompt.includes(`(${scenario})`), `Missing scenario ${scenario}`);
+  }
+  assert.match(prompt, /deliberately broken implementation fails the same assertions.*without weakening tests or workflow validation.*committed HEAD/);
+  assert.match(prompt, /copied synthetic example alone leaves game-specific evidence UNVERIFIED/);
+});
+
 test("both prompts guide SDK upgrades, Guard v2 checks, and limited access", () => {
   const selfCheck = readFileSync(new URL("protocol/sdk-integration-self-check-prompt.md", repository), "utf8");
   const quote = selfCheck.match(/^> .+(?:\r?\n> .+)*/m)?.[0];
