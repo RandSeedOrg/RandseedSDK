@@ -17,6 +17,10 @@ tar and the game's build tools. It runs applicable installation, build,
 packaging and opted-in local checks. Use a disposable environment with no
 production credentials. The temporary checkout does not sandbox game code.
 
+Build mode checks browser membership transport for v19 full-stack Open Room
+deployments, including the default when the allocation policy is omitted.
+See the [allocation and browser build guide](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/README.md#choose-a-room-allocation-policy).
+
 Exit code 0 covers the selected verified checks. Exit code 1 means a failed
 check. Exit code 2 means required evidence is unavailable or arguments are
 invalid. Verify the target host separately.

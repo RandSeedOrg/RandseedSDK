@@ -18,6 +18,57 @@ Use this guide from the SDK commit that supplied your CLI. For unreleased
 changes, obtain a reviewed checkout of the exact candidate before testing.
 See [deployment prerequisites](../../README.md#deployment-preflight).
 
+If Google AI Studio gives you Linux with Node.js 22, no `.git` directory,
+and no permission to commit, use an existing trusted CLI from the game root.
+Run `randseed preflight --read-only --json`. Read-only mode needs Node.js 20
+or later and inspects the current files. Record build evidence as `UNVERIFIED`.
+Move to a trusted checkout of the actual committed game on Linux with Node.js
+24, Git, and tar to run default preflight.
+
+## Choose a Room allocation policy
+
+Prefer Open Room for new full-stack games and preserve any requested policy.
+Merge `{"room":{"allocationPolicy":"open"}}` into your existing
+`randseed.fullstack.json` to make the default explicit. Workflow v19 uses
+`open` when the field or `room` object is omitted. The object accepts only
+the optional `allocationPolicy` field, with the lowercase value `open` or
+`matchmaking`. Internal names such as `single_room`, nulls, and other values
+are invalid. Static games without a full-stack config need no setting.
+
+`matchmaking` uses ordinary assignment for separate tables or sessions.
+Set the startup threshold with `minPlayers` and the seat limit with
+`maxPlayers`. A Room game that can start solo uses `minPlayers: 1`. A fixed
+roster uses equal values. Private Preview controls release access. Configure
+recipient-specific player views separately where needed.
+
+If gameplay requires a new room after `maxPlayers`, test `maxPlayers + 1`
+independent synthetic identities through automatic Match in authorized
+Preview on the target release. Confirm a different Room ID for the extra
+player and the original Room ID when a seated player reconnects. Record the
+target version and outcomes. Gamecreator dev at `bc38b450` and the reviewed
+v1.3 candidate reject extra Open Room admission at capacity. Ordinary
+matchmaking and older deployments without a recorded policy can allocate
+another room. A confirmed conflict leaves the overflow requirement unmet.
+Record `UNVERIFIED` when target evidence is unavailable.
+
+### Verify Open Room browser packaging
+
+Use a target-compatible `@randseed/game-sdk` and its official `RoomClient` in
+the browser build. The final root `index.html` must directly reference a
+built local entry through `script[type=module][src]`. The transport must be
+in a directly referenced entry or local `rel="modulepreload"` module. A
+module loaded only through a later import may be outside the checked set.
+
+Run build preflight on trusted committed source. For
+`ROOM_MEMBERSHIP_TRANSPORT_REQUIRED`, verify the resolved SDK and final browser
+HTML and chunks, fix the entry or preload wiring, then rebuild. Keep the
+chosen allocation policy. Read-only mode and older CLI releases may lack
+this artifact evidence. The v19 blocked browser-reference scan still applies.
+
+Separately verify startup, admission, and reconnect in authorized Preview.
+Configure `observationProtocol: 2` on `RoomClient` when required by the target
+Play Worker. Verify Guard v2 or persistence when the game uses or promises it.
+
 ## Review source warnings
 
 Warnings suggest what to inspect and how to follow up. The source scan uses

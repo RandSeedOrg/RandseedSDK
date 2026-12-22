@@ -79,9 +79,10 @@ test("the README and linked inventory call for the final v19 browser scan", () =
 
 test("the README and inventory describe Open Room allocation and browser evidence", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
-  assert.match(prompt, /Prefer Open Room \(the v19 default\)\. Preserve any requested allocation policy/);
-  assert.match(prompt, /after maxPlayers.*new player gets a different room.*existing player rejoins their room on the target host/);
-  assert.match(prompt, /official RoomClient membership transport in an entry module or a module preloaded by the root index\.html/);
+  assert.match(prompt, /In randseed\.fullstack\.json, prefer Open Room \(room\.allocationPolicy: "open", the v19 default\)/);
+  assert.match(prompt, /Use "matchmaking" for match-based grouping\. Preserve the requested policy/);
+  assert.match(prompt, /test maxPlayers \+ 1 identities on the target host.*extra player joins a new room.*existing player rejoins their original room/);
+  assert.match(prompt, /official RoomClient membership transport in a module linked from root index\.html as an entry or modulepreload/);
 
   const inventory = readFileSync(new URL("docs/sdk-interface-levels.md", repository), "utf8");
   const allocation = inventory.split("\n").find(line => line.startsWith("| `randseed.fullstack.json` `room.allocationPolicy` |"));

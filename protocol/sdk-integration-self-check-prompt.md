@@ -23,6 +23,9 @@
 > adoption scan below when available. Report its code evidence separately from
 > what this game needs and what you verify on the target host. For a new private Room,
 > use the matching authoritative template and opt in to the active roster.
+> Prefer Open Room for new full-stack games. Preserve the requested policy.
+> Verify required capacity overflow on the target release and the official
+> RoomClient membership transport in the final Open Room browser build.
 > For a Room game, run `randseed-room doctor`, `validate`, and `integration` on your own
 > disposable local artifact. Check startup, reconnect, critical actions, and
 > private delivery in authorized Preview. Identify data that must survive
@@ -265,6 +268,8 @@ check in the [game data integration guide](./game-data-integration.md#required-p
   and rescan after fixing it. Record the game commit, exact installed browser
   SDK, workflow version and artifact check separately from local Room and
   authorized Preview results.
+- Follow the [allocation and browser build guide](./quality/README.md#choose-a-room-allocation-policy)
+  for v19 full-stack Open Room builds.
 
 ### 3. Audit the server SDK and Room contract (only when applicable)
 

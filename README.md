@@ -31,10 +31,11 @@ Select only needed capabilities.
   the reviewed full SHA and verify the lock.
 - Rust. Verify the official SDK source and revision in Cargo.lock, then run
   cargo build --locked.
-- Full-stack Room allocation. Prefer Open Room (the v19 default). Preserve any
-  requested allocation policy. If the game needs a new room after maxPlayers,
-  verify a new player gets a different room and an existing player rejoins
-  their room on the target host.
+- Full-stack Room allocation. In randseed.fullstack.json, prefer Open Room
+  (room.allocationPolicy: "open", the v19 default). Use "matchmaking" for
+  match-based grouping. Preserve the requested policy. If overflow is needed,
+  test maxPlayers + 1 identities on the target host. Verify the extra player
+  joins a new room and an existing player rejoins their original room.
 - Room. Wait for an authoritative snapshot after joining or reconnecting. Discard
   old connection events, verify matching applied action receipts, and scope private
   views to each seat. Use serverTimeMs to expire phases before validation. Enable
@@ -51,7 +52,7 @@ Use existing evidence. No edits, installs, builds, or servers.
 
 Verify workflow v19's final browser scan, including SDK, vendor and lazy chunks.
 For Open Room, verify the final browser build includes the official RoomClient
-membership transport in an entry module or a module preloaded by the root index.html.
+membership transport in a module linked from root index.html as an entry or modulepreload.
 Bind randseed.quality.json scenarios to game code with counted
 assertions and synthetic data. Outside an audit, fix, commit, and rerun.
 Report results. Mark missing evidence UNVERIFIED. Verify authorized
