@@ -27,3 +27,32 @@ available, use a trusted SDK checkout or the local bin from the Git Server SDK.
 See the [deployment guide](https://github.com/RandSeedOrg/RandseedSDK#deployment-preflight)
 for supported checks. Each packed artifact records its SDK commit in
 `randseedSourceCommit`.
+
+## Publish the CLI
+
+The manual [npm publish workflow](https://github.com/RandSeedOrg/RandseedSDK/actions/workflows/npm-publish.yml)
+releases only `@randseed/cli` to the public npm registry. Update the version
+in `cli/package.json` through review before release. The private root
+`@randseed/server-sdk` package is separate.
+
+1. In **RandSeedOrg/RandseedSDK**, open **Settings → Environments** and
+   configure `sdk-release`. Restrict deployments to the `main` branch and
+   set required reviewers if available. Protect `main` as a separate
+   repository safeguard.
+2. For public publication, add the environment secret `NPM_TOKEN` in
+   RandseedSDK. It must be authorized to create or publish `@randseed/cli`.
+   Gamecreator's secrets do not transfer. Never enter a token as a workflow
+   input. The verification job can run without it.
+3. After the workflow is merged, open **Actions → npm publish → Run workflow**
+   and select `main`. Use `npm_tag: latest` (default) or `npm_tag: beta`.
+   Leave `publish` unchecked to build, test, and upload the verified tarball
+   without publishing. The workflow binds the SDK source to the run's
+   GitHub commit automatically.
+4. To release, run the workflow with `publish` checked and the chosen tag.
+   Review the version, source commit and SHA-256 in the verification job
+   for that run before approving the environment. A separate dispatch can
+   select a different commit. The publish job rechecks the same archive
+   before using the token.
+
+Use a new package version on every release. A local pack or successful
+verification run does not put the package on the npm registry.

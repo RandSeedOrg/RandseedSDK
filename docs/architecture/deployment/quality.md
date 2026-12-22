@@ -140,3 +140,30 @@ After building, run `node --test node/test/cli-*.test.mjs node/test/quality-*.te
 Pack with `node scripts/pack-cli.mjs "$out"` where `out` is an empty
 absolute directory outside this checkout. Check the source commit,
 archive identity and digest before authorizing any later release.
+
+### Manual npm release
+
+RandseedSDK owns the workflow and its npm credentials. Only
+[`npm publish`](../../../.github/workflows/npm-publish.yml) releases the
+standalone CLI. Gamecreator's SDK release workflow does not release it.
+The only package is `@randseed/cli` and the only target is the public npm
+registry. The root Server SDK remains private. The SDK repository's
+[`cli/package.json`](../../../cli/package.json) selects the package version.
+
+| State | Condition | Result |
+| --- | --- | --- |
+| Start | Manual dispatch on the official repository's main branch | Bind this run to the event commit. Reject other sources. |
+| Verify | Tests and package validation pass | Record the source, version and digest and upload one tarball. Without a publish request, stop here. |
+| Publish | Explicit request and environment authorization | Verify the same archive again before publishing with the selected tag and scripts disabled. |
+| Failure | Build failure, missing authorization or mismatched artifact | Stop. Check the run and npm version before retrying. Never replace an existing version. |
+
+Separate dispatches can use different commits. Check the verified version,
+commit and digest within the run requesting publication. The workflow
+serializes release runs and does not cancel a running publication.
+For setup and the approval procedure, see the [CLI guide](../../../cli/README.md).
+
+| Task | Regression evidence |
+| --- | --- |
+| PUB-H1 | Reject mismatched sources, package identities and archives. Check a real CLI tarball. |
+| PUB-H2 | Verify manual inputs, branch selection, artifact transfer and the permission boundary. |
+| PUB-H3 | Document setup and confirm that the local package can be consumed without a release. |
