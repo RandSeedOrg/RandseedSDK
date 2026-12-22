@@ -117,3 +117,45 @@ test("a build scans the committed source and does not replace artifact validatio
   assert.ok(report.fixes.some(fix => fix.kind === "warning" && fix.code === "SOURCE_SHELL_ESCAPE"));
   assert.ok(report.checks.some(check => check.status === "FAIL" && check.code === "BROWSER_SHELL_ESCAPE"));
 });
+
+test("typed Room signatures preserve awaited call and fallback clock locations", t => {
+  const game = fixture(t);
+  game.write("server/session.ts", [
+    "export const room = {",
+    "  async tick(ctx: TickContext, { state }: Frame): Promise<Result<{ count: number }>> {",
+    "    const loaded = await this.platform.data.query<Record>(params);",
+    "    await this.platform.data.put<Record>({ count: loaded.length });",
+    "    const savedAtMs = ctx.serverTimeMs ?? Date.now();",
+    "    const uncalled = async () => { await fetch(route); };",
+    "    logger.debug(Date.now());",
+    "    return { savedAtMs, state };",
+    "  },",
+    "  onPlayerJoin: async (seat: Seat): { seated: boolean } => {",
+    "    await this.platform.data.get<Seat>(seat.id); await data.get(seat.id);",
+    "    return { seated: true };",
+    "  },",
+    "};",
+    "async function other() {",
+    "  await fetch(route);",
+    "}",
+  ].join("\n"));
+  game.write("src/animation.ts", "export async function tick(): Promise<void> { await fetch(route); }");
+  game.write("src/components/gamePanel.ts", "export function tick(): number { return Date.now(); }");
+  assert.deepEqual(game.scan({ backend: {} }), [
+    ["SOURCE_ROOM_WALL_CLOCK", "server/session.ts", 5],
+    ["SOURCE_ROOM_AWAIT_IO", "server/session.ts", 3],
+    ["SOURCE_ROOM_AWAIT_IO", "server/session.ts", 4],
+    ["SOURCE_ROOM_AWAIT_IO", "server/session.ts", 11],
+  ]);
+});
+
+test("malformed and oversized signatures do not consume subsequent callbacks", t => {
+  const game = fixture(t);
+  const long = Array.from({ length: 80 }, (_, index) => `argument${index}: FixtureArgument`).join(",\n");
+  game.write("server/session.ts", [
+    "async function tick(ctx): Promise<Frame;", "const irrelevant = { time: Date.now() };",
+    `async function tick(${long}) { return Date.now(); }`,
+    "async function onPlayerJoin(id): Promise<void> { await data.get(id); }",
+  ].join("\n"));
+  assert.deepEqual(game.scan(), [["SOURCE_ROOM_AWAIT_IO", "server/session.ts", 83]]);
+});

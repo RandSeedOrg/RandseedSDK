@@ -1,5 +1,6 @@
 import { closeSync, constants, fstatSync, openSync, opendirSync, readSync } from "node:fs";
 import { join, posix } from "node:path";
+import { scanRoom } from "./quality-room-source.mjs";
 
 const MAX_ENTRIES = 4_000;
 const MAX_DEPTH = 12;
@@ -17,16 +18,13 @@ const IGNORED_DIRS = new Set([
 const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx)$/i;
 const NON_SOURCE = /(?:\.d|\.test|\.spec|\.min|\.bundle|\.generated)\.[^.]+$/i;
 const SHELL = /(?<![\w$.])(?:(?:globalThis\s*\.\s*)?window\s*\.\s*(?:parent|top|opener)|globalThis\s*\.\s*(?:parent|top|opener)|(?:parent|top)\s*\.\s*location)\b/;
-const ROOM_CALLBACK = /^[ \t]*(?:(?:export\s+)?(?:async\s+)?function\s+|async\s+)?(?:tick|onPlayerJoin)\s*(?::\s*(?:async\s+)?)?\([^()]{0,512}\)\s*(?:=>\s*)?\{/gm;
-const WALL_CLOCK = /(?<![\w$.])(?:Date\s*\.\s*now|new\s+Date)\s*\(\s*\)/;
-const AWAIT_IO = /\bawait\s+(?:(?:globalThis\s*\.\s*)?fetch|(?:[\w$]+\s*\.\s*)?(?:data|gameData)\s*\.\s*(?:get|list|mutate))\s*\(/;
 const ADVICE = {
   SOURCE_SHELL_ESCAPE: [
     "Direct access to a parent, top, or opener window may be incompatible with the RandSeed browser runtime.",
     "Use the documented browser SDK host connection. Rebuild and run preflight to check the shipped browser assets.",
   ],
   SOURCE_ROOM_WALL_CLOCK: [
-    "This Room callback reads the process wall clock. Check whether the value affects a gameplay decision.",
+    "This Room callback reads the process wall clock. Review whether it changes replayable decisions or persisted timestamps.",
     "Use the authoritative callback clock, such as ctx.serverTimeMs for a supported Guard v2 tick, for replayable decisions.",
   ],
   SOURCE_ROOM_AWAIT_IO: [
@@ -123,21 +121,6 @@ function codeOnly(source) {
   return maskLogs(source.replace(trivia, blank));
 }
 
-function scanRoom(code, emit) {
-  const callback = new RegExp(ROOM_CALLBACK);
-  let match;
-  while ((match = callback.exec(code))) {
-    const start = callback.lastIndex;
-    const end = closingAfter(code, start, "{", "}");
-    const body = code.slice(start, end);
-    const wallClock = WALL_CLOCK.exec(body);
-    const awaitIo = AWAIT_IO.exec(body);
-    if (wallClock) emit("SOURCE_ROOM_WALL_CLOCK", start + wallClock.index);
-    if (awaitIo) emit("SOURCE_ROOM_AWAIT_IO", start + awaitIo.index);
-    callback.lastIndex = end;
-  }
-}
-
 function scanFile(file, source, plan, fixes) {
   const lines = source.split(/\r\n|\r|\n/);
   if (lines.at(-1) === "") lines.pop();
@@ -148,15 +131,23 @@ function scanFile(file, source, plan, fixes) {
     const [reason, action] = ADVICE[code];
     fixes.push({ kind: "warning", code, file, line, reason, action });
   };
+  const seenIo = new Set();
   const emit = (code, index) => {
-    if (fixes.length < MAX_FINDINGS) add(code, source.slice(0, index).split(/\r\n|\r|\n/).length);
+    if (fixes.length >= MAX_FINDINGS) return;
+    const line = source.slice(0, index).split(/\r\n|\r|\n/).length;
+    if (code === "SOURCE_ROOM_AWAIT_IO") {
+      if (seenIo.has(line)) return;
+      seenIo.add(line);
+    }
+    add(code, line);
   };
   const code = codeOnly(source);
   const shell = SHELL.exec(code);
   if (shell) emit("SOURCE_SHELL_ESCAPE", shell.index);
   const browserFile = /(?:^|\/)(?:ui|frontend|client|browser|components|pages)\/|\.[jt]sx$/i.test(file);
   const serverFile = /(?:^|\/)(?:server|backend|room|rooms)(?:\/|\.[jt]s$)/i.test(file);
-  if (!browserFile && (serverFile || plan?.backend)) scanRoom(code, emit);
+  const gameModule = /(?:^|\/)(?:server|room|game)[^/]*\.[cm]?[jt]s$/i.test(file);
+  if (!browserFile && (serverFile || (plan?.backend && gameModule))) scanRoom(code, emit);
   if (lines.length > LINE_LIMIT) add("SOURCE_FILE_LENGTH", LINE_LIMIT + 1);
 }
 
