@@ -566,15 +566,14 @@ change the host-to-container request and response shapes above.
   identity, the browser SDK acknowledges it after snapshot validation and
   before reporting the connection ready. The acknowledgement belongs to the
   browser SDK and platform.
-- Browser observation v1 is the default. Leave `observationProtocol` unset and
-  use a compatible browser release that supports the ACK, introduced in
-  `0.4.0`. Only opt in to `observationProtocol: 2` in an isolated Dev Preview
-  where the operator has enabled v2 admission, with a compatible browser
-  release that supports it (introduced in `0.15.0`). The SDK handles negotiation
-  and reconnect. Use the platform-provided Game ID and the SDK's protocol
-  handling without a caller-supplied `gameId`, custom headers, or a manual
-  fallback. Both browser protocols use Room Host HTTP v1 and the same Session
-  Stream v1 contract. Both use the same active-roster and projection rules.
+- Verify the target Play Worker. A host that requires browser Observation v2
+  needs a compatible browser SDK and numeric `observationProtocol: 2` in
+  the `RoomClient` constructor. At a verified v1 host, omit the option
+  and use a browser SDK with first-observation ACK support. The SDK handles
+  negotiation and reconnect using the platform-provided Game ID. Leave headers
+  and ACKs to the SDK and avoid a manual protocol fallback. Both browser
+  protocols use Room Host HTTP v1, Session Stream v1, and the same active-roster
+  and projection rules.
 - For an existing Room game, use a
   [published browser SDK](https://www.npmjs.com/package/@randseed/game-sdk)
   compatible with the target host. Check the version in the lockfile and the

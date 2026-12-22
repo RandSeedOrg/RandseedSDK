@@ -41,7 +41,7 @@ test("the README prompt carries its instructions and docs when copied", () => {
 
 test("the README requires Room evidence and links the Guard v2 checks", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
-  assert.match(prompt, /authoritative snapshot after joining or reconnecting/);
+  assert.match(prompt, /connected status and an authoritative snapshot after joining or reconnecting/);
   assert.match(prompt, /Discard old connection events, verify matching applied action receipts/);
   assert.match(prompt, /Use serverTimeMs to expire phases before validation/);
   assert.match(prompt, /Enable Guard v2 only when needed and verified on the deployed Play Worker and installed Server SDK/);
@@ -52,6 +52,21 @@ test("the README requires Room evidence and links the Guard v2 checks", () => {
   assert.match(guard, /Server SDK.*guardedHumanActionsVersion: 2.*serverTimeMs.*live and replay/);
   assert.match(guard, /Play Worker.*older-tick admission.*deployed Worker and installed Server SDK compatibility/);
   assert.match(guard, /Game server.*original guard.*before mutation.*no side effects/);
+});
+
+test("Room startup guidance uses an explicit entry policy and target protocol", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /Auto-join only an explicitly shared room after authorization/);
+  assert.match(prompt, /For separate tables or duels, connect after the player chooses to join/);
+  assert.match(prompt, /Set numeric observationProtocol: 2 on RoomClient for verified v2 targets/);
+  assert.match(prompt, /Warm only prepares a container\. Disconnect on exit/);
+
+  const protocol = readFileSync(new URL("protocol/room-host-v1.md", repository), "utf8");
+  const startup = protocol.split("### Startup and browser migration")[1].split("### Disconnect and reconnect")[0].replace(/\s+/g, " ");
+  assert.match(startup, /host that requires browser Observation v2.*numeric `observationProtocol: 2`/);
+  assert.match(startup, /At a verified v1 host, omit the option and use a browser SDK with first-observation ACK support/);
+  assert.match(startup, /Both browser protocols use Room Host HTTP v1, Session Stream v1/);
+  assert.doesNotMatch(startup, /isolated Dev Preview/i);
 });
 
 test("the README prompt separates trusted preflight from a read-only audit", () => {
@@ -110,7 +125,7 @@ test("the prompt and guide describe supported optional Room profile fields", () 
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
   assert.match(prompt, /When showing Room players, prefer public roster displayName and avatarUrl/);
   assert.match(prompt, /Match self by RoomClient allocation\.playerId\. Use fallbacks when unavailable/);
-  assert.match(prompt, /Clear stale profile UI on session changes and verify it in authorized Preview/);
+  assert.match(prompt, /Count only the current roster and clear stale profile UI on session changes/);
 
   const guide = readFileSync(new URL("protocol/quality/README.md", repository), "utf8").replace(/\s+/g, " ");
   assert.match(guide, /\x60RoomClient\.allocation\?\.playerId\x60 to \x60RoomPlayer\.playerId\x60/);

@@ -36,14 +36,18 @@ Select only needed capabilities.
   match-based grouping. Preserve the requested policy. If overflow is needed,
   test maxPlayers + 1 identities on the target host. Verify the extra player
   joins a new room and an existing player rejoins their original room.
-- Room. Wait for an authoritative snapshot after joining or reconnecting. Discard
-  old connection events, verify matching applied action receipts, and scope private
-  views to each seat. Use serverTimeMs to expire phases before validation. Enable
-  Guard v2 only when needed and verified on the deployed Play Worker and installed
-  Server SDK. Verify promised data survives restart and release.
+- Room entry. Auto-join only an explicitly shared room after authorization.
+  For separate tables or duels, connect after the player chooses to join.
+  Set numeric observationProtocol: 2 on RoomClient for verified v2 targets.
+- Room readiness. Wait for connected status and an authoritative snapshot after
+  joining or reconnecting. Warm only prepares a container. Disconnect on exit.
+  Discard old connection events, verify matching applied action receipts, and
+  scope private views to each seat. Use serverTimeMs to expire phases before
+  validation. Enable Guard v2 only when needed and verified on the deployed Play
+  Worker and installed Server SDK. Verify promised data survives restart and release.
 - When showing Room players, prefer public roster displayName and avatarUrl.
   Match self by RoomClient allocation.playerId. Use fallbacks when unavailable.
-  Clear stale profile UI on session changes and verify it in authorized Preview.
+  Count only the current roster and clear stale profile UI on session changes.
 
 Unless I request an audit, commit the changes before checking the game. Verify
 the official CLI package and run from the trusted game root on Linux with
