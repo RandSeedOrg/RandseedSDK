@@ -31,25 +31,45 @@ Select only needed capabilities.
   the reviewed full SHA and verify the lock.
 - Rust. Verify the official SDK source and revision in Cargo.lock, then run
   cargo build --locked.
-- Room. Wait for an authoritative snapshot after joining or reconnecting. Discard
-  old connection events, verify matching applied action receipts, and scope private
-  views to each seat. Use serverTimeMs to expire phases before validation. Enable
-  Guard v2 only when needed and verified on the deployed Play Worker and installed
-  Server SDK. Verify promised data survives restart and release.
+- Full-stack Room allocation. In randseed.fullstack.json, prefer Open Room
+  (room.allocationPolicy: "open", the v19 default). Use "matchmaking" for
+  match-based grouping. Preserve the requested policy. If overflow is needed,
+  test maxPlayers + 1 identities on the target host. Verify the extra player
+  joins a new room and an existing player rejoins their original room.
+- Room entry. Auto-join only an explicitly shared room after authorization.
+  For separate tables or duels, connect after the player chooses to join.
+  Set numeric observationProtocol: 2 on RoomClient for verified v2 targets.
+  Optionally record the verified target in randseed.quality.json using
+  targetObservationProtocol: 2 for v2 or 1 for legacy v1. Omit the RoomClient
+  observationProtocol option for verified v1 hosts. Fix conflicting code.
+- Room readiness. Wait for connected status and an authoritative snapshot after
+  joining or reconnecting. Warm only prepares a container. Disconnect on exit.
+  Discard old connection events, verify matching applied action receipts, and
+  scope private views to each seat. Use serverTimeMs to expire phases before
+  validation. Enable Guard v2 only when needed and verified on the deployed Play
+  Worker and installed Server SDK. Verify promised data survives restart and release.
+- When showing Room players, prefer public roster displayName and avatarUrl.
+  Match self by RoomClient allocation.playerId. Use fallbacks when unavailable.
+  Count only the current roster and clear stale profile UI on session changes.
 
 Unless I request an audit, commit the changes before checking the game. Verify
 the official CLI package and run from the trusted game root on Linux with
-Node.js 24 and no production credentials.
+Node.js 22 or 24, Git, tar and no production credentials. Check CLI build
+support for your Node version. Workflow v19 uses Node.js 24.
 npx --yes @randseed/cli@latest preflight
 Preflight runs game scripts from committed HEAD in a temporary copy.
 For an audit, use only a trusted preinstalled CLI with preflight --read-only --json.
 Use existing evidence. No edits, installs, builds, or servers.
 
 Verify workflow v19's final browser scan, including SDK, vendor and lazy chunks.
+For Open Room, verify the final browser build includes the official RoomClient
+membership transport in a module linked from root index.html as an entry or modulepreload.
 Bind randseed.quality.json scenarios to game code with counted
 assertions and synthetic data. Outside an audit, fix, commit, and rerun.
-Report results. Mark missing evidence UNVERIFIED. Verify authorized
-Preview separately. Do not deploy or publish.
+Review all warnings. Room observation UNVERIFIED blocks acceptance.
+Address the source fix and rerun.
+Report results and mark missing evidence UNVERIFIED. Verify Room startup and
+reconnect in authorized Preview. Do not deploy or publish.
 
 Integration skill — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/game-integration/SKILL.md
 Sandbox acceptance — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/sdk-integration-self-check-prompt.md

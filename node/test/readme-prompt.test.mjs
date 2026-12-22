@@ -41,7 +41,7 @@ test("the README prompt carries its instructions and docs when copied", () => {
 
 test("the README requires Room evidence and links the Guard v2 checks", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
-  assert.match(prompt, /authoritative snapshot after joining or reconnecting/);
+  assert.match(prompt, /connected status and an authoritative snapshot after joining or reconnecting/);
   assert.match(prompt, /Discard old connection events, verify matching applied action receipts/);
   assert.match(prompt, /Use serverTimeMs to expire phases before validation/);
   assert.match(prompt, /Enable Guard v2 only when needed and verified on the deployed Play Worker and installed Server SDK/);
@@ -54,11 +54,27 @@ test("the README requires Room evidence and links the Guard v2 checks", () => {
   assert.match(guard, /Game server.*original guard.*before mutation.*no side effects/);
 });
 
+test("Room startup guidance uses an explicit entry policy and target protocol", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /Auto-join only an explicitly shared room after authorization/);
+  assert.match(prompt, /For separate tables or duels, connect after the player chooses to join/);
+  assert.match(prompt, /Set numeric observationProtocol: 2 on RoomClient for verified v2 targets/);
+  assert.match(prompt, /Warm only prepares a container\. Disconnect on exit/);
+
+  const protocol = readFileSync(new URL("protocol/room-host-v1.md", repository), "utf8");
+  const startup = protocol.split("### Startup and browser migration")[1].split("### Disconnect and reconnect")[0].replace(/\s+/g, " ");
+  assert.match(startup, /host that requires browser Observation v2.*numeric `observationProtocol: 2`/);
+  assert.match(startup, /At a verified v1 host, omit the option and use a browser SDK with first-observation ACK support/);
+  assert.match(startup, /Both browser protocols use Room Host HTTP v1, Session Stream v1/);
+  assert.doesNotMatch(startup, /isolated Dev Preview/i);
+});
+
 test("the README prompt separates trusted preflight from a read-only audit", () => {
   const prompt = readReadmePrompt();
   const instructions = prompt.replace(/\s+/g, " ");
   assert.match(prompt, /^npx --yes @randseed\/cli@latest preflight$/m);
-  assert.match(instructions, /Unless I request an audit, commit the changes before checking the game\. Verify the official CLI package.*trusted game root on Linux with Node\.js 24 and no production credentials/);
+  assert.match(instructions, /Unless I request an audit, commit the changes before checking the game\. Verify the official CLI package.*trusted game root on Linux with Node\.js 22 or 24, Git, tar and no production credentials/);
+  assert.match(instructions, /Check CLI build support for your Node version\. Workflow v19 uses Node\.js 24/);
   assert.match(instructions, /runs game scripts from committed HEAD in a temporary copy/);
   assert.match(instructions, /For an audit, use only a trusted preinstalled CLI with preflight --read-only --json/);
   assert.match(instructions, /Use existing evidence\. No edits, installs, builds, or servers/);
@@ -77,6 +93,21 @@ test("the README and linked inventory call for the final v19 browser scan", () =
   assert.match(rule, /blocked pattern fails artifact validation/);
 });
 
+test("the README and inventory describe Open Room allocation and browser evidence", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /In randseed\.fullstack\.json, prefer Open Room \(room\.allocationPolicy: "open", the v19 default\)/);
+  assert.match(prompt, /Use "matchmaking" for match-based grouping\. Preserve the requested policy/);
+  assert.match(prompt, /test maxPlayers \+ 1 identities on the target host.*extra player joins a new room.*existing player rejoins their original room/);
+  assert.match(prompt, /official RoomClient membership transport in a module linked from root index\.html as an entry or modulepreload/);
+
+  const inventory = readFileSync(new URL("docs/sdk-interface-levels.md", repository), "utf8");
+  const allocation = inventory.split("\n").find(line => line.startsWith("| `randseed.fullstack.json` `room.allocationPolicy` |"));
+  const transport = inventory.split("\n").find(line => line.startsWith("| Open Room browser membership transport |"));
+  assert.match(allocation, /\*\*Optional\*\*.*Prefer `"open"`.*Static games.*selects `"open"` in v19/);
+  assert.match(transport, /\*\*Required\*\*.*including implicit Open/);
+  assert.match(transport, /Read-only preflight cannot establish this evidence/);
+});
+
 test("the copyable prompt preserves the game's scope and evidence boundaries", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
   assert.match(prompt, /^Integrate RandSeed into the game described above\./);
@@ -86,8 +117,48 @@ test("the copyable prompt preserves the game's scope and evidence boundaries", (
   assert.doesNotMatch(prompt, /pull\/\d+|\b[0-9a-f]{40}\b/);
   assert.match(prompt, /randseed\.quality\.json scenarios to game code with counted assertions and synthetic data/);
   assert.match(prompt, /Outside an audit, fix, commit, and rerun/);
-  assert.match(prompt, /Report results\. Mark missing evidence UNVERIFIED/);
-  assert.match(prompt, /Verify authorized Preview separately\. Do not deploy or publish/);
+  assert.match(prompt, /Report results and mark missing evidence UNVERIFIED/);
+  assert.match(prompt, /Verify Room startup and reconnect in authorized Preview\. Do not deploy or publish/);
+});
+
+test("the Room observation guide requires action before accepting local evidence", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /Review all warnings\. Room observation UNVERIFIED blocks acceptance\. Address the source fix and rerun/);
+  const quality = readFileSync(new URL("protocol/quality/README.md", repository), "utf8").replace(/\s+/g, " ");
+  assert.match(quality, /Both build and read-only mode report declared target evidence/);
+  assert.match(quality, /ROOM_OBSERVATION_TARGET_UNVERIFIED` \| `UNVERIFIED` and exit 2 if no check fails/);
+  assert.match(quality, /SOURCE_ROOM_OBSERVATION_REVIEW.*reported file and constructor line/);
+  assert.match(quality, /Commit the fix and rerun the same preflight/);
+  assert.match(quality, /PASS` for the inspected local constructor options.*Use authorized Preview to verify the served bundle/);
+});
+
+test("Room Observation target declarations use exact numeric examples", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /verified target in randseed\.quality\.json using targetObservationProtocol: 2 for v2 or 1 for legacy v1/);
+  assert.match(prompt, /Omit the RoomClient observationProtocol option for verified v1 hosts\. Fix conflicting code/);
+  const guide = readFileSync(new URL("protocol/quality/README.md", repository), "utf8");
+  const examples = [...guide.matchAll(/\x60(\{"version":1,"targetObservationProtocol":[12]\})\x60/g)];
+  assert.deepEqual(examples.map(([, source]) => JSON.parse(source)), [
+    { version: 1, targetObservationProtocol: 2 },
+    { version: 1, targetObservationProtocol: 1 },
+  ]);
+  const text = guide.replace(/\s+/g, " ");
+  assert.match(text, /ROOM_OBSERVATION_TARGET_MISMATCH` \| `FAIL` and exit 1 for a proven conflict/);
+  assert.match(text, /Without a declaration, preflight still reports `ROOM_OBSERVATION_TARGET_UNVERIFIED`/);
+  assert.match(text, /local gameplay remains unverified/i);
+});
+
+test("the prompt and guide describe supported optional Room profile fields", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /When showing Room players, prefer public roster displayName and avatarUrl/);
+  assert.match(prompt, /Match self by RoomClient allocation\.playerId\. Use fallbacks when unavailable/);
+  assert.match(prompt, /Count only the current roster and clear stale profile UI on session changes/);
+
+  const guide = readFileSync(new URL("protocol/quality/README.md", repository), "utf8").replace(/\s+/g, " ");
+  assert.match(guide, /\x60RoomClient\.allocation\?\.playerId\x60 to \x60RoomPlayer\.playerId\x60/);
+  assert.match(guide, /no current-account profile API before Room admission/);
+  assert.match(guide, /avoid the retired \x60player\.getProfile\x60/);
+  assert.match(guide, /without logging names, avatar URLs, player IDs or credentials/);
 });
 
 test("the linked quality guide specifies meaningful scenario evidence", () => {

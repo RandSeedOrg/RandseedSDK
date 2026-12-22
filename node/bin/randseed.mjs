@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkFrontend, checkPackage } from "./deploy-artifacts.mjs";
+import { checkFrontend, checkOpenRoomFrontend, checkPackage } from "./deploy-artifacts.mjs";
 import { configFixes } from "./deploy-fixes.mjs";
 import { inspectPlan } from "./deploy-plan.mjs";
 import { runBuild, withSnapshot } from "./deploy-run.mjs";
@@ -17,6 +17,13 @@ const HELP = `${USAGE}
 Run from the root of a trusted game. The default checks committed HEAD through
 packaging in a temporary directory, executes the game's build scripts, and
 checks the browser output for workflow v19's blocked shell escape patterns.
+Build mode requires Linux, Node.js 22 or 24, Git, and a committed HEAD.
+Workflow v19 builds with Node.js 24. Use its toolchain for deployment parity.
+For Open Room in v19, also check membership transport in the final browser modules.
+Both modes check local RoomClient options against targetObservationProtocol
+(numeric 1 or 2) when declared in version 1 randseed.quality.json. With no
+target declared, missing, incompatible or unresolved options for a detected
+RoomClient leave Observation evidence unverified. Verify the host in Preview.
 Both modes report advisory source and dependency findings without a quality
 plan. Commit randseed.quality.json with version 1, capabilities, and scenarios
 to select local checks after packaging. Each test/randseed/<id>.test.mjs must
@@ -126,7 +133,9 @@ function printReport(report, json) {
   const revision = report.revision ? ` at ${report.revision}` : "";
   console.log(`RandSeed preflight (${report.scope})${revision}`);
   for (const { stage, group, status, code, message } of report.checks) {
-    const diagnostic = status === "FAIL" || status === "UNVERIFIED" ? ` (${code})` : "";
+    const diagnostic = status === "FAIL" || status === "UNVERIFIED"
+      || code === "ROOM_MEMBERSHIP_TRANSPORT_READY" || code === "ROOM_OBSERVATION_TARGET_MATCH"
+      ? ` (${code})` : "";
     console.log(`${status} ${stage}${group ? `/${group}` : ""}${diagnostic} — ${message}`);
   }
   for (const fix of report.fixes) printFix(fix);
@@ -147,7 +156,7 @@ function inspectGame(root, report) {
   const staticDir = inspectWorkflow(root, report.checks);
   const plan = inspectPlan(root, report.checks, staticDir);
   const quality = inspectQuality(root, report);
-  inspectSource(root, plan, report);
+  inspectSource(root, plan, report, quality?.targetObservationProtocol);
   inspectSdk(root, plan, quality, report);
   inspectCoverage(quality, report);
   return { plan, quality };
@@ -161,6 +170,10 @@ function recordSkipped(checks, stages, message) {
       });
     }
   }
+}
+
+function needsOpenRoomCheck(plan, checks) {
+  return plan?.backend?.allocationPolicy === "open" && checks.some(check => check.code === "WORKFLOW_V19");
 }
 
 function buildArtifacts(root, plan, { checks, fixes }) {
@@ -189,6 +202,7 @@ function buildArtifacts(root, plan, { checks, fixes }) {
     }
   }
 
+  if (needsOpenRoomCheck(plan, checks)) checkOpenRoomFrontend(root, plan, checks, fixes);
   checkPackage(root, plan, checks);
 }
 
@@ -259,6 +273,11 @@ function main(args) {
   else {
     const { plan, quality } = inspectGame(root, report);
     report.fixes.push(...configFixes(root, plan, report.checks));
+    if (needsOpenRoomCheck(plan, report.checks)) {
+      report.fixes.push({ kind: "warning", code: "ROOM_MEMBERSHIP_TRANSPORT_BUILD_REQUIRED",
+        file: "randseed.fullstack.json", reason: "The v19 Open Room browser transport needs a production artifact.",
+        action: "Run randseed preflight on trusted committed HEAD to build and check the final browser modules." });
+    }
     inspectRoom(root, plan, quality, report);
     finishQuality(root, quality, report);
     adviseUnverifiedRoom(plan, report);

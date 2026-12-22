@@ -71,6 +71,15 @@ runtimes, concrete interfaces, and Room and data contracts.
 - **Authoritative multiplayer migration:** use the
   [migration guide](../ai-multiplayer-migration.md). For human Room inputs,
   [choose guarded or strict per action](../ai-multiplayer-migration.md#choose-guarded-or-strict-room-actions).
+- **Full-stack Room allocation:** Prefer Open Room for new games. Preserve the
+  game's requested policy and verify required capacity overflow on the target
+  release. Follow the [allocation and browser build guide](../quality/README.md#choose-a-room-allocation-policy).
+- **Room connection:** Use the [Room entry and readiness guide](../quality/README.md#design-room-entry-and-readiness)
+  to choose when to connect, configure the verified target protocol, gate input
+  on fresh state and verify reconnect and teardown.
+- **Room profile UI:** When showing players, use the [public Room roster](../quality/README.md#display-public-room-profiles)
+  with the active allocation and safe fallbacks. Verify the connected UI in
+  authorized Preview.
 - **Game-owned data, events, or reports.** Assess whether progression,
   inventory, rankings, or other records need to survive a restart or release.
   Check the game rules even when the implementation has no storage calls.

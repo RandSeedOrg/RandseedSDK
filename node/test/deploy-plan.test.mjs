@@ -71,7 +71,7 @@ test("full-stack aliases, backend hook and Cargo are selected from v19 inputs", 
       "randseed.fullstack.json": { ...FULLSTACK, frontend: { [alias]: "app/site" } },
       "package.json": { scripts: { ...BUILD.scripts, "build:room": "secret-script" } },
     }, "ignored").inspect();
-    assert.deepEqual(plan.backend, { ...FULLSTACK.backend, port: 8080 });
+    assert.deepEqual(plan.backend, { ...FULLSTACK.backend, port: 8080, allocationPolicy: "open" });
     assert.equal(plan.frontend, "app/site");
     assert.equal(plan.hook, false);
     assert.match(check.message, /^Full-stack game\./);
@@ -84,8 +84,21 @@ test("full-stack aliases, backend hook and Cargo are selected from v19 inputs", 
     "Cargo.toml": "",
   }).inspect();
   assert.equal(rust.backend.runtime, "rust");
+  assert.equal(rust.backend.allocationPolicy, "open");
   assert.equal(rust.hook, true);
   assert.equal(rust.cargo, true);
+});
+
+test("v19 full-stack plans select the effective Room allocation policy", t => {
+  for (const [room, expected] of [
+    [{}, "open"], [{ allocationPolicy: "open" }, "open"], [{ allocationPolicy: "matchmaking" }, "matchmaking"],
+  ]) {
+    const [plan] = fixture(t, {
+      "randseed.fullstack.json": { ...FULLSTACK, room },
+      "package.json": BUILD,
+    }).inspect();
+    assert.equal(plan.backend.allocationPolicy, expected);
+  }
 });
 
 test("configuration failures redact file contents and invalid values", t => {

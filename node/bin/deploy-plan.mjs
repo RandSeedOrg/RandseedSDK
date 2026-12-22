@@ -109,7 +109,7 @@ function backendConfig(root, config) {
     throw new InvalidPlan("ROOM_POLICY_INVALID", "Declare an optional room.allocationPolicy of open or matchmaking.");
   }
   entry(root, entrypoint, "the backend entrypoint");
-  return { runtime: runtimeName, entrypoint, port };
+  return { runtime: runtimeName, entrypoint, port, allocationPolicy: room?.allocationPolicy ?? "open" };
 }
 
 function packagePlan(root, pkg) {

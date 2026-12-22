@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const PACK = fileURLToPath(new URL("../../scripts/pack-cli.mjs", import.meta.url));
-const BUILD_SUPPORTED = process.platform === "linux" && process.versions.node.startsWith("24.");
+const BUILD_SUPPORTED = process.platform === "linux" && /^(?:22|24)\./.test(process.versions.node);
 const LIMIT_MS = 30_000;
 const DECOY = "unexpected Git Server SDK binary";
 

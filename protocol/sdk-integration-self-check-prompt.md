@@ -23,6 +23,18 @@
 > adoption scan below when available. Report its code evidence separately from
 > what this game needs and what you verify on the target host. For a new private Room,
 > use the matching authoritative template and opt in to the active roster.
+> Prefer Open Room for new full-stack games. Preserve the requested policy.
+> Verify required capacity overflow on the target release and the official
+> RoomClient membership transport in the final Open Room browser build.
+> Choose authorized automatic entry for a shared lobby or player-initiated
+> entry for separate tables. Verify the target's browser Observation protocol,
+> put observationProtocol: 2 on RoomClient where required, and rebuild.
+> Warm does not join. Gate actions on connected status and a fresh authorized
+> snapshot. Use only the current roster and disconnect and clear state on exit.
+> When showing Room players, prefer the roster's public displayName and
+> avatarUrl. Match self by the active RoomClient allocation's playerId,
+> use fallbacks when unavailable, and clear stale details on session changes.
+> There is no pre-Room profile API.
 > For a Room game, run `randseed-room doctor`, `validate`, and `integration` on your own
 > disposable local artifact. Check startup, reconnect, critical actions, and
 > private delivery in authorized Preview. Identify data that must survive
@@ -265,6 +277,13 @@ check in the [game data integration guide](./game-data-integration.md#required-p
   and rescan after fixing it. Record the game commit, exact installed browser
   SDK, workflow version and artifact check separately from local Room and
   authorized Preview results.
+- Follow the [allocation and browser build guide](./quality/README.md#choose-a-room-allocation-policy)
+  for v19 full-stack Open Room builds.
+- Verify the actual browser package and [Room connection lifecycle](./quality/README.md#design-room-entry-and-readiness)
+  separately from transport packaging. Mark negotiation unverified without target evidence.
+- For applicable profile UI, follow the [public Room profile guide](./quality/README.md#display-public-room-profiles).
+  Verify guests where supported, omitted fields, access denial and stale
+  updates in authorized Preview. Keep real profile data out of test reports.
 
 ### 3. Audit the server SDK and Room contract (only when applicable)
 

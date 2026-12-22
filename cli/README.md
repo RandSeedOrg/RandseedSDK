@@ -12,10 +12,25 @@ It does not install game dependencies or execute the game. The first
 `npx` invocation can download and cache the CLI itself.
 
 On a trusted game checkout, omit `--read-only` to build committed `HEAD`
-in a temporary directory. Build mode requires Linux with Node.js 24, Git,
-tar and the game's build tools. It runs applicable installation, build,
-packaging and opted-in local checks. Use a disposable environment with no
+in a temporary directory. This version supports Linux with Node.js 22 or 24,
+Git, tar and the game's build tools. Workflow v19 still uses Node.js 24.
+Version `0.1.0` requires Node.js 24 for build mode. The default command runs
+applicable installation, build, packaging and opted-in local checks. Use a disposable environment with no
 production credentials. The temporary checkout does not sandbox game code.
+
+Build mode checks browser membership transport for v19 full-stack Open Room
+deployments, including the default when the allocation policy is omitted.
+See the [allocation and browser build guide](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/README.md#choose-a-room-allocation-policy).
+
+Source findings can guide a Room connection review. Verify browser negotiation
+and readiness separately on the target host using the
+[Room connection guide](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/README.md#design-room-entry-and-readiness).
+Optionally set numeric `targetObservationProtocol` to `2` (v2) or `1`
+(legacy v1) in `randseed.quality.json` for a verified target. A confirmed
+source conflict fails. Missing evidence stays unverified. Without a
+declaration, missing, wrong or unresolved options remain unverified for a
+recognized official `RoomClient`. Address the reported source fix and rerun
+on trusted committed code.
 
 Exit code 0 covers the selected verified checks. Exit code 1 means a failed
 check. Exit code 2 means required evidence is unavailable or arguments are

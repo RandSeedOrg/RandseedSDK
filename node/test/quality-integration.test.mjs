@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const CLI = fileURLToPath(new URL("../bin/randseed.mjs", import.meta.url));
 const DEMO = fileURLToPath(new URL("../../protocol/quality", import.meta.url));
-const BUILD = { skip: !(process.platform === "linux" && process.versions.node.startsWith("24.")) };
+const BUILD = { skip: !(process.platform === "linux" && /^(?:22|24)\./.test(process.versions.node)) };
 const PRIVATE = "fixture-private-marker";
 const SERVER = "build/server.mjs";
 
@@ -50,7 +50,9 @@ function fixture(t) {
 }
 
 function roomConfig(game, runtime) {
-  game.save("randseed.fullstack.json", JSON.stringify({ backend: { runtime, entrypoint: SERVER } }));
+  game.save("randseed.fullstack.json", JSON.stringify({
+    backend: { runtime, entrypoint: SERVER }, room: { allocationPolicy: "matchmaking" },
+  }));
 }
 
 function roomServer(rosterVersion) {
@@ -81,7 +83,8 @@ function check(report, group) {
 
 test("preflight runs an opted-in private Room from the staged package", BUILD, t => {
   const game = fixture(t);
-  roomConfig(game, "nodejs-24");
+  const currentMajor = process.versions.node.split(".")[0];
+  roomConfig(game, `nodejs-${currentMajor}`);
   game.save("randseed.quality.json", JSON.stringify({
     version: 1, capabilities: ["room"], scenarios: ["version-build"], room: { players: ["seat-test"] },
   }));
@@ -112,7 +115,7 @@ test("preflight runs an opted-in private Room from the staged package", BUILD, t
   assert.match(check(failure, "room").message, /\/manifest/);
   assert.equal(check(failure, "version-build").status, "PASS");
 
-  roomConfig(game, "nodejs-22");
+  roomConfig(game, currentMajor === "22" ? "nodejs-24" : "nodejs-22");
   game.commit();
   assert.equal(check(game.run(2), "room").code, "QUALITY_ROOM_RUNTIME_UNSUPPORTED");
 });

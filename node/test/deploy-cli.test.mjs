@@ -8,8 +8,10 @@ import { fileURLToPath } from "node:url";
 
 const cli = fileURLToPath(new URL("../bin/randseed.mjs", import.meta.url));
 const workflowPath = ".github/workflows/randseed-deploy.yml";
-const canBuild = process.platform === "linux" && process.versions.node.startsWith("24.");
-const buildOnly = { skip: !canBuild && "Build preflight requires Linux and Node.js 24" };
+const canBuild = process.platform === "linux" && /^(?:22|24)\./.test(process.versions.node);
+const buildOnly = { skip: !canBuild && "Build preflight requires Linux and Node.js 22 or 24" };
+const moduleIndex = '<html><head><script type="module" src="/main.js"></script></head></html>';
+const roomTransport = 'export const roomHeaders = { "X-RandSeed-Room-Membership-V1": "1" };';
 
 function fixture(t) {
   const directory = mkdtempSync(join(tmpdir(), "randseed-preflight-"));
@@ -127,8 +129,22 @@ test("default invocation reports unavailable build prerequisites and skipped sta
   assert.equal(report.revision, null);
   assert.deepEqual(report.fixes, []);
   assert.equal(report.checks[0].code, canBuild ? "GIT_REVISION_UNAVAILABLE" : "BUILD_ENVIRONMENT_UNSUPPORTED");
+  assert.ok(report.checks[0].message.includes(`Node.js ${process.versions.node} on ${process.platform}`));
   assert.ok(report.checks.slice(1).every(check =>
     check.status === "UNVERIFIED" && check.code === "PREREQUISITE_UNAVAILABLE" && check.message.startsWith("Skipped.")));
+});
+
+test("a gitless v19 checkout can inspect current files without build evidence", t => {
+  const game = fixture(t);
+  game.write(workflowPath, "# randseed-workflow-version: 19\n");
+  game.write("dist/index.html", "<html><head></head></html>");
+  const result = game.run("preflight", "--read-only", "--json");
+  assert.equal(result.status, 0);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.scope, "inspect");
+  assert.equal(report.revision, null);
+  assert.ok(report.checks.some(check => check.code === "CONFIG_VALID"));
+  assert.ok(!report.checks.some(check => check.code.startsWith("GIT_") || check.stage === "frontend"));
 });
 
 function git(root, ...args) {
@@ -226,7 +242,8 @@ test("full-stack preflight distinguishes install, entrypoint, and successful pac
   game.write("bun.lock", "{}");
   game.write("build.mjs", `import {mkdirSync, writeFileSync} from "node:fs";
 mkdirSync("site");
-writeFileSync("site/index.html", "<html><head></head></html>");`);
+writeFileSync("site/index.html", ${JSON.stringify(moduleIndex)});
+writeFileSync("site/main.js", ${JSON.stringify(roomTransport)});`);
   game.write("room.mjs", `import {mkdirSync, writeFileSync} from "node:fs";
 mkdirSync("build");
 writeFileSync("build/server.mjs", "export {};");`);
@@ -262,6 +279,7 @@ writeFileSync("build/server.mjs", "export {};");`);
   revision = commit(game.directory);
   const complete = buildReport(game, revision, 0);
   assert.ok(complete.checks.some(check => check.code === "PACKAGE_ARCHIVE_READY"));
+  assert.ok(complete.checks.some(check => check.code === "ROOM_MEMBERSHIP_TRANSPORT_READY"));
   assert.deepEqual(complete.fixes.map(fix => fix.code), ["QUALITY_ROOM_REVIEW"]);
   assert.equal(git(game.directory, "status", "--porcelain"), "");
 });
@@ -355,6 +373,43 @@ writeFileSync("dist/index.html", "<html><head></head></html>");`;
   assert.ok(backend.checks.some(check => check.stage === "frontend" && check.code === "BROWSER_SHELL_ESCAPE"));
   assert.ok(backend.checks.some(check => check.stage === "package" && check.code === "PREREQUISITE_UNAVAILABLE"));
   assert.equal(git(game.directory, "status", "--porcelain"), "");
+});
+
+test("Open Room uses browser modules after the backend hook changes the output", buildOnly, t => {
+  const game = fixture(t);
+  git(game.directory, "init", "--quiet");
+  game.write(workflowPath, "# randseed-workflow-version: 19\n");
+  game.write("randseed.fullstack.json", JSON.stringify({
+    backend: { runtime: "nodejs-24", entrypoint: "server.mjs" }, room: { allocationPolicy: "open" },
+  }));
+  const manifest = { name: "final-room-artifact-fixture", version: "1.0.0" };
+  game.write("package.json", JSON.stringify({ ...manifest, scripts: {
+    build: "node frontend.mjs", "build:backend-bundle": "node backend.mjs",
+  } }));
+  game.write("package-lock.json", JSON.stringify({ ...manifest, lockfileVersion: 3, packages: { "": manifest } }));
+  const files = 'import { mkdirSync, writeFileSync } from "node:fs";\n';
+  const frontend = code => `${files}mkdirSync("dist");\nwriteFileSync("dist/index.html", ${JSON.stringify(moduleIndex)});\n
+writeFileSync("dist/main.js", ${JSON.stringify(code)});`;
+  game.write("frontend.mjs", frontend("export {};"));
+  game.write("backend.mjs", `${files}writeFileSync("dist/main.js", ${JSON.stringify(roomTransport)});
+writeFileSync("server.mjs", "export {};");`);
+  const passed = buildReport(game, commit(game.directory), 0);
+  assert.deepEqual(passed.checks.filter(check => check.code.startsWith("ROOM_MEMBERSHIP_TRANSPORT_")).map(check => check.status), ["PASS"]);
+
+  game.write("frontend.mjs", frontend(roomTransport));
+  game.write("backend.mjs", files + 'writeFileSync("dist/main.js", "/* private-tool-output */ export {};");');
+  const failed = buildReport(game, commit(game.directory), 1);
+  const failures = failed.checks.filter(check => check.code.startsWith("ROOM_MEMBERSHIP_TRANSPORT_"));
+  assert.deepEqual(failures.map(check => [check.stage, check.status, check.code]),
+    [["frontend", "FAIL", "ROOM_MEMBERSHIP_TRANSPORT_REQUIRED"]]);
+  assert.ok(failed.checks.some(check => check.code === "PACKAGE_ENTRYPOINT_MISSING"));
+  const fix = failed.fixes.find(item => item.code === "ROOM_MEMBERSHIP_TRANSPORT_REQUIRED");
+  assert.equal(fix.file, "dist/index.html");
+  assert.match(fix.action, /official RoomClient.*real entry or directly preloaded module/);
+  const terminal = game.run("preflight");
+  assert.equal(terminal.status, 1);
+  assert.match(terminal.stdout, /FIX dist\/index\.html \(ROOM_MEMBERSHIP_TRANSPORT_REQUIRED\)/);
+  assert.doesNotMatch(terminal.stdout, /private-tool-output/);
 });
 
 test("unsupported custom packaging prevents game scripts in build mode", buildOnly, t => {

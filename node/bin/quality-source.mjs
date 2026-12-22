@@ -2,6 +2,9 @@ import { closeSync, constants, fstatSync, openSync, opendirSync, readSync } from
 import { join, posix } from "node:path";
 import { scanRoom } from "./quality-room-source.mjs";
 import { createLinks } from "./quality-source-links.mjs";
+import { roomProfileReview } from "./quality-profile-source.mjs";
+import { roomObservationReview } from "./quality-room-connection.mjs";
+import { roomLifecycleReview } from "./quality-room-lifecycle.mjs";
 import { reviewRoomSource } from "./quality-review-source.mjs";
 
 const MAX_ENTRIES = 4_000;
@@ -179,7 +182,44 @@ function scanFile(snapshot, plan, fixes, follow) {
   if (plan?.backend) reviewRoomSource(snapshot, server, emit);
 }
 
-export function inspectSource(root, plan, report) {
+function reportObservation(report, fixes, target, counts) {
+  const { found, conflicts, gaps } = counts;
+  if (target === undefined && !gaps) return;
+  const status = conflicts ? "FAIL" : gaps || !found ? "UNVERIFIED" : "PASS";
+  const constructors = count => count === 1 ? "constructor" : "constructors";
+  const unresolved = `Could not establish the target observation configuration for ${gaps} RoomClient ${constructors(gaps)}. Verify the target Play requirement and review the reported source.`;
+  const code = {
+    FAIL: "ROOM_OBSERVATION_TARGET_MISMATCH",
+    UNVERIFIED: "ROOM_OBSERVATION_TARGET_UNVERIFIED",
+    PASS: "ROOM_OBSERVATION_TARGET_MATCH",
+  }[status];
+  const message = {
+    FAIL: `Found ${conflicts} RoomClient ${constructors(conflicts)} with options that conflict with declared Observation target ${target}. Review the reported source.`,
+    UNVERIFIED: found ? unresolved : "No official browser RoomClient constructor could be verified in local source for the declared Observation target.",
+    PASS: `Local source matches declared Observation target ${target} for ${found} recognized RoomClient ${constructors(found)}. Verify the target host and served bundle separately in Preview.`,
+  }[status];
+  (report.checks ??= []).push({ stage: "config", status, code, message });
+  if (!found) fixes.push({ kind: "warning", code: "SOURCE_ROOM_OBSERVATION_REVIEW", file: "randseed.quality.json",
+    reason: message, action: "Check where the game constructs the official browser RoomClient and verify its effective startup options with the declared target in authorized Preview. Commit any source changes and rerun preflight." });
+}
+
+function inspectObservation(snapshots, target, report, fixes) {
+  const counts = { found: 0, conflicts: 0, gaps: 0 };
+  for (const { snapshot, index, status, ...advice } of roomObservationReview(snapshots, target)) {
+    counts.found++;
+    if (status === "PASS") continue;
+    if (status === "FAIL") counts.conflicts++;
+    else counts.gaps++;
+    const reserveConflict = status === "FAIL" && counts.conflicts === 1;
+    if (fixes.length >= MAX_FINDINGS && !reserveConflict) continue;
+    if (fixes.length >= MAX_FINDINGS) fixes.pop();
+    fixes.push({ kind: status === "FAIL" ? "error" : "warning", code: "SOURCE_ROOM_OBSERVATION_REVIEW", file: snapshot.file,
+      line: lineAt(snapshot.source, index), field: "observationProtocol", ...advice });
+  }
+  reportObservation(report, fixes, target, counts);
+}
+
+export function inspectSource(root, plan, report, targetObservationProtocol) {
   const limits = { entries: MAX_ENTRIES, bytes: MAX_TOTAL_BYTES };
   const output = plan?.frontend && posix.normalize(plan.frontend).replace(/\/$/, "");
   const snapshots = [];
@@ -191,9 +231,21 @@ export function inspectSource(root, plan, report) {
   }
   const follow = createLinks(snapshots);
   const fixes = [];
+  inspectObservation(snapshots, targetObservationProtocol, report, fixes);
+  for (const { snapshot, index, code, reason, action } of roomLifecycleReview(snapshots)) {
+    if (fixes.length >= MAX_FINDINGS) break;
+    fixes.push({ kind: "warning", code, file: snapshot.file, line: lineAt(snapshot.source, index), reason, action });
+  }
   for (const snapshot of snapshots) {
     if (fixes.length >= MAX_FINDINGS) break;
     scanFile(snapshot, plan, fixes, follow);
+  }
+  for (const { snapshot, index, reason, action } of roomProfileReview(snapshots)) {
+    if (fixes.length >= MAX_FINDINGS) break;
+    fixes.push({
+      kind: "warning", code: "SOURCE_ROOM_PROFILE_REVIEW", file: snapshot.file,
+      line: lineAt(snapshot.source, index), reason, action,
+    });
   }
   report.fixes.push(...fixes);
 }

@@ -5,7 +5,7 @@ import { join } from "node:path";
 const CONFIG = "randseed.quality.json";
 const CAPABILITIES = ["room", "persistence", "guardV2", "purchases", "statistics", "sdk"];
 const SCENARIOS = ["cold-start", "multi-room", "slow-io", "clock", "assets", "version-build"];
-const CONFIG_KEYS = ["version", "capabilities", "scenarios", "room"];
+const CONFIG_KEYS = ["version", "capabilities", "scenarios", "room", "targetObservationProtocol"];
 const ROOM_KEYS = ["players", "options"];
 const MAX_CONFIG_BYTES = 16 * 1024;
 const MAX_SCENARIO_BYTES = 1024 * 1024;
@@ -42,8 +42,11 @@ function validRoom(room) {
 
 function validConfig(value) {
   if (!object(value) || !Object.keys(value).every(key => CONFIG_KEYS.includes(key))) return false;
-  const { version, capabilities, scenarios, room } = value;
-  return version === 1 && uniqueList(capabilities, name => CAPABILITIES.includes(name))
+  const { version, capabilities, scenarios, room, targetObservationProtocol } = value;
+  if (version !== 1) return false;
+  if (targetObservationProtocol !== undefined && targetObservationProtocol !== 1 && targetObservationProtocol !== 2) return false;
+  if (targetObservationProtocol !== undefined && Object.keys(value).length === 2) return true;
+  return uniqueList(capabilities, name => CAPABILITIES.includes(name))
     && uniqueList(scenarios, id => SCENARIOS.includes(id)) && scenarios.length > 0
     && (room === undefined || capabilities.includes("room") && validRoom(room));
 }
@@ -118,11 +121,15 @@ export function inspectQuality(root, report) {
   }
   if (!validConfig(config)) {
     qualityCheck(report, "config", "FAIL", "QUALITY_CONFIG_INVALID", "The quality configuration is invalid.",
-      "Use a regular version 1 JSON file of at most 16 KiB, supported capabilities and scenarios, and valid synthetic Room settings.");
+      "Use a regular version 1 JSON file of at most 16 KiB. Set targetObservationProtocol to numeric 1 or 2 when declaring a target. Use complete capabilities and scenarios with valid synthetic Room settings when opting into gameplay checks.");
     return null;
   }
   qualityCheck(report, "config", "PASS", "QUALITY_CONFIG_READY", "The version 1 quality configuration is valid.");
-  const quality = { ...config, identities: new Map() };
+  const quality = { capabilities: [], scenarios: [], ...config, identities: new Map() };
+  if (!quality.scenarios.length) {
+    qualityCheck(report, "config", "N/A", "QUALITY_NOT_CONFIGURED",
+      "The protocol target is declared without gameplay scenarios. Local gameplay remains unverified.");
+  }
   inspectScenarios(root, quality, report);
   return quality;
 }

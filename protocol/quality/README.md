@@ -9,14 +9,166 @@ available locally and does not need a game install or quality configuration.
 ./node_modules/.bin/randseed preflight --read-only
 ```
 
-Omit `--read-only` on Linux with Node.js 24 to check the game's committed
+Omit `--read-only` on Linux with Node.js 22 or 24 to check the game's committed
 `HEAD` through the v19 build and package checks, then run selected local
 scenarios. Static and non-Node games can use a separate temporary Git
 install or reviewed SDK checkout. After an official public release, verify
 the registry package before using `npx --yes @randseed/cli@latest preflight`.
-Use this guide from the SDK commit that supplied your CLI. For unreleased
-changes, obtain a reviewed checkout of the exact candidate before testing.
+Use this guide from the SDK commit that supplied your CLI. Version `0.1.0`
+requires Node.js 24 for builds. For unreleased changes, use the reviewed
+candidate CLI from the game root, such as
+`node /path/to/reviewed-sdk/node/bin/randseed.mjs preflight`.
+Build the reviewed SDK first if you need compiled Room validators.
+Workflow v19 still uses Node.js 24.
 See [deployment prerequisites](../../README.md#deployment-preflight).
+
+If Google AI Studio gives you Linux with Node.js 22, no `.git` directory,
+and no permission to commit, use an existing trusted CLI from the game root.
+Run `randseed preflight --read-only --json`. Read-only mode needs Node.js 20
+or later and inspects the current files. Record build evidence as `UNVERIFIED`.
+Move to a trusted checkout of the actual committed game on Linux with
+Node.js 22 or 24, Git, and tar to run default preflight. Use a CLI release
+that supports the selected Node major.
+
+## Choose a Room allocation policy
+
+Prefer Open Room for new full-stack games and preserve any requested policy.
+Merge `{"room":{"allocationPolicy":"open"}}` into your existing
+`randseed.fullstack.json` to make the default explicit. Workflow v19 uses
+`open` when the field or `room` object is omitted. The object accepts only
+the optional `allocationPolicy` field, with the lowercase value `open` or
+`matchmaking`. Internal names such as `single_room`, nulls, and other values
+are invalid. Static games without a full-stack config need no setting.
+
+`matchmaking` uses ordinary assignment for separate tables or sessions.
+Set the startup threshold with `minPlayers` and the seat limit with
+`maxPlayers`. A Room game that can start solo uses `minPlayers: 1`. A fixed
+roster uses equal values. Private Preview controls release access. Configure
+recipient-specific player views separately where needed.
+
+If gameplay requires a new room after `maxPlayers`, test `maxPlayers + 1`
+independent synthetic identities through automatic Match in authorized
+Preview on the target release. Confirm a different Room ID for the extra
+player and the original Room ID when a seated player reconnects. Record the
+target version and outcomes. Gamecreator dev at `bc38b450` and the reviewed
+v1.3 candidate reject extra Open Room admission at capacity. Ordinary
+matchmaking and older deployments without a recorded policy can allocate
+another room. A confirmed conflict leaves the overflow requirement unmet.
+Record `UNVERIFIED` when target evidence is unavailable.
+
+### Verify Open Room browser packaging
+
+Use a target-compatible `@randseed/game-sdk` and its official `RoomClient` in
+the browser build. The final root `index.html` must directly reference a
+built local entry through `script[type=module][src]`. The transport must be
+in a directly referenced entry or local `rel="modulepreload"` module. A
+module loaded only through a later import may be outside the checked set.
+
+Run build preflight on trusted committed source. For
+`ROOM_MEMBERSHIP_TRANSPORT_REQUIRED`, verify the resolved SDK and final browser
+HTML and chunks, fix the entry or preload wiring, then rebuild. Keep the
+chosen allocation policy. Read-only mode and older CLI releases may lack
+this artifact evidence. The v19 blocked browser-reference scan still applies.
+
+Separately verify startup, admission, and reconnect in authorized Preview.
+Configure `observationProtocol: 2` on `RoomClient` when required by the target
+Play Worker. Verify Guard v2 or persistence when the game uses or promises it.
+
+## Design Room entry and readiness
+
+Choose when to admit a player separately from the deployment allocation
+policy. An explicitly shared online lobby can call `RoomClient.connect()`
+once after authorized entry. A game with player-selected duels or tables
+should connect when the player chooses to join. In either case, `warm()`
+can prepare a container without joining a player or starting gameplay.
+Match may wait for the game's `minPlayers` and container startup.
+
+A room ID, a ready warm receipt, or an open socket leaves actions disabled.
+Wait for connected status and the first authoritative snapshot from the
+current authorized connection. Handle status and snapshot in either order.
+Disable input during reconnect and wait for fresh state. On leave, access
+denial or session replacement, clear pending UI and the old roster,
+unsubscribe and disconnect. Ignore stale callbacks. A valid terminal frame
+may still render with actions disabled. Draw the online count from the
+current connected roster. Show unavailable or reconnecting until it arrives
+and zero only for a confirmed empty roster. Exclude placeholders and assigned seats.
+
+On a verified Observation v2 target, pin a compatible browser SDK and put
+numeric `observationProtocol: 2` in the real `new RoomClient({...})` options.
+Place it after any option spread that could override it. A v2-only Play
+Worker returns `409 ROOM_SDK_UPGRADE_REQUIRED` before allocation when the
+browser omits v2. A v1 host can return the same code when the client lacks
+first-observation ACK support. On a verified v1 host, use a compatible SDK
+and omit the option. Use the message and target version to diagnose the
+failure. After correcting the project, rebuild, review the preflight result
+and verify the actual served browser bundle through the authorized release
+workflow. Leave protocol headers, ACKs and negotiation to the SDK. Observation
+negotiation is independent of allocation policy, Open Room browser membership
+packaging, and Guard v2 action validation.
+
+### Resolve unverified Room Observation evidence
+
+Once you have verified the target Play Worker's protocol, you can record it
+in the top-level `targetObservationProtocol` field in the game root's
+`randseed.quality.json`. Use the JSON number `2` or `1`.
+
+- For v2, use `{"version":1,"targetObservationProtocol":2}`. Set numeric
+  `observationProtocol: 2` in the actual `new RoomClient({...})` options
+  after any spread that could override it.
+- For a verified legacy v1 host with first-observation ACK support, use
+  `{"version":1,"targetObservationProtocol":1}`. Omit the
+  `observationProtocol` constructor option entirely.
+
+Keep the declaration tied to the verified host while correcting the game.
+The declaration selects the local check. The browser uses its own constructor options.
+Add the field to your existing version 1 gameplay plan if you already have
+one. A file with only `version` and the field above checks the constructor
+without running gameplay scenarios. Local gameplay remains unverified.
+
+Both build and read-only mode report declared target evidence. Open Room
+and Matchmaking use the same check.
+
+| Code | Meaning |
+| --- | --- |
+| `ROOM_OBSERVATION_TARGET_MATCH` | `PASS` for the inspected local constructor options. Exit 0 requires the other selected checks to pass. |
+| `ROOM_OBSERVATION_TARGET_MISMATCH` | `FAIL` and exit 1 for a proven conflict, such as omitting the option for a v2 target or setting `2` for a legacy v1 target. A proven conflict takes precedence over uncertain sources. |
+| `ROOM_OBSERVATION_TARGET_UNVERIFIED` | `UNVERIFIED` and exit 2 if no check fails. The scan could not find an official constructor or prove its effective options. |
+
+Without a declaration, preflight still reports
+`ROOM_OBSERVATION_TARGET_UNVERIFIED` when it recognizes an official
+`RoomClient` and cannot establish an effective numeric `2`. CLI `0.1.0`
+lacks this check. Use the reviewed candidate described above until release.
+
+Follow the `SOURCE_ROOM_OBSERVATION_REVIEW` fix. Inspect the reported file
+and constructor line when available. Correct the option on the actual
+client or resolve how dynamic options reach it. Commit the fix and rerun
+the same preflight. Use authorized Preview to verify the served bundle,
+Play version, Match, first authoritative snapshot and readiness after reconnect.
+
+## Display public Room profiles
+
+When showing players, prefer platform names and avatars from the official
+browser SDK's `RoomClient` roster after authorized Room admission.
+For the current player, match `RoomClient.allocation?.playerId` to
+`RoomPlayer.playerId`. Read the roster through `getPlayers()` or the snapshot,
+and handle updates with `onPlayersChanged()` or subsequent snapshots. Reconcile
+the current allocation and roster in either arrival order. Clear profile
+display on disconnect, denial, or a session or Room change, and ignore
+late updates from the previous session.
+
+Show `displayName` and `avatarUrl` when provided. Guests can have a public
+alias without an avatar. Use a neutral name, initials or a generic avatar
+for missing fields or image errors. `getPlayers()` can throw
+`CAPABILITY_UNAVAILABLE` when the roster is unavailable. `isGameCreator` is a public
+badge hint. Authorize protected features on the server. Keep game nicknames,
+Elo and game progress separate from platform profile fields. The game Shell
+bridge has no current-account profile API before Room admission. Use a safe
+placeholder in pre-Room screens and avoid the retired `player.getProfile`.
+
+In authorized Preview, verify the mapped profile, missing name and avatar,
+Guest access if supported, denied access, reconnect and session changes.
+Include a late roster update from an older Room in the test. Record the
+outcomes without logging names, avatar URLs, player IDs or credentials.
 
 ## Review source warnings
 
@@ -34,6 +186,10 @@ exit status by itself.
 | `SOURCE_ROOM_CLOCK_REVIEW` | When code mixes host samples with elapsed time, check for duplicate time deductions after a missing sample and refresh visible clock projections after ordinary ticks. |
 | `SOURCE_ROOM_SETTLEMENT_REVIEW` | When a final tick queues settlement, confirm the work survives restart without a later tick. Retry a failed write and verify each result and score effect applies once. |
 | `SOURCE_ROOM_RECONNECT_REVIEW` | When separate connection and snapshot callbacks drive readiness, verify both arrival orders, rejection of stale callbacks, and terminal rendering while input stays locked. |
+| `SOURCE_ROOM_OBSERVATION_REVIEW` | The constructor option conflicts with the declared target or remains uncertain. Without a declaration, missing or unresolved numeric `2` evidence also needs review. Follow [the observation evidence check](#resolve-unverified-room-observation-evidence). |
+| `SOURCE_ROOM_CONNECTION_REVIEW` | Review whether the intended entry reaches `connect()`, keeps input disabled until connected with a fresh snapshot, and cleans up the old client. A source finding cannot determine the game's desired admission policy. |
+| `SOURCE_ROOM_ONLINE_REVIEW` | Check that the displayed online roster and count come from the current Room. Keep locally synthesized rows, profile placeholders and assigned seats out of the count. |
+| `SOURCE_ROOM_PROFILE_REVIEW` | Review how a Room game reads and displays public roster fields. Remove direct SDK requests to the retired `player.getProfile` in any game. Use a safe fallback outside Rooms. Source warnings leave live UI evidence unverified. See [profile verification](#display-public-room-profiles). |
 | `QUALITY_ROOM_REVIEW` | A configured backend has no local quality plan. Select applicable scenarios and bind them to the actual game. The warning leaves the deployment exit status unchanged. |
 | `SOURCE_FILE_LENGTH` | Review whether a source file over 500 lines mixes responsibilities that can be extracted. |
 | `NPM_ROOT_LOCK_DRIFT` | Compare direct declarations with the root record in the selected npm v2 or v3 lockfile. Refresh the lock in a clean copy using CI's Node.js and npm versions and verify with `npm ci`. |
@@ -67,6 +223,8 @@ scenarios for a game with persistence.
 ```
 
 - `version` must be `1`. Use a regular JSON file of at most 16 KiB.
+- `targetObservationProtocol` is optional. Follow the
+  [target declaration guide](#resolve-unverified-room-observation-evidence).
 - `capabilities` is a unique list of applicable names. Use `[]` for none.
 - `scenarios` is a nonempty unique list of scenario IDs from the table below.
   Every selected scenario is required. Use regular files and directories at
@@ -79,7 +237,7 @@ scenarios for a game with persistence.
 
 | Capability | Evidence required when declared |
 | --- | --- |
-| `room` | Run the existing Room integration checker against the verified standard package's staged Node entrypoint on an ephemeral loopback port. The build CLI uses Linux Node 24 and supports the generic Node runtime or an explicit Node 24 runtime. Use compiled validators from the standalone CLI, prepared Git package, or reviewed build. Start Rust servers separately to run local Room checks. |
+| `room` | Run the existing Room integration checker against the verified standard package's staged Node entrypoint on an ephemeral loopback port. Use compiled validators. The generic Node runtime uses the active Node version. An explicit runtime needs the matching Node major for the probe. A mismatch leaves this evidence `UNVERIFIED`. Start Rust servers separately for local Room checks. |
 | `sdk` | Verify each declared browser and Node SDK with the selected npm v2 or v3 lockfile, and verify supported Rust SDK declarations against Cargo.lock. Missing or unsupported evidence stays `UNVERIFIED`. |
 | `persistence` | Select `cold-start` or `multi-room` and assert the promised game behavior. |
 | `guardV2` | Select `clock` and verify the game's guard and timeout ordering. |
@@ -111,6 +269,39 @@ services. The [test kit](./kit.mjs) provides a deferred result, a revisioned
 record, and paginated data with a synthetic cursor. The kit helpers can
 support tests of actual game logic. Prefer separate frontend output so the
 static export does not copy test inputs and modules into the browser bundle.
+
+### Test Room entry against game code
+
+Select `multi-room` in your plan using
+`{"version":1,"capabilities":[],"scenarios":["multi-room"]}`. Copy the SDK
+`protocol/quality/room-connection.mjs` into `test/randseed/support/`. Put this
+module in `test/randseed/multi-room.test.mjs`.
+
+```js
+import { verifyRoomConnectionLifecycle } from "./support/room-connection.mjs";
+import { createDriver } from "./bind-room-driver.mjs";
+
+export default context => verifyRoomConnectionLifecycle(context, {
+  entry: "on-demand",
+  targetProtocol: 2,
+  createDriver,
+});
+```
+
+Create `bind-room-driver.mjs` beside the test. Its `createDriver` binds the
+game's actual Room controller to a local transport double. Return
+`start`, `play`, `attemptAction`, `leave`, `emit` and `observe`.
+Route `emit(target, event)` to current or previous callbacks using the
+helper's status, snapshot and players events. Return actual UI `onlineCount`
+and `snapshotId` from `observe`, with effective constructor `options` and
+`admissions`, `actions` and `disconnects` call counts. Report a null count
+until a current roster arrives and a null ID when no snapshot is displayed.
+
+Use `entry: "automatic"` for a shared lobby that joins on authorized entry.
+Use `targetProtocol: 1` for a verified v1 host. Leave it undefined when the
+target protocol is unknown so the check stays `UNVERIFIED`. Commit and run preflight.
+Verify a deliberate failure, then verify target Match, first observation
+and reconnect separately in authorized Preview.
 
 | Scenario ID | Example assertions and faults |
 | --- | --- |
@@ -167,11 +358,16 @@ node scripts/check-chess-preflight.mjs /path/to/Chess
 
 | Revision | Expected source and configuration advice |
 | --- | --- |
-| [51a8ac0](https://github.com/TJDominos/Chess/commit/51a8ac0939853bebbf6d0c84efa19262f2ab6245) | 15 warnings, including four awaited I/O sites, a local-clock fallback, seven long files, and guidance to test reconnect and configure gameplay evidence. |
-| [b758aec](https://github.com/TJDominos/Chess/commit/b758aec86afaf29b50b1e92542f013b29403c3f4) | 5 warnings, including clock fallback and projection review at `server/game/clockController.ts:104`, durable end-of-match settlement at `server/game/randseedGameServer.ts:287`, and reconnect order at `src/services/live/randseedRoomAdapter.ts:194`. |
+| [51a8ac0](https://github.com/TJDominos/Chess/commit/51a8ac0939853bebbf6d0c84efa19262f2ab6245) | 16 required warning locations. The new Observation evidence warning at `src/services/live/randseedRoomAdapter.ts:187` joins the 15 previous findings, including four awaited I/O sites, clock fallback and seven long files. |
+| [b758aec](https://github.com/TJDominos/Chess/commit/b758aec86afaf29b50b1e92542f013b29403c3f4) | 6 required warning locations. The new Observation evidence warning at `src/services/live/randseedRoomAdapter.ts:190` joins the five previous findings, including clock fallback, durable settlement and reconnect order. |
 
-Both snapshots still warn about a parent-window reference. The updated
-snapshot's separate production-mode build failed the original v19 browser
+The underlying read-only CLI exits 2 for the expected
+`ROOM_OBSERVATION_TARGET_UNVERIFIED` result. The maintainer command exits 0
+when the checks and warning locations match its baseline. Other failed or
+unverified checks fail the command.
+
+Additional source guidance may appear. Both snapshots still warn about a
+parent-window reference. The updated snapshot's build failed the original v19 browser
 artifact check on `window.parent` from game code and its pinned browser SDK.
 The offline regression establishes warning coverage. A failed browser
 artifact check still blocks game scenarios through build-mode preflight.

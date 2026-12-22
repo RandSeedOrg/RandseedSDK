@@ -96,7 +96,7 @@ test("preflight reports source locations in both formats without running game co
 });
 
 test("a build scans the committed source and does not replace artifact validation", {
-  skip: !(process.platform === "linux" && process.versions.node.startsWith("24.")),
+  skip: !(process.platform === "linux" && /^(?:22|24)\./.test(process.versions.node)),
 }, t => {
   const game = fixture(t);
   game.write(".github/workflows/randseed-deploy.yml", "# randseed-workflow-version: 19\n");
@@ -235,11 +235,18 @@ test("Room review suggests scenario coverage at SDK and server source locations"
     "  }",
   ].join("\n"));
   assert.deepEqual(game.scan({ backend: {} }), [
+    ["SOURCE_ROOM_OBSERVATION_REVIEW", "src/session.ts", 2],
+    ["SOURCE_ROOM_CONNECTION_REVIEW", "src/session.ts", 2],
     ["SOURCE_ROOM_CLOCK_REVIEW", "server/room.ts", 2],
     ["SOURCE_ROOM_SETTLEMENT_REVIEW", "server/room.ts", 7],
     ["SOURCE_ROOM_RECONNECT_REVIEW", "src/session.ts", 3],
+    ["SOURCE_ROOM_PROFILE_REVIEW", "src/session.ts", 2],
   ]);
-  assert.deepEqual(game.scan(), []);
+  assert.deepEqual(game.scan(), [
+    ["SOURCE_ROOM_OBSERVATION_REVIEW", "src/session.ts", 2],
+    ["SOURCE_ROOM_CONNECTION_REVIEW", "src/session.ts", 2],
+    ["SOURCE_ROOM_PROFILE_REVIEW", "src/session.ts", 2],
+  ]);
 });
 
 test("unpaired or unrelated callback and clock names do not suggest Room coverage", t => {
