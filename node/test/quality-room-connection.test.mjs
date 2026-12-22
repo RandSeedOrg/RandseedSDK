@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { configFixes } from "../bin/deploy-fixes.mjs";
 import { inspectSource } from "../bin/quality-source.mjs";
 
 const CODE = "SOURCE_ROOM_OBSERVATION_REVIEW";
@@ -83,15 +84,21 @@ test("ignores non-SDK, shadowed, unconstructed, commented and mock clients", t =
 
 test("gitless CLI inspection requires Observation evidence even without a quality plan", t => {
   const root = game(t, { [FILE]: `${SDK}\nnew RoomClient({});` });
-  const result = spawnSync(process.execPath, [CLI, "preflight", "--read-only", "--json"], {
+  const run = (...flags) => spawnSync(process.execPath, [CLI, "preflight", "--read-only", ...flags], {
     cwd: root, encoding: "utf8", timeout: 15_000,
   });
+  const result = run("--json");
   assert.equal(result.status, 2, result.error?.message ?? result.stderr);
   const report = JSON.parse(result.stdout);
   assert.equal(report.scope, "inspect");
   assert.ok(report.fixes.some(fix => fix.code === CODE && fix.kind === "warning"));
+  assert.ok(!report.fixes.some(fix => fix.code === "REVIEW_CHECK"));
   assert.deepEqual(report.checks.filter(check => check.code === REQUIRED).map(({ stage, status }) => [stage, status]),
     [["config", "UNVERIFIED"]]);
+  const terminal = run();
+  assert.equal(terminal.status, 2);
+  assert.match(terminal.stdout, /SOURCE_ROOM_OBSERVATION_REVIEW/);
+  assert.doesNotMatch(terminal.stdout, /REVIEW_CHECK|\.github\/workflows\/randseed-deploy\.yml/);
 });
 
 const canBuild = process.platform === "linux" && /^(?:22|24)\./.test(process.versions.node);
@@ -116,11 +123,13 @@ test("build records incomplete Observation evidence and accepts repaired committ
   const report = JSON.parse(result.stdout);
   assert.equal(report.scope, "build");
   assert.ok(report.fixes.some(fix => fix.code === CODE));
+  assert.ok(!report.fixes.some(fix => fix.code === "REVIEW_CHECK"));
   assert.ok(report.checks.some(check => check.code === REQUIRED && check.status === "UNVERIFIED"));
   assert.ok(report.checks.some(check => check.code === "FRONTEND_ARTIFACT_READY"));
   const output = run();
   assert.equal(output.status, 2);
   assert.match(output.stdout, /Current value Omitted.*\n.*Required value Numeric 2.*\n.*Suggested value observationProtocol: 2/);
+  assert.doesNotMatch(output.stdout, /REVIEW_CHECK|\.github\/workflows\/randseed-deploy\.yml/);
 
   writeFileSync(join(root, FILE), `${SDK}\nnew RoomClient({ observationProtocol: 2, },);`);
   commitGame(root);
@@ -141,4 +150,13 @@ test("required Observation checks count all recognized gaps beyond the fix displ
   assert.equal(report.fixes.filter(fix => fix.code === CODE).length, 40);
   assert.equal(report.checks.filter(check => check.code === REQUIRED).length, 1);
   assert.match(report.checks[0].message, /52 RoomClient constructors/);
+});
+
+test("Observation guidance preserves fallback advice for unrelated checks", () => {
+  const fixes = configFixes(".", null, [
+    { status: "UNVERIFIED", code: REQUIRED },
+    { status: "UNVERIFIED", code: "ARTIFACT_CHECK_UNAVAILABLE" },
+  ]);
+  assert.deepEqual(fixes.map(fix => [fix.code, fix.file]),
+    [["REVIEW_CHECK", ".github/workflows/randseed-deploy.yml"]]);
 });

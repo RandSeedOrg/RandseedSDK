@@ -106,6 +106,8 @@ function backendHookFix(root, plan, checks) {
 function checkFix(check) {
   if (check.status !== "FAIL" && check.status !== "UNVERIFIED") return undefined;
   if (check.code === "PREREQUISITE_UNAVAILABLE" || check.code === "NPM_PEER_CONFLICT") return undefined;
+  // The Observation source scan supplies fixes at the RoomClient location.
+  if (check.status === "UNVERIFIED" && check.code === "ROOM_OBSERVATION_TARGET_UNVERIFIED") return undefined;
   const kind = check.status === "FAIL" ? "error" : "warning";
   if (!Object.hasOwn(CONFIG_FIXES, check.code)) {
     return {
