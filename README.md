@@ -48,6 +48,15 @@ Select only needed capabilities.
   scope private views to each seat. Use serverTimeMs to expire phases before
   validation. Enable Guard v2 only when needed and verified on the deployed Play
   Worker and installed Server SDK. Verify promised data survives restart and release.
+- Gameplay mode. If adopting the profile, use randseed.gameplay.json. Choose
+  state-based for board moves, real-time for steering, or hybrid for both.
+  Verify compatible releases, the reviewed Server SDK helpers, and target host.
+  The first candidates are browser SDK 0.18.0 and CLI 0.2.0. Mark missing
+  support UNVERIFIED. Use the action helper and verify guard and clock behavior
+  with game-bound tests before accepting the change.
+  Migrate only selected gameplay actions. Preserve unrelated claim, purchase,
+  and fulfillment routes, identifiers, guards, and receipts. Review existing
+  guarded manifest policies before changing admission.
 - When showing Room players, prefer public roster displayName and avatarUrl.
   Match self by RoomClient allocation.playerId. Use fallbacks when unavailable.
   Count only the current roster and clear stale profile UI on session changes.
@@ -79,6 +88,7 @@ Server Game Data API — https://raw.githubusercontent.com/RandSeedOrg/RandseedS
 SDK interface inventory — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/docs/sdk-interface-levels.md
 Room preflight — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/room-preflight.md
 Game quality preflight — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/quality/README.md
+Gameplay modes — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/gameplay.md
 ```
 
 ## What the SDKs let you build
@@ -132,4 +142,4 @@ To verify `platform.data` continuity, read the same test document after a restar
 
 - **Start an integration** · [Browser SDK](https://www.npmjs.com/package/@randseed/game-sdk) · [Browser multiplayer migration](./protocol/ai-multiplayer-migration.md) · [Node.js/TypeScript](./node/README.md#install-from-github) · [Rust](./rust/randseed-game-sdk/README.md)
 - **Review an integration** · [AI skill](./protocol/game-integration/SKILL.md) · [SDK adoption scan](./protocol/sdk-integration-self-check-prompt.md#sdk-adoption-scan) · [Sandbox acceptance and evidence](./protocol/sdk-integration-self-check-prompt.md)
-- **Work on a Room server** · [Server SDK reference](./protocol/server-sdk-reference.md) · [Room preflight](./protocol/room-preflight.md)
+- **Work on a Room server** · [Server SDK reference](./protocol/server-sdk-reference.md) · [Gameplay modes](./protocol/gameplay.md) · [Room preflight](./protocol/room-preflight.md)

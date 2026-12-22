@@ -12,6 +12,7 @@ const docPaths = [
   "docs/sdk-interface-levels.md",
   "protocol/room-preflight.md",
   "protocol/quality/README.md",
+  "protocol/gameplay.md",
 ];
 const browserDocs = "https://registry.npmjs.org/@randseed%2fgame-sdk";
 const gitInstall = 'npm install --save-exact "git+https://github.com/RandSeedOrg/RandseedSDK.git#${sdk_sha}"';
@@ -37,6 +38,16 @@ test("the README prompt carries its instructions and docs when copied", () => {
   assert.match(prompt, /\b(?:implement|integrate)\b/i);
   assert.match(prompt, /\brestart\b/i);
   assert.match(prompt, /\brelease\b/i);
+});
+
+test("the README prompt selects gameplay profiles with verified prerequisites", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /use randseed\.gameplay\.json.*state-based for board moves, real-time for steering, or hybrid for both/);
+  assert.match(prompt, /Verify compatible releases, the reviewed Server SDK helpers, and target host/);
+  assert.match(prompt, /first candidates are browser SDK 0\.18\.0 and CLI 0\.2\.0.*Mark missing support UNVERIFIED/);
+  assert.match(prompt, /verify guard and clock behavior with game-bound tests/);
+  assert.match(prompt, /Migrate only selected gameplay actions\. Preserve unrelated claim, purchase, and fulfillment routes, identifiers, guards, and receipts/);
+  assert.match(prompt, /Review existing guarded manifest policies before changing admission/);
 });
 
 test("the README requires Room evidence and links the Guard v2 checks", () => {

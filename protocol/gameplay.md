@@ -34,6 +34,19 @@ Each declared list must contain 1–64 unique lowercase ASCII names. Each name
 has 1–64 letters, digits, or underscores. Hybrid lists must be disjoint.
 Pure real-time accepts any valid name. Use only the keys shown for your mode.
 
+Migrate only the gameplay intents you select. Route unrelated actions through
+their existing handlers. Keep claim, purchase, and fulfillment payloads and
+authoritative checks intact, including their identifiers, guards, idempotency,
+and receipts. Follow the [purchase contract](../node/payment.md) for stable
+`requestId` and separate fulfillment deduplication. Reconcile uncertain
+writes using their existing contract.
+
+The profile helpers validate the actions you route to them. A listed mode
+rejects undeclared action names. Before adopting a profile on a server with
+existing guarded actions, review the complete manifest and affected handlers.
+Keep the existing admission policy until that migration is verified. The
+manifest check compares the declared state-based list exactly.
+
 ## Build the input and check it on the server
 
 The first release candidates with these helpers are Browser SDK `0.18.0` and
