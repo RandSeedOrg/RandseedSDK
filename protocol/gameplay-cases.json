@@ -9,6 +9,12 @@
           "fields": { "type": "move", "uci": "e2e4" },
           "guard": "turn:7.w-0",
           "data": { "type": "move", "uci": "e2e4", "action": "move", "actionGuard": "turn:7.w-0" }
+        },
+        {
+          "name": "join_seat",
+          "fields": { "type": "join_seat", "seat": "b" },
+          "guard": "seat-available:b",
+          "data": { "type": "join_seat", "seat": "b", "action": "join_seat", "actionGuard": "seat-available:b" }
         }
       ]
     },
