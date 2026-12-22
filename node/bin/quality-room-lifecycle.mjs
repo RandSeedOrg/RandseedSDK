@@ -41,6 +41,19 @@ function receiverEscapes(code, receiver) {
   return transfer.test(code) || exported.test(code);
 }
 
+function skipStatusTrivia(source, index) {
+  const trivia = /\s+|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/y;
+  trivia.lastIndex = index;
+  while (trivia.test(source)) index = trivia.lastIndex;
+  return index;
+}
+
+function hasConnectedLiteral(operand) {
+  const literal = /(['"])connected\1/y;
+  literal.lastIndex = skipStatusTrivia(operand, 0);
+  return literal.test(operand) && skipStatusTrivia(operand, literal.lastIndex) === operand.length;
+}
+
 function prematureReady(snapshot, args) {
   const { code, source } = snapshot;
   const start = /^\s*\{/.exec(code.slice(args, args + 128));
@@ -53,11 +66,11 @@ function prematureReady(snapshot, args) {
     const close = matchingEnd(code, body - 1, end);
     if (close < 0) continue;
     const status = escape(callback[1] ?? callback[2]);
-    const pattern = new RegExp(`\\bif\\s*\\(\\s*${status}\\s*===\\s*\\)\\s*\\{?\\s*(?:this\\.)?set(?:Ready|CanAct|InputEnabled)\\s*\\(\\s*true\\s*\\)`);
-    const ready = pattern.exec(code.slice(body, close));
-    if (!ready) continue;
-    const candidate = source.slice(body + ready.index, body + ready.index + ready[0].length);
-    if (/===\s*(['"])connected\1\s*\)/.test(candidate)) return body + ready.index;
+    const pattern = new RegExp(`\\bif\\s*\\(\\s*${status}\\s*===(\\s*)\\)\\s*\\{?\\s*(?:this\\.)?set(?:Ready|CanAct|InputEnabled)\\s*\\(\\s*true\\s*\\)`, "dg");
+    for (const ready of code.slice(body, close).matchAll(pattern)) {
+      const [start, end] = ready.indices[1];
+      if (hasConnectedLiteral(source.slice(body + start, body + end))) return body + ready.index;
+    }
   }
 }
 

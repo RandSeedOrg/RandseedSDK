@@ -70,6 +70,55 @@ room.disconnect();`;
   assert.match(fixes[0].action, /first authorized snapshot.*both connection and snapshot event orders/);
 });
 
+function statusCallback(lines) {
+  return `${SDK}
+const room = new RoomClient({ observationProtocol: 2,
+  onStatusChange(status) {
+${lines.join("\n")}
+  },
+});
+room.connect();
+room.disconnect();`;
+}
+
+test("checks later comparisons and accepts comments around the connected literal", t => {
+  const fixes = inspect(t, {
+    "src/later.ts": statusCallback([
+      '    if (status === "connecting") setInputEnabled(true);',
+      '    if (status === "connected" && freshSnapshot) setInputEnabled(true);',
+      '    if (status === "connected") setInputEnabled(true);',
+    ]),
+    "src/block.ts": statusCallback([
+      "    if (status === /* observed SDK state */ 'connected' /* before snapshot */) {",
+      "      this.setCanAct(true);",
+      "    }",
+    ]),
+    "src/line.ts": statusCallback([
+      "    if (status === // observed SDK state",
+      '      "connected" // before snapshot',
+      "    ) setReady(true);",
+    ]),
+  });
+  assert.deepEqual(fixes.map(fix => [fix.code, fix.file, fix.line]), [
+    [CONNECT, "src/block.ts", 4], [CONNECT, "src/later.ts", 6], [CONNECT, "src/line.ts", 4],
+  ]);
+});
+
+test("ignores status comparisons in comments and strings and checks only the callback parameter", t => {
+  const source = statusCallback([
+    '    // if (status === "connected") setReady(true);',
+    '    const note = \'if (status === "connected") setReady(true);\';',
+    '    if (status === /* === "connected") */ "idle") setReady(true);',
+    '    if (status === "reconnecting" /* "connected" */) setReady(true);',
+    '    if (otherStatus === "connected") setReady(true);',
+    '    if (status === "connected" && freshSnapshot) setReady(true);',
+  ]);
+  const stringRhs = statusCallback([
+    `    if (status === "=== 'connected')") setReady(true);`,
+  ]);
+  assert.deepEqual(inspect(t, { "src/decoy.ts": source, "src/string-rhs.ts": stringRhs }), []);
+});
+
 test("reviews a synthesized profile included in Room online rows across source files", t => {
   const ui = `const roster = lobby.onlinePlayers ?? [];
 const ownRow = roster.find(row => row.playerId === myId) ?? (profile ? {
