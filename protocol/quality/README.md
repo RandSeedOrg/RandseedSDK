@@ -339,8 +339,13 @@ node scripts/check-chess-preflight.mjs /path/to/Chess
 
 | Revision | Expected source and configuration advice |
 | --- | --- |
-| [51a8ac0](https://github.com/TJDominos/Chess/commit/51a8ac0939853bebbf6d0c84efa19262f2ab6245) | At least 15 warnings, including four awaited I/O sites, a local-clock fallback, seven long files, and guidance to test reconnect and configure gameplay evidence. |
-| [b758aec](https://github.com/TJDominos/Chess/commit/b758aec86afaf29b50b1e92542f013b29403c3f4) | At least 5 warnings, including clock fallback and projection review at `server/game/clockController.ts:104`, durable end-of-match settlement at `server/game/randseedGameServer.ts:287`, and reconnect order at `src/services/live/randseedRoomAdapter.ts:194`. |
+| [51a8ac0](https://github.com/TJDominos/Chess/commit/51a8ac0939853bebbf6d0c84efa19262f2ab6245) | 16 required warning locations. The new Observation evidence warning at `src/services/live/randseedRoomAdapter.ts:187` joins the 15 previous findings, including four awaited I/O sites, clock fallback and seven long files. |
+| [b758aec](https://github.com/TJDominos/Chess/commit/b758aec86afaf29b50b1e92542f013b29403c3f4) | 6 required warning locations. The new Observation evidence warning at `src/services/live/randseedRoomAdapter.ts:190` joins the five previous findings, including clock fallback, durable settlement and reconnect order. |
+
+The underlying read-only CLI exits 2 for the expected
+`ROOM_OBSERVATION_TARGET_UNVERIFIED` result. The maintainer command exits 0
+when the checks and warning locations match its baseline. Other failed or
+unverified checks fail the command.
 
 Additional source guidance may appear. Both snapshots still warn about a
 parent-window reference. The updated snapshot's build failed the original v19 browser
