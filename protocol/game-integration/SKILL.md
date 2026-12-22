@@ -74,6 +74,9 @@ runtimes, concrete interfaces, and Room and data contracts.
 - **Full-stack Room allocation:** Prefer Open Room for new games. Preserve the
   game's requested policy and verify required capacity overflow on the target
   release. Follow the [allocation and browser build guide](../quality/README.md#choose-a-room-allocation-policy).
+- **Room profile UI:** When showing players, use the [public Room roster](../quality/README.md#display-public-room-profiles)
+  with the active allocation and safe fallbacks. Verify the connected UI in
+  authorized Preview.
 - **Game-owned data, events, or reports.** Assess whether progression,
   inventory, rankings, or other records need to survive a restart or release.
   Check the game rules even when the implementation has no storage calls.

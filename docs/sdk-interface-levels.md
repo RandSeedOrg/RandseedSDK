@@ -45,7 +45,7 @@ and declarations for the game's pinned version.
 
 ### Browser SDK document channel
 
-The TypeScript/JavaScript `@randseed/game-sdk` 0.17.0 candidate requires a Play
+The TypeScript/JavaScript `@randseed/game-sdk` 0.17.0 release requires a Play
 Worker and Player Shell that support the document channel for Shell features.
 Check publication and target-host support before upgrading. Previously
 published legacy bundles can still connect to the upgraded Shell using the
@@ -77,6 +77,11 @@ Preview. Follow the build and artifact checks in the [upgrade guide](../README.m
 | Interface | Level and when it applies | If omitted or incompatible |
 | --- | --- | --- |
 | Browser `RoomClient` and first authoritative snapshot | **Required** for browser Room play. Use its normal `connect`, snapshot, input, and connection-status flow. Enable gameplay after the first snapshot is published and disable input while disconnected or reconnecting. | Players may see a lobby but cannot act against current state. |
+| `RoomClient.allocation` | **Optional** getter for the active allocation. Use its `playerId` to associate the current player with a roster entry. Matching the authorized identity is **Required** when showing that player's platform profile. | Returns `undefined` before selection. Use a neutral fallback until current identity and roster are available. |
+| `RoomClient.getPlayers()` and `RoomSnapshot.players` | **Optional** ways to read the current roster on a compatible host. Key each row by the required `RoomPlayer.playerId`. | The snapshot can omit its roster. `getPlayers()` may throw `CAPABILITY_UNAVAILABLE` when the roster is unavailable. |
+| `RoomClient.onPlayersChanged()` and `RoomClientOptions.onPlayersChanged` | **Optional** ways to follow roster changes. Dispose the listener returned by the method and discard callbacks from an older session or Room. | No updates arrive through an omitted callback. Refresh from current snapshots if using those instead. |
+| `RoomPlayer.displayName` and `RoomPlayer.avatarUrl` | **Optional** public display hints from the Room host. Use each available field and keep game stats separate. | Show a safe label, initials or generic icon when fields are unavailable. Guests and older hosts may omit them. The Shell has no pre-Room current-account profile interface. |
+| `RoomPlayer.isGameCreator` | **Optional** public display hint. Use it for a creator badge if the game needs one. | False covers verified non-owners and Guests. An omitted value leaves status unknown. Authorize private reads and actions on the server. |
 | `randseed.fullstack.json` `room.allocationPolicy` | **Optional** on v19 full-stack deployments. Prefer `"open"` unless the game specifies a policy. `"matchmaking"` selects ordinary matching for separately allocated rooms. Static games are outside this setting's scope. | Omitting the field or the `room` object selects `"open"` in v19. Invalid types or values fail configuration. Open Room requires target Play support and the browser transport check below. If play requires another room after `maxPlayers`, verify that behavior on the target host. |
 | Browser `observationProtocol: 2` | **Required** when the selected Play scope expects v2 or the game opts into its v2 features. Verify the deployed bundle and host gate. Existing compatible v1 deployments can omit it. | Negotiation can fail before allocation. Changing this setting does not change the Room Host server protocol. |
 | Node `createGameServer` and `GameServer` | **Required** for a Node Room. Implement `manifest`, `init`, `tick`, `onPlayerJoin`, `onPlayerLeave`, and `isGameOver`. The SDK serves health and lifecycle routes. | The host cannot validate, start, advance, or finish the game. |

@@ -26,6 +26,10 @@
 > Prefer Open Room for new full-stack games. Preserve the requested policy.
 > Verify required capacity overflow on the target release and the official
 > RoomClient membership transport in the final Open Room browser build.
+> When showing Room players, prefer the roster's public displayName and
+> avatarUrl. Match self by the active RoomClient allocation's playerId,
+> use fallbacks when unavailable, and clear stale details on session changes.
+> There is no pre-Room profile API.
 > For a Room game, run `randseed-room doctor`, `validate`, and `integration` on your own
 > disposable local artifact. Check startup, reconnect, critical actions, and
 > private delivery in authorized Preview. Identify data that must survive
@@ -270,6 +274,9 @@ check in the [game data integration guide](./game-data-integration.md#required-p
   authorized Preview results.
 - Follow the [allocation and browser build guide](./quality/README.md#choose-a-room-allocation-policy)
   for v19 full-stack Open Room builds.
+- For applicable profile UI, follow the [public Room profile guide](./quality/README.md#display-public-room-profiles).
+  Verify guests where supported, omitted fields, access denial and stale
+  updates in authorized Preview. Keep real profile data out of test reports.
 
 ### 3. Audit the server SDK and Room contract (only when applicable)
 

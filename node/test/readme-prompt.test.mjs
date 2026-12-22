@@ -59,7 +59,7 @@ test("the README prompt separates trusted preflight from a read-only audit", () 
   const instructions = prompt.replace(/\s+/g, " ");
   assert.match(prompt, /^npx --yes @randseed\/cli@latest preflight$/m);
   assert.match(instructions, /Unless I request an audit, commit the changes before checking the game\. Verify the official CLI package.*trusted game root on Linux with Node\.js 22 or 24, Git, tar and no production credentials/);
-  assert.match(instructions, /Verify the CLI supports your Node version\. Workflow v19 uses Node\.js 24/);
+  assert.match(instructions, /Check CLI build support for your Node version\. Workflow v19 uses Node\.js 24/);
   assert.match(instructions, /runs game scripts from committed HEAD in a temporary copy/);
   assert.match(instructions, /For an audit, use only a trusted preinstalled CLI with preflight --read-only --json/);
   assert.match(instructions, /Use existing evidence\. No edits, installs, builds, or servers/);
@@ -104,6 +104,19 @@ test("the copyable prompt preserves the game's scope and evidence boundaries", (
   assert.match(prompt, /Outside an audit, fix, commit, and rerun/);
   assert.match(prompt, /Report results\. Mark missing evidence UNVERIFIED/);
   assert.match(prompt, /Verify authorized Preview separately\. Do not deploy or publish/);
+});
+
+test("the prompt and guide describe supported optional Room profile fields", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /When showing Room players, prefer public roster displayName and avatarUrl/);
+  assert.match(prompt, /Match self by RoomClient allocation\.playerId\. Use fallbacks when unavailable/);
+  assert.match(prompt, /Clear stale profile UI on session changes and verify it in authorized Preview/);
+
+  const guide = readFileSync(new URL("protocol/quality/README.md", repository), "utf8").replace(/\s+/g, " ");
+  assert.match(guide, /\x60RoomClient\.allocation\?\.playerId\x60 to \x60RoomPlayer\.playerId\x60/);
+  assert.match(guide, /no current-account profile API before Room admission/);
+  assert.match(guide, /avoid the retired \x60player\.getProfile\x60/);
+  assert.match(guide, /without logging names, avatar URLs, player IDs or credentials/);
 });
 
 test("the linked quality guide specifies meaningful scenario evidence", () => {

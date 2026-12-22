@@ -41,11 +41,14 @@ Select only needed capabilities.
   views to each seat. Use serverTimeMs to expire phases before validation. Enable
   Guard v2 only when needed and verified on the deployed Play Worker and installed
   Server SDK. Verify promised data survives restart and release.
+- When showing Room players, prefer public roster displayName and avatarUrl.
+  Match self by RoomClient allocation.playerId. Use fallbacks when unavailable.
+  Clear stale profile UI on session changes and verify it in authorized Preview.
 
 Unless I request an audit, commit the changes before checking the game. Verify
 the official CLI package and run from the trusted game root on Linux with
-Node.js 22 or 24, Git, tar and no production credentials. Verify the CLI supports
-your Node version. Workflow v19 uses Node.js 24.
+Node.js 22 or 24, Git, tar and no production credentials. Check CLI build
+support for your Node version. Workflow v19 uses Node.js 24.
 npx --yes @randseed/cli@latest preflight
 Preflight runs game scripts from committed HEAD in a temporary copy.
 For an audit, use only a trusted preinstalled CLI with preflight --read-only --json.

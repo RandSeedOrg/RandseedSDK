@@ -74,6 +74,31 @@ Separately verify startup, admission, and reconnect in authorized Preview.
 Configure `observationProtocol: 2` on `RoomClient` when required by the target
 Play Worker. Verify Guard v2 or persistence when the game uses or promises it.
 
+## Display public Room profiles
+
+When showing players, prefer platform names and avatars from the official
+browser SDK's `RoomClient` roster after authorized Room admission.
+For the current player, match `RoomClient.allocation?.playerId` to
+`RoomPlayer.playerId`. Read the roster through `getPlayers()` or the snapshot,
+and handle updates with `onPlayersChanged()` or subsequent snapshots. Reconcile
+the current allocation and roster in either arrival order. Clear profile
+display on disconnect, denial, or a session or Room change, and ignore
+late updates from the previous session.
+
+Show `displayName` and `avatarUrl` when provided. Guests can have a public
+alias without an avatar. Use a neutral name, initials or a generic avatar
+for missing fields or image errors. `getPlayers()` can throw
+`CAPABILITY_UNAVAILABLE` when the roster is unavailable. `isGameCreator` is a public
+badge hint. Authorize protected features on the server. Keep game nicknames,
+Elo and game progress separate from platform profile fields. The game Shell
+bridge has no current-account profile API before Room admission. Use a safe
+placeholder in pre-Room screens and avoid the retired `player.getProfile`.
+
+In authorized Preview, verify the mapped profile, missing name and avatar,
+Guest access if supported, denied access, reconnect and session changes.
+Include a late roster update from an older Room in the test. Record the
+outcomes without logging names, avatar URLs, player IDs or credentials.
+
 ## Review source warnings
 
 Warnings suggest what to inspect and how to follow up. The source scan uses
@@ -90,6 +115,7 @@ exit status by itself.
 | `SOURCE_ROOM_CLOCK_REVIEW` | When code mixes host samples with elapsed time, check for duplicate time deductions after a missing sample and refresh visible clock projections after ordinary ticks. |
 | `SOURCE_ROOM_SETTLEMENT_REVIEW` | When a final tick queues settlement, confirm the work survives restart without a later tick. Retry a failed write and verify each result and score effect applies once. |
 | `SOURCE_ROOM_RECONNECT_REVIEW` | When separate connection and snapshot callbacks drive readiness, verify both arrival orders, rejection of stale callbacks, and terminal rendering while input stays locked. |
+| `SOURCE_ROOM_PROFILE_REVIEW` | Review how a Room game reads and displays public roster fields. Remove direct SDK requests to the retired `player.getProfile` in any game. Use a safe fallback outside Rooms. Source warnings leave live UI evidence unverified. See [profile verification](#display-public-room-profiles). |
 | `QUALITY_ROOM_REVIEW` | A configured backend has no local quality plan. Select applicable scenarios and bind them to the actual game. The warning leaves the deployment exit status unchanged. |
 | `SOURCE_FILE_LENGTH` | Review whether a source file over 500 lines mixes responsibilities that can be extracted. |
 | `NPM_ROOT_LOCK_DRIFT` | Compare direct declarations with the root record in the selected npm v2 or v3 lockfile. Refresh the lock in a clean copy using CI's Node.js and npm versions and verify with `npm ci`. |
