@@ -10,7 +10,7 @@ const CLI = fileURLToPath(new URL("../bin/randseed.mjs", import.meta.url));
 const CODE = "QUALITY_ROOM_REVIEW";
 const CONFIG = "randseed.quality.json";
 const PRIVATE = "synthetic-quality-private-value";
-const BUILD = { skip: !(process.platform === "linux" && process.versions.node.startsWith("24.")) };
+const BUILD = { skip: !(process.platform === "linux" && /^(?:22|24)\./.test(process.versions.node)) };
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "randseed-quality-guidance-"));

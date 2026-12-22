@@ -8,8 +8,8 @@ import { fileURLToPath } from "node:url";
 
 const cli = fileURLToPath(new URL("../bin/randseed.mjs", import.meta.url));
 const workflowPath = ".github/workflows/randseed-deploy.yml";
-const canBuild = process.platform === "linux" && process.versions.node.startsWith("24.");
-const buildOnly = { skip: !canBuild && "Build preflight requires Linux and Node.js 24" };
+const canBuild = process.platform === "linux" && /^(?:22|24)\./.test(process.versions.node);
+const buildOnly = { skip: !canBuild && "Build preflight requires Linux and Node.js 22 or 24" };
 const moduleIndex = '<html><head><script type="module" src="/main.js"></script></head></html>';
 const roomTransport = 'export const roomHeaders = { "X-RandSeed-Room-Membership-V1": "1" };';
 
@@ -129,8 +129,22 @@ test("default invocation reports unavailable build prerequisites and skipped sta
   assert.equal(report.revision, null);
   assert.deepEqual(report.fixes, []);
   assert.equal(report.checks[0].code, canBuild ? "GIT_REVISION_UNAVAILABLE" : "BUILD_ENVIRONMENT_UNSUPPORTED");
+  assert.ok(report.checks[0].message.includes(`Node.js ${process.versions.node} on ${process.platform}`));
   assert.ok(report.checks.slice(1).every(check =>
     check.status === "UNVERIFIED" && check.code === "PREREQUISITE_UNAVAILABLE" && check.message.startsWith("Skipped.")));
+});
+
+test("a gitless v19 checkout can inspect current files without build evidence", t => {
+  const game = fixture(t);
+  game.write(workflowPath, "# randseed-workflow-version: 19\n");
+  game.write("dist/index.html", "<html><head></head></html>");
+  const result = game.run("preflight", "--read-only", "--json");
+  assert.equal(result.status, 0);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.scope, "inspect");
+  assert.equal(report.revision, null);
+  assert.ok(report.checks.some(check => check.code === "CONFIG_VALID"));
+  assert.ok(!report.checks.some(check => check.code.startsWith("GIT_") || check.stage === "frontend"));
 });
 
 function git(root, ...args) {

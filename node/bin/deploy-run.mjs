@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { peerFix } from "./deploy-peer.mjs";
 
-const BUILD_NODE_MAJOR = 24;
+const BUILD_NODE_MAJORS = new Set(["22", "24"]);
 const PROCESS_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 const TEMP_PREFIX = "randseed-preflight-";
@@ -49,9 +49,10 @@ function exportRevision(root, source, archive, revision, env) {
 }
 
 export function withSnapshot(root, report, visit) {
-  if (process.platform !== "linux" || Number(process.versions.node.split(".")[0]) !== BUILD_NODE_MAJOR) {
+  const runtime = `Node.js ${process.versions.node} on ${process.platform}`;
+  if (process.platform !== "linux" || !BUILD_NODE_MAJORS.has(process.versions.node.split(".")[0])) {
     addCheck(report.checks, "config", "UNVERIFIED", "BUILD_ENVIRONMENT_UNSUPPORTED",
-      "Run the build preflight on Linux with Node.js 24.");
+      `Detected ${runtime}. Run local build preflight on Linux with Node.js 22 or 24.`);
     return;
   }
 
@@ -59,7 +60,7 @@ export function withSnapshot(root, report, visit) {
   const revision = revisionAt(root, env);
   if (!revision) {
     addCheck(report.checks, "config", "UNVERIFIED", "GIT_REVISION_UNAVAILABLE",
-      "Install Git and run from the root of a game repository with a committed HEAD.");
+      `Detected ${runtime}. Install Git and run from the root of a game repository with a committed HEAD.`);
     return;
   }
   report.revision = revision;
@@ -79,11 +80,11 @@ export function withSnapshot(root, report, visit) {
   try {
     if (exported) {
       addCheck(report.checks, "config", "PASS", "GIT_SNAPSHOT_EXPORTED",
-        "Exported committed HEAD. The build excludes uncommitted files.");
+        `Exported committed HEAD on ${runtime}. Uncommitted files are excluded. Workflow v19 builds with Node.js 24.`);
       return visit(source);
     }
     addCheck(report.checks, "config", "UNVERIFIED", "GIT_EXPORT_UNAVAILABLE",
-      "Check that Git and tar are available and the temporary filesystem is writable.");
+      `Detected ${runtime}. Check that Git and tar are available and the temporary filesystem is writable.`);
   } finally {
     if (temporary) rmSync(temporary, { recursive: true, force: true });
   }

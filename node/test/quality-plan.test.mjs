@@ -10,7 +10,7 @@ const cli = fileURLToPath(new URL("../bin/randseed.mjs", import.meta.url));
 const configPath = "randseed.quality.json";
 const scenario = "test/randseed/cold-start.test.mjs";
 const config = { version: 1, capabilities: [], scenarios: ["cold-start"] };
-const buildOnly = { skip: !(process.platform === "linux" && process.versions.node.startsWith("24.")) };
+const buildOnly = { skip: !(process.platform === "linux" && /^(?:22|24)\./.test(process.versions.node)) };
 
 function fixture(t) {
   const cwd = mkdtempSync(join(tmpdir(), "randseed-quality-fixture-"));

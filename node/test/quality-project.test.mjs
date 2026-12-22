@@ -7,7 +7,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const CLI = fileURLToPath(new URL("../bin/randseed.mjs", import.meta.url));
-const BUILD = { skip: !(process.platform === "linux" && process.versions.node.startsWith("24.")) };
+const BUILD = { skip: !(process.platform === "linux" && /^(?:22|24)\./.test(process.versions.node)) };
 const PRIVATE = "synthetic-round-result-marker";
 const STATS = `
 export function correctGuesses(rounds) {

@@ -96,7 +96,7 @@ test("preflight reports source locations in both formats without running game co
 });
 
 test("a build scans the committed source and does not replace artifact validation", {
-  skip: !(process.platform === "linux" && process.versions.node.startsWith("24.")),
+  skip: !(process.platform === "linux" && /^(?:22|24)\./.test(process.versions.node)),
 }, t => {
   const game = fixture(t);
   game.write(".github/workflows/randseed-deploy.yml", "# randseed-workflow-version: 19\n");

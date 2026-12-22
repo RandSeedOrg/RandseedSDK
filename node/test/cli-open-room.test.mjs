@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const PACK = fileURLToPath(new URL("../../scripts/pack-cli.mjs", import.meta.url));
-const BUILD = { skip: !(process.platform === "linux" && process.versions.node.startsWith("24.")) };
+const BUILD = { skip: !(process.platform === "linux" && /^(?:22|24)\./.test(process.versions.node)) };
 const COMMAND_TIMEOUT_MS = 30_000;
 const READY = "ROOM_MEMBERSHIP_TRANSPORT_READY";
 const REQUIRED = "ROOM_MEMBERSHIP_TRANSPORT_REQUIRED";

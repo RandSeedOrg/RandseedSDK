@@ -11,7 +11,7 @@ const PACK = fileURLToPath(new URL("../../scripts/pack-cli.mjs", import.meta.url
 const NAME = "@randseed/cli";
 const BIN = "node/bin/randseed.mjs";
 const LIMIT_MS = 30_000;
-const BUILD = { skip: !(process.platform === "linux" && process.versions.node.startsWith("24.")) };
+const BUILD = { skip: !(process.platform === "linux" && /^(?:22|24)\./.test(process.versions.node)) };
 const ROOM = `
 import { createServer } from "node:http";
 createServer(async (req, res) => {
@@ -125,7 +125,8 @@ test("the packed CLI completes an opted-in local Room check using its bundled va
   saveGame(game, "dist/index.html", "<html><head></head><body></body></html>");
   saveGame(game, "build/server.mjs", ROOM);
   saveGame(game, "randseed.fullstack.json", JSON.stringify({
-    backend: { runtime: "nodejs-24", entrypoint: "build/server.mjs" }, room: { allocationPolicy: "matchmaking" },
+    backend: { runtime: `nodejs-${process.versions.node.split(".")[0]}`, entrypoint: "build/server.mjs" },
+    room: { allocationPolicy: "matchmaking" },
   }));
   saveGame(game, "randseed.quality.json", JSON.stringify({
     version: 1, capabilities: ["room"], scenarios: ["version-build"], room: { players: ["seat-test"] },

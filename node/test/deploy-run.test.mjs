@@ -7,7 +7,7 @@ import test from "node:test";
 import { runBuild, withSnapshot } from "../bin/deploy-run.mjs";
 
 const linux = process.platform === "linux";
-const supportedBuild = linux && process.versions.node.startsWith("24.");
+const supportedBuild = linux && /^(?:22|24)\./.test(process.versions.node);
 const fullstack = {
   manager: "npm", frozen: true, frontend: "dist",
   backend: { runtime: "nodejs", entrypoint: "build/server.cjs", port: 8080 },
@@ -50,6 +50,10 @@ test("snapshot uses committed HEAD, excludes dependencies and cleans up after er
     writeFileSync(join(source, "artifact"), "output");
   };
   withSnapshot(game, report, checkSnapshot);
+  const snapshotCheck = report.checks[0];
+  assert.equal(snapshotCheck.code, "GIT_SNAPSHOT_EXPORTED");
+  assert.ok(snapshotCheck.message.includes(`Node.js ${process.versions.node} on linux`));
+  assert.match(snapshotCheck.message, /Workflow v19 builds with Node\.js 24/);
   assert.equal(existsSync(snapshot), false);
   assert.throws(() => withSnapshot(game, report, source => {
     checkSnapshot(source);
