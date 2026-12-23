@@ -131,7 +131,8 @@ If a player's input arrives a little late, should it still count?
 | `hybrid` | Use both rules in one game. For example, steering needs the current tick, while picking up an item depends on whether it is still available and reachable. |
 
 Decide menu behavior, purchases, player count, and Room allocation separately.
-Prefer Open Room where the deployment workflow supports it. Describe the input
+On workflows that support `room.allocationPolicy`, Open Room is the default.
+Preserve explicit policies and legacy behavior. Describe the input
 rules in your game brief so your coding assistant can choose the mode. Record
 it in the optional `randseed.gameplay.json` at the game root. See the
 [gameplay mode guide](./protocol/gameplay.md#declare-the-mode-once).
