@@ -117,6 +117,21 @@ Gameplay modes — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/mai
 | **Game Agents** | Integrate single-player Agent features through the browser bridge or multiplayer assistance through server-side Agent contracts and recipient-specific views. |
 | **Room services and purchases** | Broadcast or send messages, read the room roster, use room-scoped storage, and submit server-authored purchases where the host enables them. |
 
+### Choose a gameplay mode
+
+If a player's input arrives a little late, should it still count?
+
+| Mode | When to choose it |
+| --- | --- |
+| `state-based` | Count the action while the game state and deadline still allow it. Think of a move in timed chess or a play in a turn-based card game. |
+| `real-time` | Use input only for the current tick. Think of steering a kart. |
+| `hybrid` | Use both rules in one game. For example, steering needs the current tick, while picking up an item depends on whether it is still available and reachable. |
+
+Decide menu behavior, purchases, player count, and Room allocation separately.
+Open Room is the v19 workflow default. Describe the input rules in your game
+brief so your coding assistant can choose the mode. Record it in the optional
+`randseed.gameplay.json` at the game root. See the [gameplay mode guide](./protocol/gameplay.md#declare-the-mode-once).
+
 ## What your game needs
 
 <a id="where-to-find-the-concrete-interfaces"></a>

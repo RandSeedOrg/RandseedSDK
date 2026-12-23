@@ -312,3 +312,18 @@ test("the README keeps one visible copy action and its established links", () =>
     assert.ok(opening.includes(`id="${alias}"`));
   }
 });
+
+test("the human gameplay chooser follows the prompt and the SDK capability table", () => {
+  const readme = readFileSync(new URL("README.md", repository), "utf8");
+  const heading = "### Choose a gameplay mode";
+  const [capabilities, requirements] = readme.split("\n## What your game needs\n");
+  const [prompt, summary] = capabilities.split("\n## What the SDKs let you build\n");
+  assert.ok(requirements);
+  assert.ok(prompt.trimEnd().endsWith("```"));
+  assert.doesNotMatch(prompt, /### Choose a gameplay mode/);
+  const [table, chooser] = summary.split(heading);
+  assert.match(table, /\| \*\*Room services and purchases\*\* \|[^\n]+\|\n\n$/);
+  assert.deepEqual([...chooser.matchAll(/^\| `(state-based|real-time|hybrid)` \|/gm)].map(match => match[1]),
+    ["state-based", "real-time", "hybrid"]);
+  assert.match(chooser, /\[gameplay mode guide\]\(\.\/protocol\/gameplay\.md#declare-the-mode-once\)/);
+});
