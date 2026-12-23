@@ -431,8 +431,27 @@ and custom tests to confirm what they exercise.
 
 ## Read the results
 
-Use `--json` for structured `checks` and `fixes`. Quality checks name their
-group and selected scenario results include the file and assertion count
+Use `--json` for structured `findings`, `checks`, and `fixes`. Record the
+report's scope and revision when known and the process exit status. Count each
+finding once. Inspect its linked checks and fixes for evidence, or summarize
+those arrays directly with older CLI versions.
+
+| Category | Meaning |
+| --- | --- |
+| `CODE_RISK` | Source evidence warrants a fix or review. Use the linked check and blocking status to distinguish required evidence from advice. |
+| `CONFIG_WARNING` | Review the selected configuration and any suggested cleanup. |
+| `READ_ONLY_SKIPPED` | Inspection skipped work that needs a full run. A grouped finding retains the individual scenario names and checks. |
+| `ENVIRONMENT_BLOCKED` | The environment lacks an applicable build or verification prerequisite. |
+| `VALIDATION_REQUIRED` | A check or test needs more evidence. |
+| `PREVIEW_REQUIRED` | Verify the deployed game separately in authorized Preview. |
+
+Retain each finding's priority and blocking status. Use `repairSteps` to
+identify the fix and `verification` for scenarios, tools, and acceptance
+criteria. A listed command applies to trusted committed game code. Use the
+check results to verify execution and acceptance. Missing evidence remains
+`UNVERIFIED`.
+
+Quality checks name their group. Selected scenario results include the file and assertion count
 when execution returns evidence. A failed check exits 1, including when
 another check is `UNVERIFIED`. Missing required evidence or invalid usage exits
 2. An exit of 0 applies only to the selected checks. Preflight can report

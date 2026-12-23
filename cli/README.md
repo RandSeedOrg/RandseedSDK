@@ -54,6 +54,13 @@ authoritative read of the same record. Existing scenarios can still pass.
 Follow the reported file and line, reproduce the outcome against the game
 with synthetic data, commit a fix, and rerun the same preflight command.
 
+With `--json`, use `findings` to review each issue and its priority and blocking
+status. The zero-based `checkIndexes` and `fixIndexes` link to the original
+`checks` and `fixes`. Use `repairSteps` and `verification` to plan the fix and
+rerun. The verification criteria describe expected outcomes. Read the checks
+to see what ran. Older CLI versions may report only `checks` and `fixes`.
+Report target Preview evidence separately.
+
 Exit code 0 covers the selected verified checks. Exit code 1 means a failed
 check. Exit code 2 means required evidence is unavailable or arguments are
 invalid. Verify the target host separately.

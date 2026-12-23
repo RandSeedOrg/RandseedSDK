@@ -79,6 +79,13 @@
 > host separately. Use docs from the reviewed SDK commit that supplies
 > the preflight command. For unreleased quality checks, use a trusted
 > checkout of the reviewed candidate and record its commit.
+> Report preflight scope, revision, and exit status when known. Use --json
+> for structured evidence. Group findings by category, preserve priority and
+> blocking status, and count each finding once. Use the linked checks and
+> fixes as evidence. Include file and line when known, repair steps, and
+> verification scenarios, tools, and acceptance criteria. If findings are
+> unavailable, summarize checks and fixes directly. Verify target Preview
+> separately and mark missing evidence UNVERIFIED.
 > Report the release workflow's browser artifact scan on production output
 > separately from the build and local Room checks. Classify the interfaces as
 > required, recommended, or optional

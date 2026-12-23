@@ -161,6 +161,13 @@ required roster can fail with `400 WRONG_ROSTER` and blocks release. See
 - Report each interface as `required`, `recommended`, or `optional`. Describe
   what fails, which secondary data or functionality is lost, or what extra
   value the interface adds. Follow the [interface priorities](../sdk-integration-self-check-prompt.md#interface-priorities).
+- Record preflight scope, revision, and exit status when known. Use `--json`
+  to group findings by category and retain their priority and blocking status.
+  Count each finding once and use its linked checks and fixes as evidence.
+  Include file and line when known, repair steps, and verification scenarios,
+  tools, and acceptance criteria. If findings are unavailable, summarize
+  checks and fixes directly. Use the actual check results to establish what
+  ran and verify Preview separately.
 - Record `PASS`, `FAIL`, `UNVERIFIED`, or `N/A` with evidence and artifact
   identity. An applicable `required` check that fails or lacks evidence
   blocks acceptance. Do not equate queue acceptance or a timeout with an

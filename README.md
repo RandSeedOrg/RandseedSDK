@@ -94,8 +94,14 @@ assertions and synthetic data.
 Review warnings. A required source or Room observation check can stay
 UNVERIFIED even when selected tests pass. That blocks acceptance. Fix the
 reported source, add game-bound assertions, commit, and rerun the same preflight.
-Report results and mark missing evidence UNVERIFIED. Verify Room startup and
-reconnect in authorized Preview. Do not deploy or publish.
+Report preflight scope, revision, and exit status when known. Use --json for
+structured evidence. When findings are present, group them by category and keep
+priority and blocking status. For each finding, report the file and line when
+known, check evidence, repair steps, and verification scenarios, tools, and
+acceptance criteria. Count each finding once. Use linked checks and fixes as
+evidence, or use checks and fixes directly if findings are unavailable.
+Mark missing evidence UNVERIFIED. Verify Room startup and reconnect in
+authorized Preview separately. Do not deploy or publish.
 
 Integration skill — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/game-integration/SKILL.md
 Sandbox acceptance — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/sdk-integration-self-check-prompt.md

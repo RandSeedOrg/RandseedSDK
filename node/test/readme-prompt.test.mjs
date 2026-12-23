@@ -159,8 +159,8 @@ test("the copyable prompt preserves the game's scope and evidence boundaries", (
   assert.match(prompt, /Select only needed capabilities/);
   assert.doesNotMatch(prompt, /pull\/\d+|\b[0-9a-f]{40}\b/);
   assert.match(prompt, /randseed\.quality\.json scenarios to game code with counted assertions and synthetic data/);
-  assert.match(prompt, /Report results and mark missing evidence UNVERIFIED/);
-  assert.match(prompt, /Verify Room startup and reconnect in authorized Preview\. Do not deploy or publish/);
+  assert.match(prompt, /Mark missing evidence UNVERIFIED/);
+  assert.match(prompt, /Verify Room startup and reconnect in authorized Preview separately\. Do not deploy or publish/);
 });
 
 test("the Room observation guide requires action before accepting local evidence", () => {
@@ -270,6 +270,31 @@ test("linked implementation guides send blocked environments to trusted full pre
   assert.match(cli, /^npx --yes @randseed\/cli@latest preflight --json$/m);
   assert.doesNotMatch(cli, /--read-only/);
   assert.doesNotMatch(read("protocol/gameplay.md"), /preflight --read-only/);
+});
+
+test("AI integration prompts use grouped findings and preserve check evidence", () => {
+  const read = path => readFileSync(new URL(path, repository), "utf8");
+  const selfCheck = read("protocol/sdk-integration-self-check-prompt.md").match(/^> .+(?:\r?\n> .+)*/m)?.[0];
+  assert.ok(selfCheck);
+  for (const text of [readReadmePrompt(), selfCheck.replace(/^> /gm, ""), read("protocol/game-integration/SKILL.md")]) {
+    const prompt = text.replace(/\s+/g, " ");
+    assert.match(prompt, /scope, revision, and exit status when known/);
+    assert.match(prompt, /by category.*priority and blocking status/i);
+    assert.match(prompt, /file and line when known.*repair steps.*verification scenarios, tools, and acceptance criteria/i);
+    assert.match(prompt, /count each finding once/i);
+    assert.match(prompt, /checks and fixes directly/i);
+    assert.match(prompt, /Preview separately/);
+    assert.doesNotMatch(prompt, /--read-only|\baudit\b/i);
+  }
+
+  const qualityGuide = read("protocol/quality/README.md");
+  for (const category of ["CODE_RISK", "CONFIG_WARNING", "READ_ONLY_SKIPPED",
+    "ENVIRONMENT_BLOCKED", "VALIDATION_REQUIRED", "PREVIEW_REQUIRED"]) {
+    assert.ok(qualityGuide.includes(category), `Missing diagnostic category: ${category}`);
+  }
+  const inventory = read("docs/sdk-interface-levels.md");
+  assert.match(inventory, /zero-based `checkIndexes` and `fixIndexes`/);
+  assert.match(inventory, /A local `command` is \*\*Optional\*\*/);
 });
 
 test("linked guides also require review before npm installation or update", () => {
