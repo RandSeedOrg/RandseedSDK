@@ -12,7 +12,7 @@ const VERSION_TIMEOUT_MS = 1_000;
 const VERSION_MAX_OUTPUT = 128;
 const NODE_RUNTIME = /^node(?:js-|-)?(22|24)$/;
 const NODE_DIRECTORIES = ["/usr/bin", "/usr/local/bin"];
-const ROUTE_RESULT = /^(fail|incomplete) (\/(?:health|manifest|init|tick|isGameOver|onPlayerJoin|onPlayerLeave))$/;
+const ROUTE_RESULT = /^(fail|incomplete|result_roster) (\/(?:health|manifest|init|tick|isGameOver|onPlayerJoin|onPlayerLeave))$/;
 const CHECKER_FILES = ["../dist/validators.js", "../dist/contract-validation.js"];
 
 function unavailable(report, code, message, action = "Use randseed-room integration with a disposable local server.") {
@@ -126,6 +126,12 @@ function reportResult(report, result, version) {
     return;
   }
   const route = ROUTE_RESULT.exec(result);
+  if (route?.[1] === "result_roster") {
+    qualityCheck(report, "room", "FAIL", "QUALITY_ROOM_RESULT_ROSTER_MISMATCH",
+      `The staged server returned a Result Unit with a participant outside the assigned match roster or a different match identity at ${route[2]}.`,
+      "Use the active match ID and only assigned player IDs in resultUnits. Keep unallocated bot identities in game state or the match summary. Verify terminal events with synthetic players and rerun preflight.");
+    return;
+  }
   if (route?.[1] === "fail") {
     qualityCheck(report, "room", "FAIL", "QUALITY_ROOM_CONTRACT_FAILED", `The local server rejected or violated the Room contract at ${route[2]}.`,
       "Check that callback against the Room Host v1 contract with a synthetic match and rerun preflight.");

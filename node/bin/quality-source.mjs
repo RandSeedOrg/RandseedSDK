@@ -9,6 +9,10 @@ import { reviewRoomSource } from "./quality-review-source.mjs";
 import { createGuardSetReview } from "./quality-guarded-source.mjs";
 import { writeReadFinding } from "./quality-write-gate.mjs";
 
+import { actionCoverage } from "./quality-action-coverage.mjs";
+import { historyCoverage } from "./quality-history-source.mjs";
+import { resultCoverage } from "./quality-result-source.mjs";
+
 const MAX_ENTRIES = 4_000;
 const MAX_DEPTH = 12;
 const MAX_PATH_LENGTH = 256;
@@ -16,6 +20,7 @@ const MAX_FILE_BYTES = 256 * 1024;
 const MAX_TOTAL_BYTES = 8 * 1024 * 1024;
 const MAX_LINE_LENGTH = 2_048;
 const MAX_FINDINGS = 40;
+const MAX_COVERAGE_PER_KIND = 12;
 const LINE_LIMIT = 500;
 const ACTION_EXPRESSION_LIMIT = 4_096;
 const GUARDED_ACTION_REVIEW = "SOURCE_ROOM_GUARDED_ACTION_REVIEW";
@@ -454,7 +459,49 @@ function inspectWriteReadSource(snapshots, plan, report, fixes) {
   });
 }
 
-export function inspectSource(root, plan, report, targetObservationProtocol) {
+function coverageCandidates(inspect, snapshots, context) {
+  const seen = new Set();
+  return inspect(snapshots, context).flatMap(({ snapshot, index, code, reason, action, field }) => {
+    const file = snapshot.file;
+    const line = lineAt(snapshot.source, index);
+    const key = JSON.stringify([code, file, line, field]);
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ code, file, line, reason, action, ...(field && { field }) }];
+  }).slice(0, MAX_COVERAGE_PER_KIND);
+}
+
+function reserveCoverageSlot(report, fixes) {
+  if (fixes.length < MAX_FINDINGS) return true;
+  const required = report.checks?.find(check => check.code === GUARDED_ACTION_GATE);
+  const advisory = fixes.findLastIndex(fix => fix.code === GUARDED_ACTION_REVIEW
+    && (fix.file !== required?.file || fix.line !== required?.line));
+  if (advisory < 0) return false;
+  fixes.splice(advisory, 1);
+  return true;
+}
+
+function inspectRoomCoverage(snapshots, context, report, fixes) {
+  const batches = [actionCoverage, resultCoverage, historyCoverage]
+    .map(inspect => coverageCandidates(inspect, snapshots, context));
+  // Alternate among the categories so a single producer cannot use the available slots.
+  for (let index = 0; index < MAX_COVERAGE_PER_KIND; index++) {
+    for (const batch of batches) {
+      const item = batch[index];
+      if (!item) continue;
+      if (!reserveCoverageSlot(report, fixes)) return;
+      const { code, file, line, field, reason } = item;
+      const intent = code === "SOURCE_ROOM_ACTION_COVERAGE" && field ? ` Action ${field}.` : "";
+      fixes.push({ kind: "warning", ...item });
+      (report.checks ??= []).push({
+        stage: "config", status: "UNVERIFIED", code, file, line, ...(field && { field }),
+        message: `${file}:${line}${intent} ${reason}`,
+      });
+    }
+  }
+}
+
+export function inspectSource(root, plan, report, targetObservationProtocol, { gameplay, quality } = {}) {
   const limits = { entries: MAX_ENTRIES, bytes: MAX_TOTAL_BYTES };
   const output = plan?.frontend && posix.normalize(plan.frontend).replace(/\/$/, "");
   const snapshots = [];
@@ -470,6 +517,7 @@ export function inspectSource(root, plan, report, targetObservationProtocol) {
   if (plan?.backend) {
     inspectGuardedActionSource(snapshots, report, fixes);
     inspectWriteReadSource(snapshots, plan, report, fixes);
+    inspectRoomCoverage(snapshots, { gameplay, quality, serverSource: file => serverSource(file, plan) }, report, fixes);
   }
   for (const { snapshot, index, code, reason, action } of roomLifecycleReview(snapshots)) {
     if (fixes.length >= MAX_FINDINGS) break;

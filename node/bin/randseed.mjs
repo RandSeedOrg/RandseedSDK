@@ -204,7 +204,7 @@ function inspectGame(root, report) {
   const quality = inspectQuality(root, report);
   const gameplay = inspectGameplay(root, report);
   if (quality && gameplay) quality.gameplay = gameplay;
-  inspectSource(root, plan, report, quality?.targetObservationProtocol);
+  inspectSource(root, plan, report, quality?.targetObservationProtocol, { gameplay, quality });
   inspectSdk(root, plan, quality, report);
   inspectCoverage(quality, report);
   return { plan, quality, gameplay, profile };

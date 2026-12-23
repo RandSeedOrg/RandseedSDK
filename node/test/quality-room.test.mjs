@@ -7,6 +7,8 @@ import { delimiter, join } from "node:path";
 import test from "node:test";
 import { checkPackage } from "../bin/deploy-artifacts.mjs";
 import { inspectRoom } from "../bin/quality-room.mjs";
+import { buildFindings } from "../bin/report-findings.mjs";
+import { guidanceFor } from "../bin/report-guidance.mjs";
 
 const major = process.versions.node.split(".")[0];
 const locallySupported = process.platform === "linux" && ["22", "24"].includes(major);
@@ -19,10 +21,12 @@ function fixture(t, game, runtime = `nodejs-${major}`) {
   mkdirSync(join(root, "build"), { recursive: true });
   writeFileSync(join(root, "build", "game.mjs"), game);
   const plan = { backend: { runtime, entrypoint: "game.mjs", port: 8080 } };
+  let lastReport;
   return {
     root, plan,
+    get lastReport() { return lastReport; },
     run(scope = "build", capabilities = ["room"], packaged = true, gameplay) {
-      const report = { scope, checks: [], fixes: [] };
+      const report = lastReport = { scope, checks: [], fixes: [] };
       if (packaged) assert.equal(checkPackage(root, plan, report.checks), true);
       inspectRoom(root, plan, { capabilities, room, gameplay }, report);
       assert.deepEqual(readdirSync(temporary), ["source"]);
@@ -33,7 +37,7 @@ function fixture(t, game, runtime = `nodejs-${major}`) {
   };
 }
 
-function server(privateRoster, guard = {}, expectedMajor = major) {
+function server(privateRoster, guard = {}, expectedMajor = major, terminal = null) {
   return `
     import assert from "node:assert/strict";
     import { readFileSync } from "node:fs";
@@ -56,7 +60,6 @@ function server(privateRoster, guard = {}, expectedMajor = major) {
         activeRosterVersion: ${privateRoster},
         ...${JSON.stringify(guard)},
       });
-      if (request.url === "/isGameOver") return send({ over: false });
       const chunks = [];
       for await (const chunk of request) chunks.push(chunk);
       const body = JSON.parse(Buffer.concat(chunks));
@@ -64,7 +67,24 @@ function server(privateRoster, guard = {}, expectedMajor = major) {
         assert.deepEqual(body.players, ["synthetic-seat"]);
         assert.deepEqual(body.options, { amount: 11 });
       }
-      return send({ state: {}, persist: false, playerViews: Object.fromEntries(body.players.map(id => [id, {}])) });
+      const terminal = ${JSON.stringify(terminal)};
+      const matchId = body.matchId ?? body.state.matchId;
+      if (request.url === "/isGameOver") {
+        if (!terminal) return send({ over: false });
+        return send({
+          over: true, summary: { winnerPlayerId: "private-marker", durationSeconds: 1 },
+          nextMatchPolicy: { mode: "close_room", timeoutMs: 0 },
+          resultUnits: [{
+            schemaVersion: 1, eventId: "settlement", matchId: terminal === "wrong-match" ? "private-marker" : matchId,
+            unitId: "final", unitType: "match", rulesVersion: "1", definitionVersion: "1",
+            participants: [{
+              playerId: terminal === "unknown-player" ? "private-marker" : "synthetic-seat",
+              outcome: "loss", rank: 2, metrics: {},
+            }],
+          }],
+        });
+      }
+      return send({ state: { matchId }, persist: false, playerViews: Object.fromEntries(body.players.map(id => [id, {}])) });
     }).listen(Number(process.env.PORT));
   `;
 }
@@ -97,6 +117,27 @@ test("the selected Room probe compares the actual GET manifest with the gameplay
   const strict = fixture(t, server(1, expected)).run("build", ["room"], true, realtime);
   assert.equal(strict[0].status, "FAIL");
   assert.equal(strict[0].code, "QUALITY_ROOM_GAMEPLAY_MANIFEST_MISMATCH");
+});
+
+test("the staged probe reports terminal Result Unit roster failures with bounded guidance", { skip: !locallySupported }, t => {
+  for (const variant of ["unknown-player", "wrong-match"]) {
+    const game = fixture(t, server(1, {}, major, variant));
+    const [check] = game.run();
+    const { fixes } = game.lastReport;
+    assert.equal(check.status, "FAIL");
+    assert.equal(check.code, "QUALITY_ROOM_RESULT_ROSTER_MISMATCH");
+    assert.match(check.message, /\/isGameOver/);
+    assert.equal(fixes[0].code, check.code);
+    assert.match(fixes[0].action, /assigned player IDs/);
+    const finding = buildFindings(game.lastReport).find(item => item.code === check.code);
+    assert.equal(finding.category, "CODE_RISK");
+    assert.equal(finding.blocking, true);
+    const guidance = guidanceFor(finding, game.lastReport);
+    assert.deepEqual(guidance.verification.scenarios, ["cold-start", "clock"]);
+    assert.doesNotMatch(JSON.stringify(guidance), /private-marker|synthetic-seat/);
+  }
+  const [valid] = fixture(t, server(1, {}, major, "valid")).run();
+  assert.equal(valid.code, "QUALITY_ROOM_PASSED");
 });
 
 test("unselected, read-only, and unverified package modes do not start Room", t => {

@@ -29,6 +29,18 @@ const sourceGuidance = new Map([
       "An empty tick refreshes the projected clock.",
     ],
   }],
+  ["QUALITY_ROOM_RESULT_ROSTER_MISMATCH", {
+    repairSteps: [
+      "Use the current match ID and emit each assigned player at most once per Result Unit.",
+      "Keep unallocated bot identities in game state or the match summary.",
+    ],
+    scenarios: ["cold-start", "clock"],
+    acceptanceCriteria: [
+      "Complete a synthetic human-versus-bot match and check Result Units from the terminal tick and game-over callback.",
+      "Every emitted participant belongs to the assigned match roster, even if a player disconnected before settlement.",
+      "A real player's loss remains valid when a synthetic bot is the winner in the summary.",
+    ],
+  }],
   ["SOURCE_ROOM_SETTLEMENT_REVIEW", {
     repairSteps: ["Preserve pending settlement across restart and make durable writes idempotent by match ID."],
     scenarios: ["cold-start", "slow-io"],
@@ -50,6 +62,39 @@ const sourceGuidance = new Map([
       "Connection readiness and the fresh snapshot may arrive in either order. Input remains locked until both arrive.",
       "Late events from the previous room cannot update the active view or unlock input.",
       "An authoritative terminal snapshot received after close is visible while input stays locked.",
+    ],
+  }],
+  ["SOURCE_ROOM_ACTION_COVERAGE", {
+    repairSteps: [
+      "Classify the Room input in the shared gameplay profile. Use an authoritative state guard for state-based actions or retain strict tick admission for intentional real-time actions.",
+      "Verify that the client payload matches the action the server dispatches and checks before applying effects.",
+    ],
+    scenarios: ["clock", "multi-room"],
+    acceptanceCriteria: [
+      "A valid action settles with its matching authoritative receipt.",
+      "A stale-state action or an expired strict-tick input produces no effects.",
+    ],
+  }],
+  ["SOURCE_ROOM_RESULT_ROSTER", {
+    repairSteps: [
+      "Build Result Unit participants from the assigned match players.",
+      "Preserve synthetic outcomes in the match summary and confirm Archive delivery separately from Game Data writes.",
+    ],
+    scenarios: ["cold-start", "clock"],
+    acceptanceCriteria: [
+      "Terminal tick and game-over output publish only assigned player identities in Result Units for the active match.",
+      "A synthetic bot can still win without appearing as an assigned participant.",
+    ],
+  }],
+  ["SOURCE_ROOM_HISTORY_READBACK", {
+    repairSteps: [
+      "Handle Archive read failures explicitly and preserve successful empty results as a distinct state.",
+      "Keep the first authoritative terminal snapshot available to the matching player and verify the authorized history read after refresh.",
+    ],
+    scenarios: ["cold-start", "multi-room"],
+    acceptanceCriteria: [
+      "A committed match appears for the authorized player after refresh or restart.",
+      "A failed read reports an error and allows bounded retry without creating a history record.",
     ],
   }],
   ["ROOM_GUARDED_ACTION_UNVERIFIED", {

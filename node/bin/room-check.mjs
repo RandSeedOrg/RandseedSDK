@@ -37,15 +37,28 @@ function readFixture(gameId, manifest) {
   return config;
 }
 
+function requireResultRoster(result, matchId, assignedPlayers) {
+  for (const event of result.resultUnits ?? []) {
+    requireCheck(event.matchId === matchId
+      && event.participants.every(player => assignedPlayers.has(player.playerId)),
+    "result unit roster mismatch");
+  }
+}
+
 async function integrate(call, config, isPrivate) {
-  const { players, tickRateHz } = config;
+  const { players, matchId, tickRateHz } = config;
+  const assignedPlayers = new Set(players);
   async function transition(route, body, roster) {
     const result = await call(route, body);
     if (route === "/tick") {
       validateGameTickResult(result, [], roster, isPrivate);
-      validateGameResult(await call("/isGameOver", { state: result.state }));
+      requireResultRoster(result, matchId, assignedPlayers);
+      const outcome = await call("/isGameOver", { state: result.state });
+      validateGameResult(outcome);
+      requireResultRoster(outcome, matchId, assignedPlayers);
     } else {
       validateGameStateResult(result, roster, isPrivate);
+      requireResultRoster(result, matchId, assignedPlayers);
     }
     return result.state;
   }

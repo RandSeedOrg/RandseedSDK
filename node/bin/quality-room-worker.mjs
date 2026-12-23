@@ -59,7 +59,12 @@ function checkRoom(port, fixtures, gameplay) {
   if (result.status !== 1) return "unavailable";
   if (result.stderr.startsWith("FAIL LOCAL /manifest (gameplay profile mismatch).")) return "gameplay_manifest";
   const failure = ROUTE_FAILURE.exec(result.stderr);
-  if (failure) return `fail ${failure[1]}`;
+  if (failure) {
+    const route = failure[1];
+    const kind = result.stderr.startsWith(`FAIL LOCAL ${route} (result unit roster mismatch).`)
+      ? "result_roster" : "fail";
+    return `${kind} ${route}`;
+  }
   const incomplete = MALFORMED_JSON.exec(result.stderr);
   if (incomplete) return `incomplete ${incomplete[1]}`;
   if (result.stderr.startsWith("FAIL LOCAL configuration")) return "fixture";

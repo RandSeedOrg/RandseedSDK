@@ -169,3 +169,59 @@ For setup and the approval procedure, see the [CLI guide](../../../cli/README.md
 | PUB-H1 | Reject mismatched sources, package identities and archives. Check a real CLI tarball. |
 | PUB-H2 | Verify manual inputs, branch selection, artifact transfer and the permission boundary. |
 | PUB-H3 | Document setup and confirm that the local package can be consumed without a release. |
+
+## Room action, settlement and history coverage
+
+This extends Q-02, Q-05, Q-06, Q-08 and Q-09 under the [gameplay
+profile](../../../protocol/gameplay.md) and [Room Host
+contract](../../../protocol/room-host-v1.md#result-units-and-metrics).
+The approved scope is local preflight evidence and repair guidance.
+Keep the report lifecycle, safety limits and exit precedence above.
+A trusted loopback response with a result participant outside the match
+roster fails. A stable code path that cannot establish safety may require
+verification. Never infer a host failure from a source pattern or require
+every game to implement a history UI. No new required game file, package,
+runtime, SDK API or wire contract. The CLI cannot verify deployment, remote
+archive delivery, private playback or access to a specific player's history.
+
+- [x] Single report, pure source analysis and existing loopback adapter.
+- [x] No state changes or monetary calculations. Each run has fresh evidence.
+- [x] Reuse SDK validators and scoped source snapshots. Changes stay under
+  the existing file and function budgets. No third-party dependencies.
+- [x] Verify findings, fixes, exit status, packaging, consumer documentation
+  and false positives against controlled fixtures. Keep Preview separate.
+
+| Work | Files and planned sizes in lines | Acceptance |
+| --- | --- | --- |
+| R1a | node/bin/room-check.mjs 134→166, node/test/room-check.test.mjs 132→196 | Check emitted participants against assigned match identities. A single real loser and a synthetic winner in the summary are valid. |
+| R1b | node/bin/quality-room-worker.mjs 91→96, node/bin/quality-room.mjs 185→200, node/bin/report-findings.mjs 139→142, node/bin/report-guidance.mjs 162→180, node/test/quality-room.test.mjs 192→260 | Atomic worker/report contract. Propagate the roster failure through packaged preflight with a stable reason and no leaked participant data. |
+| R2 | node/bin/quality-action-coverage.mjs 0→190, node/test/quality-action-coverage.test.mjs 0→100 | Correlate observed player dispatch with mutating reducer branches and declared modes. Cover queries, helpers, controllers and hybrid mode. |
+| R3a | node/bin/quality-result-source.mjs 0→175, node/test/quality-result-source.test.mjs 0→100 | Distinguish mixed synthetic and assigned participants from filtered participants and summary-only opponent scores. |
+| R3b | node/bin/quality-history-source.mjs 0→175, node/test/quality-history-source.test.mjs 0→100 | Distinguish silent failure on an archive history read from handled errors and legitimate empty responses. |
+| R4a | node/bin/quality-source.mjs 490→530, node/bin/randseed.mjs 345→347, scripts/pack-cli.mjs 85→88, node/bin/report-guidance.mjs 180→230, node/test/quality-coverage-cli.test.mjs 0→145 | Atomic integration. Share bounded snapshots. Verify JSON and text, safe inspection, locations, exit precedence and legal controls. |
+| R4b | README.md 185→192, docs/sdk-interface-levels.md 243→255 | Explain CLI scope and diagnostic limits in the copyable prompt and interface inventory. |
+| R4c | protocol/quality/README.md 488→521, node/test/readme-prompt.test.mjs 385→400 | Verify author guidance on action and history assertions. |
+| R5 | Q-09 release checks | Run Node tests and package smoke checks. Compare inspections of a pinned game, the earlier CLI and a repaired example. No publishing or target-host operations. |
+
+R1 is the serial probe. R2, R3 and R4b/c depend on it. R4a integrates
+R2 and R3 before R5. Run each module's named Node test after building
+the SDK. Preserve inspection safety and legacy checks, fixes, findings
+and exit precedence.
+
+### Local acceptance evidence
+
+R1–R4 passed at implementation commit `4faab4c`. On Linux with Node
+24.14.1, `npm test` passed 488 tests with no skips. The shared fixture
+check, package dry run and whitespace check passed. The CLI tests cover
+a committed game fixture whose selected assertions pass while its
+unclassified dispatch remains unverified. Separate cases cover roster
+violations, accepted synthetic winners in summaries, swallowed history
+errors and repaired controls. The diagnostic tests live in
+`node/test/quality-coverage-cli.test.mjs` (208 lines), separate from
+the integration code for the R4 change budget.
+
+R5 verified the extracted local package on a pinned external source
+snapshot without executing that game. Compared with the previous report,
+the same snapshot added four action reviews, one settlement review and
+one history review. These are source observations. A real host, specific
+match, private Archive delivery and publication remain unverified.

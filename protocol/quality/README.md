@@ -200,6 +200,34 @@ game-bound scenario, commit, and rerun the same preflight.
   older than the known revision. Cover this in
   [`cold-start`](#verify-wallet-recovery-against-game-code).
 
+### Verify Room actions, result participants, and history
+
+Use one [gameplay profile](../gameplay.md#declare-the-mode-once) for selected
+state-based and strict-tick actions. Trace the actual human and Agent dispatch
+to the authoritative server handler and classify the remaining routes. A
+Room readiness call, a read-only query, and an internal bot action have
+separate contracts. Check a captured input and its matching receipt, test
+stale state and deadline races, and assert rejected actions have no effects.
+HTTP 202 confirms queuing. Mark dynamic or unresolved dispatch coverage
+`UNVERIFIED`.
+
+| Diagnostic | Verify against game code |
+| --- | --- |
+| `SOURCE_ROOM_ACTION_COVERAGE` | Review the reported dispatch and authoritative handler. Explicitly select state-based or strict-tick behavior, then cover receipt and effect outcomes in `clock` or `multi-room`. |
+| `SOURCE_ROOM_RESULT_ROSTER` | Verify the terminal result against the match's assigned players, including a human-versus-bot fixture if supported. Keep synthetic opponents in game state or the match summary. |
+| `QUALITY_ROOM_RESULT_ROSTER_MISMATCH` | A local callback emitted a Result Unit for a different match or an unassigned player. Verify terminal `/tick` and `/isGameOver` output. A disconnected assigned player can still appear in its match's result. |
+| `SOURCE_ROOM_HISTORY_READBACK` | Verify the authorized history read after a confirmed terminal result. Report read failures separately from a successful empty history. |
+
+For a game that offers history, use game-bound assertions to follow a
+committed terminal result to the same match in the actual history read path.
+Refresh or restart and verify the correct player still reads the record.
+Simulate delayed availability, a read error, and a successful empty history.
+Show pending or failed reads as such and keep retries bounded. A receipt,
+Result Unit, or local write alone does not verify Archive delivery.
+Verify that delivery and any promised cross-release history separately in
+authorized Preview. Report redacted evidence and leave missing evidence
+`UNVERIFIED`. Source inspection cannot prove every route or behavior.
+
 ## Review source warnings
 
 Advisory warnings suggest follow-up and leave the exit status unchanged on
