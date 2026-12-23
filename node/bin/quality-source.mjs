@@ -6,6 +6,7 @@ import { roomProfileReview, sdkConstructions } from "./quality-profile-source.mj
 import { roomObservationReview } from "./quality-room-connection.mjs";
 import { roomLifecycleReview } from "./quality-room-lifecycle.mjs";
 import { reviewRoomSource } from "./quality-review-source.mjs";
+import { createGuardSetReview } from "./quality-guarded-source.mjs";
 
 const MAX_ENTRIES = 4_000;
 const MAX_DEPTH = 12;
@@ -17,6 +18,7 @@ const MAX_FINDINGS = 40;
 const LINE_LIMIT = 500;
 const ACTION_EXPRESSION_LIMIT = 4_096;
 const GUARDED_ACTION_REVIEW = "SOURCE_ROOM_GUARDED_ACTION_REVIEW";
+const GUARDED_ACTION_GATE = "ROOM_GUARDED_ACTION_UNVERIFIED";
 const IGNORED_DIRS = new Set([
   "build", "dist", "out", "target", "coverage", "generated", "vendor", "vendors",
   "node_modules", "third_party", "third-party", "test", "tests", "__tests__",
@@ -225,21 +227,52 @@ function inspectObservation(snapshots, target, report, fixes) {
   reportObservation(report, fixes, target, counts);
 }
 
+function disabledAt(code, index) {
+  const base = Math.max(0, index - ACTION_EXPRESSION_LIMIT);
+  const before = code.slice(base, index);
+  for (const match of before.matchAll(/\bif\s*\(\s*(?:false|0)\s*\)\s*\{/g)) {
+    const brace = base + match.index + match[0].length - 1;
+    const end = matchingEnd(code, brace, Math.min(code.length, brace + ACTION_EXPRESSION_LIMIT));
+    if (end > index) return true;
+  }
+  return /(?:\bif\s*\(\s*(?:false|0)\s*\)\s*(?:await\s+|return\s+)?|(?:\bfalse|\b0)\s*&&\s*)$/.test(before);
+}
+
+function manifestList(code, index) {
+  const base = Math.max(0, index - ACTION_EXPRESSION_LIMIT);
+  const prefix = code.slice(base, index);
+  const candidates = /\b(?:return\s+|(?:export\s+)?const\s+([\w$]+)\s*(?::[^=;\r\n]+)?=\s*)\{/g;
+  for (const match of prefix.matchAll(candidates)) {
+    const brace = base + match.index + match[0].length - 1;
+    const end = matchingEnd(code, brace, Math.min(code.length, brace + ACTION_EXPRESSION_LIMIT));
+    if (end <= index || disabledAt(code, brace)) continue;
+    const braces = code.slice(brace + 1, index).match(/[{}]/g) ?? [];
+    if (braces.reduce((depth, item) => depth + (item === "{" ? 1 : -1), 0) !== 0) continue;
+    if (match[1] === "manifest" && /^export\s/.test(match[0])) return true;
+    const object = code.slice(brace, end);
+    if (/\b(?:minPlayers|maxPlayers)\s*:\s*\d+/.test(object) && /\btickRateHz\s*:\s*\d+/.test(object)) return true;
+  }
+  return false;
+}
+
 function declaredGuardedActions(snapshots) {
   const names = new Set();
+  const confirmed = new Set();
   for (const { code, source, file } of snapshots) {
     if (!/(?:^|\/)(?:server|backend|rooms?)(?:\/|[._-])|manifest\.[cm]?[jt]s$/i.test(file)) continue;
     const start = /\bguardedHumanActions\s*:\s*\[/.exec(code);
-    if (!start) continue;
+    if (!start || disabledAt(code, start.index)) continue;
     const bracket = start.index + start[0].length - 1;
     const end = matchingEnd(code, bracket, Math.min(code.length, bracket + ACTION_EXPRESSION_LIMIT));
     if (end < 0) continue;
     const entries = source.slice(bracket + 1, end - 1).split(",").map(entry => entry.trim());
     if (entries.at(-1) === "") entries.pop();
     const literals = entries.map(entry => /^(['"])([a-z0-9_]{1,64})\1$/.exec(entry)?.[2]);
-    if (literals.length <= 64 && literals.every(Boolean)) literals.forEach(name => names.add(name));
+    if (literals.length > 64 || !literals.every(Boolean)) continue;
+    literals.forEach(name => names.add(name));
+    if (manifestList(code, start.index)) literals.forEach(name => confirmed.add(name));
   }
-  return names;
+  return { names, confirmed };
 }
 
 const escapeActionPattern = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -250,7 +283,7 @@ function guardedReceiver(code, { index, variable }) {
   return /(?:^|[\r\n])\s*(this\.[\w$]+)\s*=\s*(?:[\w$.]+\s*\?[^;]{0,256}:\s*)?$/.exec(before)?.[1];
 }
 
-function typeOnlyArgument(snapshot, offset, names) {
+function typeOnlyArgument(snapshot, offset) {
   const { code, source } = snapshot;
   const brace = /^\s*\{/.exec(code.slice(offset, offset + ACTION_EXPRESSION_LIMIT));
   if (!brace) return false;
@@ -262,7 +295,9 @@ function typeOnlyArgument(snapshot, offset, names) {
   const raw = source.slice(start, end);
   if (/['"]action['"]\s*:/.test(raw)) return false;
   const type = /^\{\s*type\s*:\s*(['"])([a-z0-9_]{1,64})\1\s*[,}]/.exec(raw)?.[2];
-  return names.has(type);
+  const key = /[,\s]\bactionGuard\s*:\s*/.exec(object);
+  const absent = key && /^(?:undefined|null|false)\s*[,}]/.test(object.slice(key.index + key[0].length));
+  return type && { type, guarded: Boolean(key) && !absent };
 }
 
 function localPayloadBuilder(code, offset, callIndex) {
@@ -280,7 +315,7 @@ function localPayloadBuilder(code, offset, callIndex) {
   return assignment[1];
 }
 
-function missingSerializedAction(code, method) {
+function missingSerializedAction({ code, source }, method) {
   if (!method) return;
   const pattern = new RegExp("^[ \\t]*(?:(?:private|public|protected|async)\\s+)*" +
     escapeActionPattern(method) + "\\s*\\(", "gm");
@@ -289,50 +324,109 @@ function missingSerializedAction(code, method) {
   const body = callableBody(code, match.index + match[0].length - 1);
   if (!body || body.end - body.start > ACTION_EXPRESSION_LIMIT) return;
   const contents = code.slice(body.start, body.end);
-  const payload = /\bconst\s+([\w$]+)(?:\s*:[^=;\r\n]+)?\s*=\s*\{\s*type\s*:/.exec(contents)?.[1];
-  if (!payload) return;
-  const escaped = escapeActionPattern(payload);
+  const declaration = /\bconst\s+([\w$]+)(?:\s*:[^=;\r\n]+)?\s*=\s*\{\s*type\s*:/.exec(contents);
+  if (!declaration) return;
+  const brace = body.start + declaration.index + declaration[0].lastIndexOf("{");
+  const end = matchingEnd(code, brace, body.end);
+  if (end < 0) return;
+  const object = code.slice(brace, end);
+  const escaped = escapeActionPattern(declaration[1]);
   const returnsPayload = new RegExp("\\breturn\\s+" + escaped + "\\s*[;}\\r\\n]").test(contents);
-  const uncertain = /\baction\s*:|\.\.\./.test(contents) ||
+  const uncertain = /,\s*action\s*[:,}]|\.\.\.|\[/.test(object) || /['"]action['"]\s*:/.test(source.slice(brace, end)) ||
     new RegExp("\\b" + escaped + "\\s*(?:\\.\\s*action\\b|\\[)|[(,]\\s*" + escaped + "\\s*[,)]").test(contents);
   if (!returnsPayload || uncertain) return;
   const guard = new RegExp("\\b" + escaped + "\\s*\\.\\s*actionGuard\\s*=(?!=)").exec(contents);
-  if (guard) return body.start + guard.index;
+  if (guard) {
+    const index = body.start + guard.index;
+    if (!disabledAt(code, index)) return index;
+  }
 }
 
-function guardedActionFinding(snapshot, construction, names) {
+function guardedSelection(snapshot, offset, method, hasDeclaredGuardSet) {
+  const { code } = snapshot;
+  const before = code.slice(Math.max(0, offset - ACTION_EXPRESSION_LIMIT), offset);
+  const selection = /\bconst\s+([\w$]+)\s*=\s*([\w$]+)\.has\(\s*([\w$]+)\.type\s*\)/.exec(before);
+  if (!selection || !hasDeclaredGuardSet(snapshot, selection[2])) return false;
+  const [, condition, , intent] = selection.map(escapeActionPattern);
+  const guard = new RegExp("\\bconst\\s+([\\w$]+)\\s*=\\s*" + condition + "\\s*\\?").exec(before)?.[1];
+  if (!guard) return false;
+  return new RegExp("\\bthis\\." + escapeActionPattern(method) + "\\(\\s*" + intent + "\\s*,\\s*" +
+    escapeActionPattern(guard) + "\\s*\\)").test(before + code.slice(offset, offset + 256));
+}
+
+function stableGuardedReceiver(code, receiver, construction) {
+  if (construction.variable) return code.startsWith("const", construction.index);
+  const assignments = new RegExp("(?<![\\w$.])" + escapeActionPattern(receiver) + "\\s*=(?!=)\\s*", "g");
+  const prior = Math.max(0, construction.index - 384);
+  let found = false;
+  for (const match of code.matchAll(assignments)) {
+    const end = match.index + match[0].length;
+    if (/^null\s*;/.test(code.slice(end, end + 32))) continue;
+    if (found || match.index < prior || end > construction.index) return false;
+    found = true;
+  }
+  return found;
+}
+
+function guardedActionFinding(snapshot, construction, { names, confirmed }, hasDeclaredGuardSet) {
   const { code } = snapshot;
   const receiver = guardedReceiver(code, construction);
-  if (!receiver) return;
+  if (!receiver || disabledAt(code, construction.index)) return;
+  const stable = stableGuardedReceiver(code, receiver, construction);
   const send = new RegExp("(?<![\\w$.])" + escapeActionPattern(receiver) + "\\s*\\??\\.\\s*sendAction\\s*\\(", "g");
   send.lastIndex = construction.index;
   let examined = 0;
+  let advisory;
   for (const call of code.matchAll(send)) {
-    if (examined++ === 32) return;
+    if (examined++ === 32) break;
+    if (disabledAt(code, call.index)) continue;
     const offset = call.index + call[0].length;
-    if (typeOnlyArgument(snapshot, offset, names)) return call.index;
-    const missing = missingSerializedAction(code, localPayloadBuilder(code, offset, call.index));
-    if (missing !== undefined) return missing;
+    const typed = typeOnlyArgument(snapshot, offset);
+    if (typed && names.has(typed.type)) {
+      if (stable && typed.guarded && confirmed.has(typed.type)) return { index: call.index, required: true };
+      advisory ??= { index: call.index };
+    }
+    const method = localPayloadBuilder(code, offset, call.index);
+    const missing = missingSerializedAction(snapshot, method);
+    if (missing === undefined) continue;
+    if (stable && guardedSelection(snapshot, offset, method, hasDeclaredGuardSet)) return { index: missing, required: true };
+    advisory ??= { index: missing };
   }
+  return advisory;
 }
 
-function inspectGuardedActionSource(snapshots, fixes) {
-  const names = declaredGuardedActions(snapshots);
-  if (!names.size) return;
-  for (const snapshot of snapshots) {
-    if (fixes.length >= MAX_FINDINGS) return;
-    for (const construction of sdkConstructions(snapshot)) {
-      if (construction.sdk !== "RoomClient") continue;
-      const index = guardedActionFinding(snapshot, construction, names);
-      if (index === undefined) continue;
-      fixes.push({
-        kind: "warning", code: GUARDED_ACTION_REVIEW, file: snapshot.file, line: lineAt(snapshot.source, index),
-        field: "data.action", reason: "This RoomClient appears to send guarded data with a game-owned type but no platform action field.",
-        action: "Check the declared guarded intent sends data.action and the original data.actionGuard. Preserve the game's type and existing checks. Use createGameplayAction when adopting a compatible gameplay profile. Leave unrelated requests on their existing paths, and verify the sent data and server outcome in an offline scenario.",
-      });
-      break;
-    }
+function guardedFileFinding(snapshot, actions, hasDeclaredGuardSet) {
+  let advisory;
+  for (const construction of sdkConstructions(snapshot)) {
+    if (construction.sdk !== "RoomClient") continue;
+    const finding = guardedActionFinding(snapshot, construction, actions, hasDeclaredGuardSet);
+    if (finding?.required) return finding;
+    advisory ??= finding;
   }
+  return advisory;
+}
+
+function inspectGuardedActionSource(snapshots, report, fixes) {
+  const actions = declaredGuardedActions(snapshots);
+  if (!actions.names.size) return;
+  const hasDeclaredGuardSet = createGuardSetReview(snapshots, actions.confirmed);
+  let firstRequired;
+  for (const snapshot of snapshots) {
+    const finding = guardedFileFinding(snapshot, actions, hasDeclaredGuardSet);
+    if (!finding) continue;
+    const fix = {
+      kind: "warning", code: GUARDED_ACTION_REVIEW, file: snapshot.file,
+      line: lineAt(snapshot.source, finding.index), field: "data.action",
+      reason: "This RoomClient appears to send guarded data with a game-owned type but no platform action field.",
+      action: "Send data.action for the actual declared intent with the original data.actionGuard. Preserve the game's type and checks. Use createGameplayAction when adopting a compatible profile. Leave unrelated requests on their existing paths. Offline, assert the current-tick action applies, a stale-state Guard is rejected without effects, and the result matches the action ID. Commit and rerun the same preflight command.",
+    };
+    if (finding.required) firstRequired ??= fix;
+    if (fixes.length < MAX_FINDINGS) fixes.push(fix);
+  }
+  if (!firstRequired) return;
+  if (!fixes.includes(firstRequired)) fixes.splice(MAX_FINDINGS - 1, 1, firstRequired);
+  const message = `${firstRequired.file}:${firstRequired.line} has static evidence of a declared guarded action sent without data.action. Verify the repaired payload and authoritative outcome with an offline test.`;
+  (report.checks ??= []).push({ stage: "config", status: "UNVERIFIED", code: GUARDED_ACTION_GATE, message });
 }
 
 export function inspectSource(root, plan, report, targetObservationProtocol) {
@@ -348,7 +442,7 @@ export function inspectSource(root, plan, report, targetObservationProtocol) {
   const follow = createLinks(snapshots);
   const fixes = [];
   inspectObservation(snapshots, targetObservationProtocol, report, fixes);
-  if (plan?.backend) inspectGuardedActionSource(snapshots, fixes);
+  if (plan?.backend) inspectGuardedActionSource(snapshots, report, fixes);
   for (const { snapshot, index, code, reason, action } of roomLifecycleReview(snapshots)) {
     if (fixes.length >= MAX_FINDINGS) break;
     fixes.push({ kind: "warning", code, file: snapshot.file, line: lineAt(snapshot.source, index), reason, action });

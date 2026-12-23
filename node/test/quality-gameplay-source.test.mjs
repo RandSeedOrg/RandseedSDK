@@ -10,7 +10,7 @@ const declared = 'export const manifest = { guardedHumanActions: ["move", "join_
 const client = 'import { RoomClient as Client } from "@randseed/game-sdk";\n'
   + "const room = new Client({ observationProtocol: 2 });\n";
 
-function scan(t, source, server = declared, backend = true) {
+function scan(t, source, server = declared, backend = true, required = false) {
   const root = mkdtempSync(join(tmpdir(), "randseed-gameplay-source-"));
   t.after(() => rmSync(root, { force: true, recursive: true }));
   for (const [file, value] of [["src/browser/room.ts", source], ["server/manifest.ts", server]]) {
@@ -20,12 +20,13 @@ function scan(t, source, server = declared, backend = true) {
   }
   const report = { checks: [], fixes: [] };
   inspectSource(root, { backend: backend ? {} : null }, report);
-  assert.ok(report.checks.every(check => check.status === "PASS"));
+  assert.deepEqual(report.checks.map(check => [check.code, check.status]),
+    required ? [["ROOM_GUARDED_ACTION_UNVERIFIED", "UNVERIFIED"]] : []);
   return report.fixes.filter(fix => fix.code === code);
 }
 
 test("a declared guarded action sent as type only gets path, line and repair guidance", t => {
-  const [fix] = scan(t, client + 'room.sendAction({ type: "move", actionGuard: guard });');
+  const [fix] = scan(t, client + 'room.sendAction({ type: "move", actionGuard: guard });', declared, true, true);
   assert.equal(fix.kind, "warning");
   assert.equal(fix.file, "src/browser/room.ts");
   assert.equal(fix.line, 3);
