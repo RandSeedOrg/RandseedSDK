@@ -41,9 +41,11 @@ export function bindRecovery() {
   };
 }`;
 const server = [
-  snapshot("server/manifest.ts", `import { guarded as selected } from "./guard-list.ts";
+  snapshot("server/manifest.ts", `import { guarded as selected } from "./guard-barrel.ts";
 export const manifest = { guardedHumanActions: [...selected] };`),
-  snapshot("server/guard-list.ts", 'export const guarded = ["purchase"] as const;'),
+  snapshot("server/guard-barrel.ts", 'import { guarded } from "./bound-list";\nexport { guarded };'),
+  snapshot("server/bound-list.ts", 'import { required as guarded } from "./guard-list.ts";\nexport { guarded };'),
+  snapshot("server/guard-list.ts", 'export const required = ["purchase"] as const;'),
 ];
 
 function walletFindings(driver = wallet, production = server) {
@@ -84,6 +86,7 @@ test("retains a finding when a fallback masks an exception or uses a result with
   const unkeyed = wallet.replace('(result.actionResults || []).find(row => row.actionId === request.id)', 'result.actionResults?.[0]')
     .replace(' ?? "rejected"', "");
   assert.ok(walletFindings(unkeyed).some(item => item.code === RECEIPT));
+  assert.ok(!walletFindings(bad.replace("transport.sendAction", "storage.refresh")).some(item => item.code === RECEIPT));
 });
 
 test("distinguishes driver-owned client options and send counts from an injected transport boundary", () => {
@@ -105,6 +108,21 @@ export function driver() {
     scenarioSnapshots: [entry, snapshot("test/randseed/driver.mjs", source, [MULTI])], serverSource: () => false,
   });
   assert.deepEqual(scan(wire).map(item => item.code), [CLIENT]);
+  assert.deepEqual(scan(wire + "\nfunction unrelated() { otherClient.sendAction(intent); }").map(item => item.code), [CLIENT]);
   assert.deepEqual(scan(wire.replace("sent += 1", "return currentClient.sendAction(intent)")), []);
   assert.deepEqual(scan(wire.replace("{ observationProtocol: 2 }", "transport.effectiveOptions()")), []);
+});
+
+test("checks a directly selected slow-io scenario without a supplied helper", () => {
+  const source = `
+export default async function exercise(context) {
+  const result = await currentClient.sendAction(intent);
+  return { status: result?.status ?? "rejected" };
+}`;
+  const scan = (body, file = "test/randseed/slow-io.test.mjs") => scenarioEvidenceCoverage([], {
+    scenarioSnapshots: [snapshot(file, body, ["slow-io"])], serverSource: () => false,
+  });
+  assert.deepEqual(scan(source).map(item => item.code), [RECEIPT]);
+  assert.deepEqual(scan(source.replace('?? "rejected"', '?? "unresolved"')), []);
+  assert.deepEqual(scan(source, "test/randseed/unrelated.mjs"), []);
 });

@@ -1,5 +1,5 @@
 import { boundedMatches, exactSymbol, outcomeImports, relativeOutcomeModule } from "./quality-result-source.mjs";
-import { callableBody, matchingEnd } from "./quality-room-source.mjs";
+import { callableBody, matchingEnd, withoutNestedFunctions } from "./quality-room-source.mjs";
 
 const RECEIPT = "SOURCE_ROOM_SCENARIO_RECEIPT_UNVERIFIED";
 const GUARD = "SOURCE_ROOM_SCENARIO_GUARD_UNVERIFIED";
@@ -52,14 +52,11 @@ function driverBindings(snapshot, modules) {
   for (const helper of imports.filter(item => HELPERS.has(item.imported))) {
     for (const args of callArguments(snapshot, helper.local)) {
       const words = new Set(args.match(/[\w$]+/g));
-      const driversInCall = imports.filter(item => item !== helper && words.has(item.local)
-        && !HELPERS.has(item.imported));
       const kind = HELPERS.get(helper.imported);
-      drivers.push({ kind, snapshot });
-      for (const binding of driversInCall) {
-        const target = relativeOutcomeModule(snapshot, binding.specifier, modules);
-        if (target && [...target.scenarios].some(id => snapshot.scenarios.has(id))) drivers.push({ kind, snapshot: target });
-      }
+      const linked = imports.filter(item => !HELPERS.has(item.imported) && words.has(item.local))
+        .map(binding => relativeOutcomeModule(snapshot, binding.specifier, modules))
+        .filter(target => target && [...target.scenarios].some(id => snapshot.scenarios.has(id)));
+      drivers.push(...[snapshot, ...linked].map(item => ({ kind, snapshot: item })));
     }
   }
   return drivers;
@@ -76,11 +73,12 @@ function receiptGap({ code, source }) {
     const outcome = /\bstatus\s*:\s*[\w$]+\s*\??\.\s*status/.test(tail);
     if (unkeyed && outcome && !/\bactionId\b/.test(tail)) return match.index;
   }
-  const maskedError = /\bcatch\s*(?:\([^)]{0,120}\))?\s*\{\s*return\s*\{\s*status\s*:/g;
-  if (!/\.\s*(?:tick|sendAction)\s*\(/.test(code)) return;
-  for (const match of boundedMatches(code, maskedError)) {
-    const offset = match.index + match[0].length;
-    if (/^\s*(['"])(?:rejected|applied)\1/.test(source.slice(offset, offset + 80))) return match.index;
+  for (const attempt of boundedMatches(code, /\btry\s*\{/g)) {
+    const open = attempt.index + attempt[0].length - 1;
+    const end = matchingEnd(code, open, Math.min(code.length, open + 1024));
+    if (end < 0 || !/\bawait\s+[\w$]+\s*\.\s*(?:tick|sendAction)\s*\(/.test(withoutNestedFunctions(code.slice(open, end)))) continue;
+    const handler = /^\s*catch\s*(?:\([^)]{0,120}\))?\s*\{\s*return\s*\{\s*status\s*:/.exec(code.slice(end, end + 240));
+    if (handler && /^\s*(['"])(?:rejected|applied)\1/.test(source.slice(end + handler[0].length, end + 320))) return end;
   }
 }
 
@@ -98,22 +96,34 @@ function guardGap({ code, source }, declared) {
   }
 }
 
+function arrayContents(snapshot, start) {
+  const end = matchingEnd(snapshot.code, start, Math.min(snapshot.code.length, start + 2048));
+  return end > start ? snapshot.source.slice(start + 1, end - 1) : "";
+}
+
+function guardArray(snapshot, name, modules) {
+  for (let hop = 0; snapshot && hop < 4; hop += 1) {
+    const symbol = exactSymbol(name);
+    const list = new RegExp((hop ? "\\bexport\\s+" : "\\b") + "const\\s+" + symbol + "\\s*=\\s*\\[").exec(snapshot.code);
+    if (list) return arrayContents(snapshot, list.index + list[0].length - 1);
+    if (hop && !new RegExp("\\bexport\\s*\\{[^{}]{0,1400}(?<![\\w$])" + symbol + "(?![\\w$])[^{}]{0,1400}\\}").test(snapshot.code)) break;
+    const binding = [...outcomeImports(snapshot)].find(item => item.local === name);
+    snapshot = binding && relativeOutcomeModule(snapshot, binding.specifier, modules);
+    name = binding?.imported;
+  }
+  return "";
+}
+
 function knownGuards(snapshots, { gameplay, serverSource }) {
   const declared = new Set(gameplay?.gameplayMode === "state-based" ? gameplay.actions : gameplay?.actions?.["state-based"]);
   const modules = new Map(snapshots.map(snapshot => [snapshot.file, snapshot]));
-  for (const snapshot of snapshots) {
-    if (!serverSource(snapshot.file)) continue;
-    const manifest = /\bguardedHumanActions\s*:\s*\[\s*\.\.\.\s*([\w$]+)/.exec(snapshot.code);
-    const binding = manifest && [...outcomeImports(snapshot)].find(item => item.local === manifest[1]);
-    const target = binding && relativeOutcomeModule(snapshot, binding.specifier, modules);
-    const pattern = binding && new RegExp("\\bconst\\s+" + exactSymbol(binding.imported) + "\\s*=\\s*\\[");
-    const list = target && pattern.exec(target.code);
-    if (!list) continue;
-    const start = list.index + list[0].length - 1;
-    const end = matchingEnd(target.code, start, Math.min(target.code.length, start + 2048));
-    const values = end > start ? target.source.slice(start + 1, end - 1).split(",").map(item => item.trim()).filter(Boolean) : [];
-    for (const item of values) {
-      const name = /^(['"])([a-z0-9_]{1,64})\1$/.exec(item)?.[2];
+  for (const snapshot of snapshots.filter(item => serverSource(item.file))) {
+    const manifest = /\bguardedHumanActions\s*:\s*\[(?:\s*\.\.\.\s*([\w$]+))?/.exec(snapshot.code);
+    if (!manifest) continue;
+    const start = manifest.index + manifest[0].indexOf("[");
+    const list = manifest[1] ? guardArray(snapshot, manifest[1], modules) : arrayContents(snapshot, start);
+    for (const item of list.split(",")) {
+      const name = /^(['"])([a-z0-9_]{1,64})\1$/.exec(item.trim())?.[2];
       if (name) declared.add(name);
     }
   }
@@ -134,13 +144,13 @@ function recoveryGap(snapshot, modules) {
 
 function clientGap({ code }) {
   const options = /\b[\w$]+\s*=\s*\{[^{}]{0,400}\bobservationProtocol\s*:\s*[12]\b/.test(code);
-  if (!options || /\b(?:new\s+RoomClient|sendAction\s*\()/.test(code)) return;
+  if (!options) return;
   const attempt = /\battemptAction\s*\(/.exec(code);
   const block = attempt && callableBody(code, attempt.index + attempt[0].length - 1);
   if (!block) return;
   const body = code.slice(block.start, block.end);
   const sent = /\b([\w$]+)\s*(?:\+\+|\+=\s*1\b)/.exec(body);
-  if (!sent) return;
+  if (!sent || /\bsendAction\s*\(/.test(body)) return;
   const observed = new RegExp("\\bactions\\s*(?:[:,}])\\s*" + (sent[1] === "actions" ? "" : exactSymbol(sent[1])));
   if (observed.test(code.slice(block.end))) return block.start + sent.index;
 }
@@ -151,11 +161,14 @@ export function scenarioEvidenceCoverage(snapshots, context) {
   const declared = knownGuards(snapshots, context);
   const seen = new Set();
   const findings = [];
-  for (const linked of [...modules.values()].flatMap(snapshot => driverBindings(snapshot, modules))) {
+  const drivers = [...modules.values()].flatMap(snapshot => driverBindings(snapshot, modules));
+  const entries = [...modules.values()].filter(snapshot => [...snapshot.scenarios]
+    .some(id => snapshot.file === "test/randseed/" + id + ".test.mjs"));
+  for (const linked of [...drivers, ...entries.map(snapshot => ({ kind: "direct", snapshot }))]) {
     const { snapshot, kind } = linked;
-    const candidates = kind === "client" ? [[CLIENT, clientGap(snapshot)]] : [
-      [RECEIPT, receiptGap(snapshot)], [GUARD, guardGap(snapshot, declared)], [RECOVERY, recoveryGap(snapshot, modules)],
-    ];
+    const candidates = [[RECEIPT, receiptGap(snapshot)]];
+    if (kind === "client") candidates.push([CLIENT, clientGap(snapshot)]);
+    if (kind === "wallet") candidates.push([GUARD, guardGap(snapshot, declared)], [RECOVERY, recoveryGap(snapshot, modules)]);
     for (const [code, index] of candidates) {
       const key = code + "|" + snapshot.file;
       if (index === undefined || seen.has(key)) continue;
