@@ -5,6 +5,7 @@ import { checkFrontend, checkOpenRoomFrontend, checkPackage } from "./deploy-art
 import { configFixes } from "./deploy-fixes.mjs";
 import { inspectPlan } from "./deploy-plan.mjs";
 import { runBuild, withSnapshot } from "./deploy-run.mjs";
+import { inspectGameplay, reportGameplay } from "./quality-gameplay.mjs";
 import { adviseUnverifiedRoom } from "./quality-guidance.mjs";
 import { inspectQuality, qualityCheck, scenarioReady } from "./quality-plan.mjs";
 import { inspectRoom } from "./quality-room.mjs";
@@ -31,6 +32,10 @@ export a default function and use its supplied assert context to pass.
 Select room for a synthetic local Room probe of a compatible Node package
 with built SDK validators. Select sdk to require pins matching the selected
 npm v2 or v3 lock. Use trusted tests, synthetic data, and offline fixtures.
+If randseed.gameplay.json is present, bind the clock scenario to the actual
+manifest and action data. Read-only checks leave this local evidence unverified.
+Both modes require evidence when source links a declared guarded action to a
+payload missing data.action, or a pending write wait to an authoritative read.
 Verify the target host separately.
   --read-only  Inspect current files without installing dependencies or running game code.
   --build      Alias for the default build mode.
@@ -156,10 +161,12 @@ function inspectGame(root, report) {
   const staticDir = inspectWorkflow(root, report.checks);
   const plan = inspectPlan(root, report.checks, staticDir);
   const quality = inspectQuality(root, report);
+  const gameplay = inspectGameplay(root, report);
+  if (quality && gameplay) quality.gameplay = gameplay;
   inspectSource(root, plan, report, quality?.targetObservationProtocol);
   inspectSdk(root, plan, quality, report);
   inspectCoverage(quality, report);
-  return { plan, quality };
+  return { plan, quality, gameplay };
 }
 
 function recordSkipped(checks, stages, message) {
@@ -226,8 +233,14 @@ function finishQuality(root, quality, report) {
   }
 }
 
+function finishGameplay(gameplay, report) {
+  if (gameplay && !report.checks.some(check => check.stage === "quality" && check.group === "gameplay")) {
+    reportGameplay(report, "missing");
+  }
+}
+
 function inspectAndBuild(root, report) {
-  const { plan, quality } = inspectGame(root, report);
+  const { plan, quality, gameplay } = inspectGame(root, report);
   const mixedLocks = configFixes(root, plan, []).find(fix => fix.code === "MIXED_LOCKFILES");
   buildArtifacts(root, plan, report);
   // An npm fallback may generate a lockfile in the disposable build directory.
@@ -236,6 +249,7 @@ function inspectAndBuild(root, report) {
   if (mixedLocks) report.fixes.push(mixedLocks);
   inspectRoom(root, plan, quality, report);
   finishQuality(root, quality, report);
+  finishGameplay(gameplay, report);
   adviseUnverifiedRoom(plan, report);
 }
 
@@ -271,7 +285,7 @@ function main(args) {
   const root = process.cwd();
   if (options.scope === "build") buildSnapshot(root, report);
   else {
-    const { plan, quality } = inspectGame(root, report);
+    const { plan, quality, gameplay } = inspectGame(root, report);
     report.fixes.push(...configFixes(root, plan, report.checks));
     if (needsOpenRoomCheck(plan, report.checks)) {
       report.fixes.push({ kind: "warning", code: "ROOM_MEMBERSHIP_TRANSPORT_BUILD_REQUIRED",
@@ -280,6 +294,7 @@ function main(args) {
     }
     inspectRoom(root, plan, quality, report);
     finishQuality(root, quality, report);
+    finishGameplay(gameplay, report);
     adviseUnverifiedRoom(plan, report);
   }
   printReport(report, options.json);

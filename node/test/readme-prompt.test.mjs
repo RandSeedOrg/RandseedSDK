@@ -12,6 +12,7 @@ const docPaths = [
   "docs/sdk-interface-levels.md",
   "protocol/room-preflight.md",
   "protocol/quality/README.md",
+  "protocol/gameplay.md",
 ];
 const browserDocs = "https://registry.npmjs.org/@randseed%2fgame-sdk";
 const gitInstall = 'npm install --save-exact "git+https://github.com/RandSeedOrg/RandseedSDK.git#${sdk_sha}"';
@@ -39,10 +40,37 @@ test("the README prompt carries its instructions and docs when copied", () => {
   assert.match(prompt, /\brelease\b/i);
 });
 
+test("the README prompt selects gameplay profiles with verified prerequisites", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /Optionally declare randseed\.gameplay\.json.*state-based if a late action stays valid while game state and deadlines allow it, real-time if input must match the current tick, or hybrid for both/);
+  assert.match(prompt, /Verify compatible releases, the reviewed Server SDK helpers, and target host/);
+  assert.match(prompt, /first candidates are browser SDK 0\.18\.0 and CLI 0\.2\.0.*Mark missing support UNVERIFIED/);
+  assert.match(prompt, /Use createGameplayAction on selected inputs/);
+  assert.match(prompt, /data\.action against dispatch and the state-based data\.actionGuard against the authoritative guard even at the current tick/);
+  assert.match(prompt, /Test clocks and receipts with game-bound tests/);
+  assert.match(prompt, /Migrate only selected gameplay actions\. Preserve unrelated claim, purchase, and fulfillment routes, identifiers, guards, and receipts/);
+  assert.match(prompt, /Review existing guarded manifest policies before changing admission/);
+  assert.match(prompt, /preserve its type and guard and send data\.action.*installed SDK and existing manifest/);
+});
+
+test("the gameplay clock example uses counted scenario assertions", () => {
+  const guide = readFileSync(new URL("protocol/gameplay.md", repository), "utf8");
+  const example = guide.match(/^```js\r?\n(import \{ runGameClockScenario \}[\s\S]*?)^```$/m);
+  assert.ok(example, "Missing the documented clock scenario");
+  const countedMethods = new Set(["ok", "equal", "deepEqual"]);
+  const calls = [...example[1].matchAll(/\bassert\.(\w+)\s*\(/g)];
+  assert.ok(calls.length, "The scenario needs counted assertions");
+  for (const [, method] of calls) {
+    assert.ok(countedMethods.has(method), `The scenario worker does not provide assert.${method}`);
+  }
+});
+
 test("the README requires Room evidence and links the Guard v2 checks", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
   assert.match(prompt, /connected status and an authoritative snapshot after joining or reconnecting/);
-  assert.match(prompt, /Discard old connection events, verify matching applied action receipts/);
+  assert.match(prompt, /Discard old connection events and scope private views to each seat/);
+  assert.match(prompt, /HTTP 202 queues input\. Mark completion only after a matching applied receipt/);
+  assert.match(prompt, /Clear pending on rejection or timeout, retain the action ID for reconciliation, and never blindly replay unresolved writes/);
   assert.match(prompt, /Use serverTimeMs to expire phases before validation/);
   assert.match(prompt, /Enable Guard v2 only when needed and verified on the deployed Play Worker and installed Server SDK/);
   const guide = readFileSync(new URL("protocol/sdk-integration-self-check-prompt.md", repository), "utf8");
@@ -52,6 +80,17 @@ test("the README requires Room evidence and links the Guard v2 checks", () => {
   assert.match(guard, /Server SDK.*guardedHumanActionsVersion: 2.*serverTimeMs.*live and replay/);
   assert.match(guard, /Play Worker.*older-tick admission.*deployed Worker and installed Server SDK compatibility/);
   assert.match(guard, /Game server.*original guard.*before mutation.*no side effects/);
+});
+
+test("the wallet prompt and guide require authoritative recovery with original operation identity", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /Wallet-dependent actions require verified authoritative balance/);
+  assert.match(prompt, /stale or exhausted reads during pending writes.*net-zero batch cleanup.*unrelated actions/);
+  const guide = readFileSync(new URL("protocol/quality/README.md", repository), "utf8").replace(/\s+/g, " ");
+  assert.match(guide, /Reconcile an unknown outcome with the original operation identity/);
+  assert.match(guide, /Exercise authoritative rejection even if the UI disables the action/);
+  assert.match(guide, /verifyWalletRecovery\(context, createWalletDriver\(\)\)/);
+  assert.match(guide, /A revision-only write does not count as a balance change/);
 });
 
 test("Room startup guidance uses an explicit entry policy and target protocol", () => {
@@ -123,7 +162,8 @@ test("the copyable prompt preserves the game's scope and evidence boundaries", (
 
 test("the Room observation guide requires action before accepting local evidence", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
-  assert.match(prompt, /Review all warnings\. Room observation UNVERIFIED blocks acceptance\. Address the source fix and rerun/);
+  assert.match(prompt, /A required source or Room observation check can stay UNVERIFIED even when selected tests pass\. That blocks acceptance/);
+  assert.match(prompt, /Fix the reported source, add game-bound assertions, commit, and rerun the same preflight/);
   const quality = readFileSync(new URL("protocol/quality/README.md", repository), "utf8").replace(/\s+/g, " ");
   assert.match(quality, /Both build and read-only mode report declared target evidence/);
   assert.match(quality, /ROOM_OBSERVATION_TARGET_UNVERIFIED` \| `UNVERIFIED` and exit 2 if no check fails/);
@@ -271,4 +311,19 @@ test("the README keeps one visible copy action and its established links", () =>
     "integrate-a-randseed-game-with-ai", "deployment-preflight", "run-the-cli-from-the-game-root"]) {
     assert.ok(opening.includes(`id="${alias}"`));
   }
+});
+
+test("the human gameplay chooser follows the prompt and the SDK capability table", () => {
+  const readme = readFileSync(new URL("README.md", repository), "utf8");
+  const heading = "### Choose a gameplay mode";
+  const [capabilities, requirements] = readme.split("\n## What your game needs\n");
+  const [prompt, summary] = capabilities.split("\n## What the SDKs let you build\n");
+  assert.ok(requirements);
+  assert.ok(prompt.trimEnd().endsWith("```"));
+  assert.doesNotMatch(prompt, /### Choose a gameplay mode/);
+  const [table, chooser] = summary.split(heading);
+  assert.match(table, /\| \*\*Room services and purchases\*\* \|[^\n]+\|\n\n$/);
+  assert.deepEqual([...chooser.matchAll(/^\| `(state-based|real-time|hybrid)` \|/gm)].map(match => match[1]),
+    ["state-based", "real-time", "hybrid"]);
+  assert.match(chooser, /\[gameplay mode guide\]\(\.\/protocol\/gameplay\.md#declare-the-mode-once\)/);
 });

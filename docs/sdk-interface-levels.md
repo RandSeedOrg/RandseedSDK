@@ -105,6 +105,23 @@ the host; browser game code uses the browser SDK.
 
 ## Public helpers and mode-specific services
 
+### Gameplay mode profiles
+
+See the [gameplay mode guide](../protocol/gameplay.md) for the three profiles
+and their action paths. Room membership, allocation, and Observation v2 use
+their existing settings.
+
+| Item | Level and when it applies | If omitted or invalid |
+| --- | --- | --- |
+| `randseed.gameplay.json` | **Optional**. Once selected, `gameplayMode` is **Required**. State-based and hybrid profiles require unique, explicitly declared action lists. Hybrid lists must be disjoint. Pure real-time allows any valid action name. | No file preserves the application's existing path. A malformed declaration fails preflight. |
+| Browser `createGameplayAction(config, name, fields, actionGuard?)` | **Optional** builder for a declared profile. Valid configuration, name, and unreserved fields are **Required** when called. The guard is **Required** for state-based actions and must be absent for real-time input. | Omission leaves envelope construction to the game. Invalid options, keys, names, or guards throw `TypeError`. The helper builds data only. |
+| Node `gameplayManifest(config)` and Rust `GameplayProfile::parse` / `guarded_human_actions_v2` | **Optional** manifest helpers. A valid declaration is **Required** when calling the parser or builder. Verify Guard v2 host support before advertising guarded names. Pure real-time contributes no guard fields. | Omission leaves manifest and admission behavior unchanged. Invalid configuration returns or throws `INVALID_MANIFEST`. |
+| Node `matchesGameplayAction` and Rust `GameplayProfile::matches_gameplay_action` | **Optional** helpers. Pass the actual dispatched name and incoming data. An independently computed guard is **Required** for state-based actions even at the current tick. Game rules and authorization still apply before effects. | Invalid or stale action data returns false. An invalid Node configuration throws `INVALID_MANIFEST`. Omission leaves validation to the game. |
+| CLI `gameplay.checkManifest(actual)` and `gameplay.checkAction(name, data, expectedGuard?)` | **Required** evidence in the selected `clock` scenario for a declared profile. Use the complete game manifest and capture each declared action, or one valid input for pure real-time. Include counted assertions bound to the game. | Missing evidence leaves verification incomplete. A mismatch fails the check. Passing covers the exercised local contract. |
+| CLI `preflight` and `preflight --read-only` source evidence | **Required** for recognized JS/TS paths where a guarded Room send omits `data.action` or a bounded pending-write wait can lead directly to a trusted stale read. The checks apply without `randseed.gameplay.json`. | Inspect the reported file and line, repair the source, and rerun. A required finding exits 2 with `UNVERIFIED` if no check fails. An asserted failure exits 1. |
+
+### Additional services
+
 | Export family | Level and when it applies | If omitted or incompatible |
 | --- | --- | --- |
 | Seed helpers and RNG | **Required** when authoritative rules use randomness. Use the supplied `options.randomSeed`, seed derivation and `ChaCha20Rng`; preserve deterministic state/cursor. `Mulberry32` is available for legacy contracts. | Replaying the same inputs can produce different outcomes. |
@@ -177,6 +194,8 @@ Use business idempotency for irreversible operations.
 | Callback context `capabilities` | **Optional** to consume. The runner supplies the plan's declared names. | Tests that do not use it still need to exercise the actual game behavior. |
 | Callback context `skip()` | **Optional** to call when a scenario cannot run. | Calling it leaves required evidence `UNVERIFIED`. An ordinary return still needs counted assertions to pass. |
 | Supplied quality sample and `kit.mjs` | **Optional** examples and test doubles. With selected scenarios, bind counted assertions to the actual game and substitute local fixtures for external dependencies. | Using the sample adapter leaves successful assertions `UNVERIFIED` with `QUALITY_SCENARIO_SAMPLE_ONLY`. Kit helpers are compatible with actual game tests. Assertion failures still fail. |
+| `verifyWalletRecovery(context, driver)` | **Optional** cold-start helper for a wallet that needs a fresh authoritative balance after recovery. Use a selected scenario and the runner's counted assertions. | Supply equivalent game-bound evidence when the wallet is required. Local results leave the target host unverified. |
+| Wallet recovery `driver.run(step)`, `driver.observe()` | **Required** when using the helper. Bind the declared steps and measured effects to actual game code with synthetic storage and request identities. | Missing or failed assertions cannot establish recovery. See the [wallet driver contract](../protocol/quality/README.md#verify-wallet-recovery-against-game-code). |
 
 From a game with the Git Server SDK installed, run
 `./node_modules/.bin/randseed preflight --help`. Before standalone CLI

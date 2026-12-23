@@ -1,7 +1,8 @@
 import strict from "node:assert/strict";
-import { writeSync } from "node:fs";
+import { readFileSync, writeSync } from "node:fs";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
+import { createGameplayEvidence } from "./quality-gameplay.mjs";
 
 const assertions = [strict.ok, strict.equal, strict.deepEqual];
 const names = ["ok", "equal", "deepEqual"];
@@ -32,13 +33,14 @@ async function loadScenario(path) {
   }
 }
 
-async function exercise(scenario, capabilities) {
+async function exercise(scenario, capabilities, gameplay) {
   const state = { count: 0, failed: false, skipped: false };
   await test("RandSeed quality scenario", async () => {
     try {
       await scenario({
         assert: countedAssertions(state),
         capabilities: Object.freeze(capabilities),
+        ...(gameplay ? { gameplay: gameplay.api } : {}),
         skip: () => { state.skipped = true; },
       });
     } catch {
@@ -51,8 +53,11 @@ async function exercise(scenario, capabilities) {
   return [globalThis[sampleAdapter] === true ? "sample" : "pass", state.count];
 }
 
-const [, , path, capabilities] = process.argv;
+const [, , path, capabilities, hasGameplay] = process.argv;
 globalThis[sampleAdapter] = false;
+const gameplay = hasGameplay === "gameplay" ? createGameplayEvidence(JSON.parse(readFileSync(0, "utf8"))) : null;
 const scenario = await loadScenario(path);
-const [outcome, count] = scenario ? await exercise(scenario, JSON.parse(capabilities)) : ["unloadable", 0];
-writeSync(RESULT_FD, `${outcome}:${count}\n`);
+const [outcome, count] = scenario ? await exercise(scenario, JSON.parse(capabilities), gameplay) : ["unloadable", 0];
+const evidence = gameplay?.result();
+const result = evidence === "passed" && outcome !== "pass" ? "missing" : evidence;
+writeSync(RESULT_FD, `${outcome}:${count}${result ? `:${result}` : ""}\n`);

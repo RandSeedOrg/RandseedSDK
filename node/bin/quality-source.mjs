@@ -1,11 +1,13 @@
 import { closeSync, constants, fstatSync, openSync, opendirSync, readSync } from "node:fs";
 import { join, posix } from "node:path";
-import { scanRoom } from "./quality-room-source.mjs";
+import { callableBody, matchingEnd, scanRoom } from "./quality-room-source.mjs";
 import { createLinks } from "./quality-source-links.mjs";
-import { roomProfileReview } from "./quality-profile-source.mjs";
+import { roomProfileReview, sdkConstructions } from "./quality-profile-source.mjs";
 import { roomObservationReview } from "./quality-room-connection.mjs";
 import { roomLifecycleReview } from "./quality-room-lifecycle.mjs";
 import { reviewRoomSource } from "./quality-review-source.mjs";
+import { createGuardSetReview } from "./quality-guarded-source.mjs";
+import { writeReadFinding } from "./quality-write-gate.mjs";
 
 const MAX_ENTRIES = 4_000;
 const MAX_DEPTH = 12;
@@ -15,6 +17,10 @@ const MAX_TOTAL_BYTES = 8 * 1024 * 1024;
 const MAX_LINE_LENGTH = 2_048;
 const MAX_FINDINGS = 40;
 const LINE_LIMIT = 500;
+const ACTION_EXPRESSION_LIMIT = 4_096;
+const GUARDED_ACTION_REVIEW = "SOURCE_ROOM_GUARDED_ACTION_REVIEW";
+const GUARDED_ACTION_GATE = "ROOM_GUARDED_ACTION_UNVERIFIED";
+const WRITE_READ_REVIEW = "SOURCE_ROOM_READ_BUDGET_REVIEW";
 const IGNORED_DIRS = new Set([
   "build", "dist", "out", "target", "coverage", "generated", "vendor", "vendors",
   "node_modules", "third_party", "third-party", "test", "tests", "__tests__",
@@ -47,6 +53,10 @@ const ADVICE = {
   SOURCE_ROOM_SETTLEMENT_REVIEW: [
     "This Room callback both produces result units and schedules settlement. A result event alone cannot verify that game records were written.",
     "In cold-start and slow-io, fail the write after the last tick, restart and retry from durable pending state. Assert the same match ID only settles once.",
+  ],
+  SOURCE_ROOM_READ_BUDGET_REVIEW: [
+    "This Room server path waits for a pending write before spending the remaining deadline on an authoritative data read.",
+    "Test an exhausted read, a stale result during a pending write, and a fresh read after write acknowledgment. Keep wallet-dependent actions gated until authoritative state is verified, preserve unrelated actions and original request identities, and never replay an uncertain result.",
   ],
   SOURCE_FILE_LENGTH: [
     "This source file exceeds the 500-line review threshold.",
@@ -150,10 +160,18 @@ function lineAt(source, index) {
   return source.slice(0, index).split(/\r\n|\r|\n/).length;
 }
 
+function serverSource(file, plan) {
+  const browserFile = /(?:^|\/)(?:ui|frontend|client|browser|components|pages)\/|\.[jt]sx$/i.test(file);
+  const serverFile = /(?:^|\/)(?:server|backend|room|rooms)(?:\/|\.[jt]s$)/i.test(file);
+  const gameModule = /(?:^|\/)(?:server|room|game)[^/]*\.[cm]?[jt]s$/i.test(file);
+  return !browserFile && (serverFile || (plan?.backend && gameModule));
+}
+
 function scanFile(snapshot, plan, fixes, follow) {
   const { file, source, code, lineCount } = snapshot;
   const add = (code, line, via) => {
     if (fixes.length >= MAX_FINDINGS) return;
+    if (code === WRITE_READ_REVIEW && fixes.some(fix => fix.code === code && fix.file === file && fix.line === line)) return;
     const [reason, action] = ADVICE[code];
     fixes.push({ kind: "warning", code, file, line, reason: via ? `${reason} See ${via}.` : reason, action });
   };
@@ -171,10 +189,7 @@ function scanFile(snapshot, plan, fixes, follow) {
   };
   const shell = SHELL.exec(code);
   if (shell) emit("SOURCE_SHELL_ESCAPE", shell.index);
-  const browserFile = /(?:^|\/)(?:ui|frontend|client|browser|components|pages)\/|\.[jt]sx$/i.test(file);
-  const serverFile = /(?:^|\/)(?:server|backend|room|rooms)(?:\/|\.[jt]s$)/i.test(file);
-  const gameModule = /(?:^|\/)(?:server|room|game)[^/]*\.[cm]?[jt]s$/i.test(file);
-  const server = !browserFile && (serverFile || (plan?.backend && gameModule));
+  const server = serverSource(file, plan);
   if (server) {
     scanRoom(code, emit, (block, out) => follow(file, block, out));
   }
@@ -219,6 +234,221 @@ function inspectObservation(snapshots, target, report, fixes) {
   reportObservation(report, fixes, target, counts);
 }
 
+function disabledAt(code, index) {
+  const base = Math.max(0, index - ACTION_EXPRESSION_LIMIT);
+  const before = code.slice(base, index);
+  for (const match of before.matchAll(/\bif\s*\(\s*(?:false|0)\s*\)\s*\{/g)) {
+    const brace = base + match.index + match[0].length - 1;
+    const end = matchingEnd(code, brace, Math.min(code.length, brace + ACTION_EXPRESSION_LIMIT));
+    if (end > index) return true;
+  }
+  return /(?:\bif\s*\(\s*(?:false|0)\s*\)\s*(?:await\s+|return\s+)?|(?:\bfalse|\b0)\s*&&\s*)$/.test(before);
+}
+
+function manifestList(code, index) {
+  const base = Math.max(0, index - ACTION_EXPRESSION_LIMIT);
+  const prefix = code.slice(base, index);
+  const candidates = /\b(?:return\s+|(?:export\s+)?const\s+([\w$]+)\s*(?::[^=;\r\n]+)?=\s*)\{/g;
+  for (const match of prefix.matchAll(candidates)) {
+    const brace = base + match.index + match[0].length - 1;
+    const end = matchingEnd(code, brace, Math.min(code.length, brace + ACTION_EXPRESSION_LIMIT));
+    if (end <= index || disabledAt(code, brace)) continue;
+    const braces = code.slice(brace + 1, index).match(/[{}]/g) ?? [];
+    if (braces.reduce((depth, item) => depth + (item === "{" ? 1 : -1), 0) !== 0) continue;
+    if (match[1] === "manifest" && /^export\s/.test(match[0])) return true;
+    const object = code.slice(brace, end);
+    if (/\b(?:minPlayers|maxPlayers)\s*:\s*\d+/.test(object) && /\btickRateHz\s*:\s*\d+/.test(object)) return true;
+  }
+  return false;
+}
+
+function declaredGuardedActions(snapshots) {
+  const names = new Set();
+  const confirmed = new Set();
+  for (const { code, source, file } of snapshots) {
+    if (!/(?:^|\/)(?:server|backend|rooms?)(?:\/|[._-])|manifest\.[cm]?[jt]s$/i.test(file)) continue;
+    const start = /\bguardedHumanActions\s*:\s*\[/.exec(code);
+    if (!start || disabledAt(code, start.index)) continue;
+    const bracket = start.index + start[0].length - 1;
+    const end = matchingEnd(code, bracket, Math.min(code.length, bracket + ACTION_EXPRESSION_LIMIT));
+    if (end < 0) continue;
+    const entries = source.slice(bracket + 1, end - 1).split(",").map(entry => entry.trim());
+    if (entries.at(-1) === "") entries.pop();
+    const literals = entries.map(entry => /^(['"])([a-z0-9_]{1,64})\1$/.exec(entry)?.[2]);
+    if (literals.length > 64 || !literals.every(Boolean)) continue;
+    literals.forEach(name => names.add(name));
+    if (manifestList(code, start.index)) literals.forEach(name => confirmed.add(name));
+  }
+  return { names, confirmed };
+}
+
+const escapeActionPattern = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function guardedReceiver(code, { index, variable }) {
+  if (variable) return variable;
+  const before = code.slice(Math.max(0, index - 384), index);
+  return /(?:^|[\r\n])\s*(this\.[\w$]+)\s*=\s*(?:[\w$.]+\s*\?[^;]{0,256}:\s*)?$/.exec(before)?.[1];
+}
+
+function typeOnlyArgument(snapshot, offset) {
+  const { code, source } = snapshot;
+  const brace = /^\s*\{/.exec(code.slice(offset, offset + ACTION_EXPRESSION_LIMIT));
+  if (!brace) return false;
+  const start = offset + brace[0].length - 1;
+  const end = matchingEnd(code, start, Math.min(code.length, start + ACTION_EXPRESSION_LIMIT));
+  if (end < 0) return false;
+  const object = code.slice(start, end);
+  if (/\baction\b|\.\.\.|[\[{]/.test(object.slice(1))) return false;
+  const raw = source.slice(start, end);
+  if (/['"]action['"]\s*:/.test(raw)) return false;
+  const type = /^\{\s*type\s*:\s*(['"])([a-z0-9_]{1,64})\1\s*[,}]/.exec(raw)?.[2];
+  const key = /[,\s]\bactionGuard\s*:\s*/.exec(object);
+  const absent = key && /^(?:undefined|null|false)\s*[,}]/.test(object.slice(key.index + key[0].length));
+  return type && { type, guarded: Boolean(key) && !absent };
+}
+
+function localPayloadBuilder(code, offset, callIndex) {
+  const argument = code.slice(offset, offset + ACTION_EXPRESSION_LIMIT);
+  const direct = /^\s*this\.([\w$]+)\s*\(/.exec(argument);
+  if (direct) return direct[1];
+  const local = /^\s*([\w$]+)\s*[,)]/.exec(argument)?.[1];
+  if (!local) return;
+  const escaped = escapeActionPattern(local);
+  const before = code.slice(Math.max(0, callIndex - ACTION_EXPRESSION_LIMIT), callIndex);
+  const assignment = new RegExp("\\bconst\\s+" + escaped + "\\s*=\\s*this\\.([\\w$]+)\\s*\\(").exec(before);
+  if (!assignment) return;
+  const between = before.slice(assignment.index + assignment[0].length);
+  if (new RegExp("\\b" + escaped + "\\s*[.\\[]|[(,]\\s*" + escaped + "\\s*[,)]").test(between)) return;
+  return assignment[1];
+}
+
+function missingSerializedAction({ code, source }, method) {
+  if (!method) return;
+  const pattern = new RegExp("^[ \\t]*(?:(?:private|public|protected|async)\\s+)*" +
+    escapeActionPattern(method) + "\\s*\\(", "gm");
+  const match = pattern.exec(code);
+  if (!match || pattern.test(code)) return;
+  const body = callableBody(code, match.index + match[0].length - 1);
+  if (!body || body.end - body.start > ACTION_EXPRESSION_LIMIT) return;
+  const contents = code.slice(body.start, body.end);
+  const declaration = /\bconst\s+([\w$]+)(?:\s*:[^=;\r\n]+)?\s*=\s*\{\s*type\s*:/.exec(contents);
+  if (!declaration) return;
+  const brace = body.start + declaration.index + declaration[0].lastIndexOf("{");
+  const end = matchingEnd(code, brace, body.end);
+  if (end < 0) return;
+  const object = code.slice(brace, end);
+  const escaped = escapeActionPattern(declaration[1]);
+  const returnsPayload = new RegExp("\\breturn\\s+" + escaped + "\\s*[;}\\r\\n]").test(contents);
+  const uncertain = /,\s*action\s*[:,}]|\.\.\.|\[/.test(object) || /['"]action['"]\s*:/.test(source.slice(brace, end)) ||
+    new RegExp("\\b" + escaped + "\\s*(?:\\.\\s*action\\b|\\[)|[(,]\\s*" + escaped + "\\s*[,)]").test(contents);
+  if (!returnsPayload || uncertain) return;
+  const guard = new RegExp("\\b" + escaped + "\\s*\\.\\s*actionGuard\\s*=(?!=)").exec(contents);
+  if (guard) {
+    const index = body.start + guard.index;
+    if (!disabledAt(code, index)) return index;
+  }
+}
+
+function guardedSelection(snapshot, offset, method, hasDeclaredGuardSet) {
+  const { code } = snapshot;
+  const before = code.slice(Math.max(0, offset - ACTION_EXPRESSION_LIMIT), offset);
+  const selection = /\bconst\s+([\w$]+)\s*=\s*([\w$]+)\.has\(\s*([\w$]+)\.type\s*\)/.exec(before);
+  if (!selection || !hasDeclaredGuardSet(snapshot, selection[2])) return false;
+  const [, condition, , intent] = selection.map(escapeActionPattern);
+  const guard = new RegExp("\\bconst\\s+([\\w$]+)\\s*=\\s*" + condition + "\\s*\\?").exec(before)?.[1];
+  if (!guard) return false;
+  return new RegExp("\\bthis\\." + escapeActionPattern(method) + "\\(\\s*" + intent + "\\s*,\\s*" +
+    escapeActionPattern(guard) + "\\s*\\)").test(before + code.slice(offset, offset + 256));
+}
+
+function stableGuardedReceiver(code, receiver, construction) {
+  if (construction.variable) return code.startsWith("const", construction.index);
+  const assignments = new RegExp("(?<![\\w$.])" + escapeActionPattern(receiver) + "\\s*=(?!=)\\s*", "g");
+  const prior = Math.max(0, construction.index - 384);
+  let found = false;
+  for (const match of code.matchAll(assignments)) {
+    const end = match.index + match[0].length;
+    if (/^null\s*;/.test(code.slice(end, end + 32))) continue;
+    if (found || match.index < prior || end > construction.index) return false;
+    found = true;
+  }
+  return found;
+}
+
+function guardedActionFinding(snapshot, construction, { names, confirmed }, hasDeclaredGuardSet) {
+  const { code } = snapshot;
+  const receiver = guardedReceiver(code, construction);
+  if (!receiver || disabledAt(code, construction.index)) return;
+  const stable = stableGuardedReceiver(code, receiver, construction);
+  const send = new RegExp("(?<![\\w$.])" + escapeActionPattern(receiver) + "\\s*\\??\\.\\s*sendAction\\s*\\(", "g");
+  send.lastIndex = construction.index;
+  let examined = 0;
+  let advisory;
+  for (const call of code.matchAll(send)) {
+    if (examined++ === 32) break;
+    if (disabledAt(code, call.index)) continue;
+    const offset = call.index + call[0].length;
+    const typed = typeOnlyArgument(snapshot, offset);
+    if (typed && names.has(typed.type)) {
+      if (stable && typed.guarded && confirmed.has(typed.type)) return { index: call.index, required: true };
+      advisory ??= { index: call.index };
+    }
+    const method = localPayloadBuilder(code, offset, call.index);
+    const missing = missingSerializedAction(snapshot, method);
+    if (missing === undefined) continue;
+    if (stable && guardedSelection(snapshot, offset, method, hasDeclaredGuardSet)) return { index: missing, required: true };
+    advisory ??= { index: missing };
+  }
+  return advisory;
+}
+
+function guardedFileFinding(snapshot, actions, hasDeclaredGuardSet) {
+  let advisory;
+  for (const construction of sdkConstructions(snapshot)) {
+    if (construction.sdk !== "RoomClient") continue;
+    const finding = guardedActionFinding(snapshot, construction, actions, hasDeclaredGuardSet);
+    if (finding?.required) return finding;
+    advisory ??= finding;
+  }
+  return advisory;
+}
+
+function inspectGuardedActionSource(snapshots, report, fixes) {
+  const actions = declaredGuardedActions(snapshots);
+  if (!actions.names.size) return;
+  const hasDeclaredGuardSet = createGuardSetReview(snapshots, actions.confirmed);
+  let firstRequired;
+  for (const snapshot of snapshots) {
+    const finding = guardedFileFinding(snapshot, actions, hasDeclaredGuardSet);
+    if (!finding) continue;
+    const fix = {
+      kind: "warning", code: GUARDED_ACTION_REVIEW, file: snapshot.file,
+      line: lineAt(snapshot.source, finding.index), field: "data.action",
+      reason: "This RoomClient appears to send guarded data with a game-owned type but no platform action field.",
+      action: "Send data.action for the actual declared intent with the original data.actionGuard. Preserve the game's type and checks. Use createGameplayAction when adopting a compatible profile. Leave unrelated requests on their existing paths. Offline, assert the current-tick action applies, a stale-state Guard is rejected without effects, and the result matches the action ID. Commit and rerun the same preflight command.",
+    };
+    if (finding.required) firstRequired ??= fix;
+    if (fixes.length < MAX_FINDINGS) fixes.push(fix);
+  }
+  if (!firstRequired) return;
+  if (!fixes.includes(firstRequired)) fixes.splice(MAX_FINDINGS - 1, 1, firstRequired);
+  const message = `${firstRequired.file}:${firstRequired.line} has static evidence of a declared guarded action sent without data.action. Verify the repaired payload and authoritative outcome with an offline test.`;
+  (report.checks ??= []).push({ stage: "config", status: "UNVERIFIED", code: GUARDED_ACTION_GATE, message });
+}
+
+function inspectWriteReadSource(snapshots, plan, report, fixes) {
+  const finding = writeReadFinding(snapshots, file => serverSource(file, plan));
+  if (!finding) return;
+  const { snapshot, index } = finding;
+  const line = lineAt(snapshot.source, index);
+  const reason = "A bounded wait can leave a write pending before reading the same record as authoritative.";
+  const action = "Keep dependent actions unverified while the write is pending. After acknowledgement, reread the authoritative record and reject stale revisions. In an offline game scenario, hold a write past the wait limit and assert no effects, then confirm recovery and a fresh intent. Keep unrelated actions working and never replay an uncertain result. Commit and rerun the same preflight command.";
+  if (fixes.length >= MAX_FINDINGS) fixes.splice(MAX_FINDINGS - 2, 1);
+  fixes.push({ kind: "warning", code: WRITE_READ_REVIEW, file: snapshot.file, line, reason, action });
+  const message = `${snapshot.file}:${line} has static evidence of an authoritative read after an unresolved write wait. Verify the pending and recovered outcomes with an offline test.`;
+  (report.checks ??= []).push({ stage: "config", status: "UNVERIFIED", code: "ROOM_WRITE_READ_UNVERIFIED", message });
+}
+
 export function inspectSource(root, plan, report, targetObservationProtocol) {
   const limits = { entries: MAX_ENTRIES, bytes: MAX_TOTAL_BYTES };
   const output = plan?.frontend && posix.normalize(plan.frontend).replace(/\/$/, "");
@@ -232,6 +462,10 @@ export function inspectSource(root, plan, report, targetObservationProtocol) {
   const follow = createLinks(snapshots);
   const fixes = [];
   inspectObservation(snapshots, targetObservationProtocol, report, fixes);
+  if (plan?.backend) {
+    inspectGuardedActionSource(snapshots, report, fixes);
+    inspectWriteReadSource(snapshots, plan, report, fixes);
+  }
   for (const { snapshot, index, code, reason, action } of roomLifecycleReview(snapshots)) {
     if (fixes.length >= MAX_FINDINGS) break;
     fixes.push({ kind: "warning", code, file: snapshot.file, line: lineAt(snapshot.source, index), reason, action });

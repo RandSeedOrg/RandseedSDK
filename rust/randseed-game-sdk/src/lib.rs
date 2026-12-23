@@ -11,6 +11,7 @@ pub mod agent_player_view;
 pub mod diagnostics;
 pub mod errors;
 pub mod game_data;
+pub mod gameplay_mode;
 pub mod platform;
 pub mod prng;
 pub mod replay;
@@ -41,6 +42,7 @@ pub use game_data::{
     GameDataSortDirection, GameDataWriteReceipt, GameDataWriteReceiptItem, GameDataWriteRequest,
     GAME_DATA_PROTOCOL_VERSION,
 };
+pub use gameplay_mode::GameplayProfile;
 pub use platform::{InGamePurchaseRequest, InGamePurchaseResponse};
 pub use platform::{PlatformClient, PlayerInfo, PlayerProfileInfo};
 pub use prng::{

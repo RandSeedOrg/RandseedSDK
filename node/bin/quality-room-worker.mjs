@@ -46,14 +46,18 @@ function waitForListener(child) {
   });
 }
 
-function checkRoom(port, fixtures) {
-  const result = spawnSync(process.execPath, [CHECKER, "integration"], {
+function checkRoom(port, fixtures, gameplay) {
+  const args = [CHECKER, "integration"];
+  if (gameplay) args.push("--gameplay-profile-stdin");
+  const result = spawnSync(process.execPath, args, {
     env: { ...process.env, ...fixtures, PORT: String(port) },
+    input: gameplay ? JSON.stringify(gameplay) : undefined,
     encoding: "utf8", timeout: CHECKER_TIMEOUT_MS, maxBuffer: CHECKER_OUTPUT_LIMIT,
-    killSignal: "SIGKILL", stdio: ["ignore", "pipe", "pipe"],
+    killSignal: "SIGKILL", stdio: [gameplay ? "pipe" : "ignore", "pipe", "pipe"],
   });
   if (result.status === 0 && result.stdout.startsWith("PASS LOCAL integration. Target host UNVERIFIED.")) return "pass";
   if (result.status !== 1) return "unavailable";
+  if (result.stderr.startsWith("FAIL LOCAL /manifest (gameplay profile mismatch).")) return "gameplay_manifest";
   const failure = ROUTE_FAILURE.exec(result.stderr);
   if (failure) return `fail ${failure[1]}`;
   const incomplete = MALFORMED_JSON.exec(result.stderr);
@@ -62,7 +66,7 @@ function checkRoom(port, fixtures) {
   return "unavailable";
 }
 
-async function probe(entrypoint, fixtures) {
+async function probe(entrypoint, { fixtures, gameplay }) {
   const child = spawn(process.execPath, ["--import", import.meta.url, entrypoint], {
     env: process.env, stdio: ["ignore", "ignore", "ignore", "ipc"],
   });
@@ -72,7 +76,7 @@ async function probe(entrypoint, fixtures) {
   });
   try {
     const port = await waitForListener(child);
-    return port ? checkRoom(port, fixtures) : "startup";
+    return port ? checkRoom(port, fixtures, gameplay) : "startup";
   } finally {
     child.kill("SIGKILL");
     await exited;

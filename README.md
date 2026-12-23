@@ -44,10 +44,30 @@ Select only needed capabilities.
   observationProtocol option for verified v1 hosts. Fix conflicting code.
 - Room readiness. Wait for connected status and an authoritative snapshot after
   joining or reconnecting. Warm only prepares a container. Disconnect on exit.
-  Discard old connection events, verify matching applied action receipts, and
-  scope private views to each seat. Use serverTimeMs to expire phases before
-  validation. Enable Guard v2 only when needed and verified on the deployed Play
-  Worker and installed Server SDK. Verify promised data survives restart and release.
+  Discard old connection events and scope private views to each seat. HTTP 202
+  queues input. Mark completion only after a matching applied receipt. Clear
+  pending on rejection or timeout, retain the action ID for reconciliation,
+  and never blindly replay unresolved writes. Use serverTimeMs to expire phases
+  before validation. Enable Guard v2 only when needed and verified on the deployed
+  Play Worker and installed Server SDK. Verify promised data survives restart
+  and release.
+- Gameplay mode. Optionally declare randseed.gameplay.json. Choose state-based
+  if a late action stays valid while game state and deadlines allow it,
+  real-time if input must match the current tick, or hybrid for both.
+  Verify compatible releases, the reviewed Server SDK helpers, and target host.
+  The first candidates are browser SDK 0.18.0 and CLI 0.2.0. Mark missing
+  support UNVERIFIED. Use createGameplayAction on selected inputs. Verify
+  data.action against dispatch and the state-based data.actionGuard against the
+  authoritative guard even at the current tick. Test clocks and receipts with
+  game-bound tests.
+  Migrate only selected gameplay actions. Preserve unrelated claim, purchase,
+  and fulfillment routes, identifiers, guards, and receipts. Review existing
+  guarded manifest policies before changing admission. For an existing guarded
+  action, preserve its type and guard and send data.action. This repair can
+  use the installed SDK and existing manifest.
+- Wallet-dependent actions require verified authoritative balance. In cold-start,
+  test stale or exhausted reads during pending writes, recovery after a fresh
+  read, and net-zero batch cleanup. Keep unrelated actions on their existing paths.
 - When showing Room players, prefer public roster displayName and avatarUrl.
   Match self by RoomClient allocation.playerId. Use fallbacks when unavailable.
   Count only the current roster and clear stale profile UI on session changes.
@@ -66,8 +86,9 @@ For Open Room, verify the final browser build includes the official RoomClient
 membership transport in a module linked from root index.html as an entry or modulepreload.
 Bind randseed.quality.json scenarios to game code with counted
 assertions and synthetic data. Outside an audit, fix, commit, and rerun.
-Review all warnings. Room observation UNVERIFIED blocks acceptance.
-Address the source fix and rerun.
+Review warnings. A required source or Room observation check can stay
+UNVERIFIED even when selected tests pass. That blocks acceptance. Fix the
+reported source, add game-bound assertions, commit, and rerun the same preflight.
 Report results and mark missing evidence UNVERIFIED. Verify Room startup and
 reconnect in authorized Preview. Do not deploy or publish.
 
@@ -79,6 +100,7 @@ Server Game Data API — https://raw.githubusercontent.com/RandSeedOrg/RandseedS
 SDK interface inventory — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/docs/sdk-interface-levels.md
 Room preflight — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/room-preflight.md
 Game quality preflight — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/quality/README.md
+Gameplay modes — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/gameplay.md
 ```
 
 ## What the SDKs let you build
@@ -94,6 +116,21 @@ Game quality preflight — https://raw.githubusercontent.com/RandSeedOrg/Randsee
 | **Results and metrics** | Emit round, stage, or match outcomes through Result Units. Emitting results does not provide a game-facing leaderboard query. |
 | **Game Agents** | Integrate single-player Agent features through the browser bridge or multiplayer assistance through server-side Agent contracts and recipient-specific views. |
 | **Room services and purchases** | Broadcast or send messages, read the room roster, use room-scoped storage, and submit server-authored purchases where the host enables them. |
+
+### Choose a gameplay mode
+
+If a player's input arrives a little late, should it still count?
+
+| Mode | When to choose it |
+| --- | --- |
+| `state-based` | Count the action while the game state and deadline still allow it. Think of a move in timed chess or a play in a turn-based card game. |
+| `real-time` | Use input only for the current tick. Think of steering a kart. |
+| `hybrid` | Use both rules in one game. For example, steering needs the current tick, while picking up an item depends on whether it is still available and reachable. |
+
+Decide menu behavior, purchases, player count, and Room allocation separately.
+Open Room is the v19 workflow default. Describe the input rules in your game
+brief so your coding assistant can choose the mode. Record it in the optional
+`randseed.gameplay.json` at the game root. See the [gameplay mode guide](./protocol/gameplay.md#declare-the-mode-once).
 
 ## What your game needs
 
@@ -132,4 +169,4 @@ To verify `platform.data` continuity, read the same test document after a restar
 
 - **Start an integration** · [Browser SDK](https://www.npmjs.com/package/@randseed/game-sdk) · [Browser multiplayer migration](./protocol/ai-multiplayer-migration.md) · [Node.js/TypeScript](./node/README.md#install-from-github) · [Rust](./rust/randseed-game-sdk/README.md)
 - **Review an integration** · [AI skill](./protocol/game-integration/SKILL.md) · [SDK adoption scan](./protocol/sdk-integration-self-check-prompt.md#sdk-adoption-scan) · [Sandbox acceptance and evidence](./protocol/sdk-integration-self-check-prompt.md)
-- **Work on a Room server** · [Server SDK reference](./protocol/server-sdk-reference.md) · [Room preflight](./protocol/room-preflight.md)
+- **Work on a Room server** · [Server SDK reference](./protocol/server-sdk-reference.md) · [Gameplay modes](./protocol/gameplay.md) · [Room preflight](./protocol/room-preflight.md)

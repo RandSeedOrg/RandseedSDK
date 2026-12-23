@@ -71,6 +71,10 @@ runtimes, concrete interfaces, and Room and data contracts.
 - **Authoritative multiplayer migration:** use the
   [migration guide](../ai-multiplayer-migration.md). For human Room inputs,
   [choose guarded or strict per action](../ai-multiplayer-migration.md#choose-guarded-or-strict-room-actions).
+- **Gameplay modes:** Use the [gameplay mode guide](../gameplay.md) to choose
+  state-based, real-time, or hybrid input. If adopting the profile, use one
+  `randseed.gameplay.json`, verify target support and test captured input and
+  server rules in the selected `clock` scenario.
 - **Full-stack Room allocation:** Prefer Open Room for new games. Preserve the
   game's requested policy and verify required capacity overflow on the target
   release. Follow the [allocation and browser build guide](../quality/README.md#choose-a-room-allocation-policy).

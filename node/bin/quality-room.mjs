@@ -22,7 +22,7 @@ function roomSupported(runtime) {
   return process.platform === "linux" && ["22", "24"].includes(major) && match && (!match[1] || match[1] === major);
 }
 
-function stageAndRun(root, backend, room) {
+function stageAndRun(root, backend, room, gameplay) {
   const { runtime, entrypoint, port } = backend;
   const source = defaultEntrypoint(root, entrypoint);
   if (!source) return "unavailable";
@@ -33,13 +33,13 @@ function stageAndRun(root, backend, room) {
     copyFileSync(source.path, target);
     writeFileSync(join(staged, "manifest.json"),
       JSON.stringify({ runtime, entrypoint, port, healthCheckPath: "/health" }), { flag: "wx" });
-    return runWorker(staged, target, port, room);
+    return runWorker(staged, target, port, room, gameplay);
   } finally {
     rmSync(staged, { recursive: true, force: true });
   }
 }
 
-function runWorker(staged, target, port, room) {
+function runWorker(staged, target, port, room, gameplay) {
   const fixtures = {
     PREFLIGHT_PLAYERS: JSON.stringify(room?.players ?? ["seat-a", "seat-b"]),
     PREFLIGHT_OPTIONS: JSON.stringify(room?.options ?? {}),
@@ -47,7 +47,7 @@ function runWorker(staged, target, port, room) {
   const env = { HOME: staged, TMPDIR: staged, PORT: String(port), RANDSEED_GAME_ID: "local-game", CI: "true" };
   const result = spawnSync(process.execPath, [WORKER, target], {
     cwd: staged, env, timeout: LIMIT_MS, killSignal: "SIGKILL", maxBuffer: MAX_OUTPUT,
-    encoding: "utf8", detached: true, input: JSON.stringify(fixtures), stdio: ["pipe", "pipe", "ignore"],
+    encoding: "utf8", detached: true, input: JSON.stringify({ fixtures, gameplay }), stdio: ["pipe", "pipe", "ignore"],
   });
   if (result.pid) {
     try {
@@ -63,6 +63,13 @@ function runWorker(staged, target, port, room) {
 function reportResult(report, result) {
   if (result === "pass") {
     qualityCheck(report, "room", "PASS", "QUALITY_ROOM_PASSED", "The staged server passed synthetic Room Host integration. Target host UNVERIFIED.");
+    return;
+  }
+  if (result === "gameplay_manifest") {
+    qualityCheck(report, "room", "FAIL", "QUALITY_ROOM_GAMEPLAY_MANIFEST_MISMATCH",
+      "The staged server's GET /manifest did not match the declared gameplay mode.",
+      "Align the intended Guard v2 list with the profile without removing existing guarded intents. Leave a legacy manifest unprofiled until migration is verified. A real-time profile requires a strict manifest with no guard fields. Rebuild and rerun preflight.");
+    report.fixes.at(-1).file = "randseed.gameplay.json";
     return;
   }
   const route = ROUTE_RESULT.exec(result);
@@ -103,7 +110,7 @@ export function inspectRoom(root, plan, quality, report) {
   }
   let result;
   try {
-    result = stageAndRun(root, plan.backend, quality.room);
+    result = stageAndRun(root, plan.backend, quality.room, quality.gameplay);
   } catch {
     result = "unavailable";
   }
