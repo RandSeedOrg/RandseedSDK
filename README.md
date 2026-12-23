@@ -51,8 +51,9 @@ Select only needed capabilities.
   before validation. Enable Guard v2 only when needed and verified on the deployed
   Play Worker and installed Server SDK. Verify promised data survives restart
   and release.
-- Gameplay mode. If adopting the profile, use randseed.gameplay.json. Choose
-  state-based for board moves, real-time for steering, or hybrid for both.
+- Gameplay mode. Optionally declare randseed.gameplay.json. Choose state-based
+  if a late action stays valid while game state and deadlines allow it,
+  real-time if input must match the current tick, or hybrid for both.
   Verify compatible releases, the reviewed Server SDK helpers, and target host.
   The first candidates are browser SDK 0.18.0 and CLI 0.2.0. Mark missing
   support UNVERIFIED. Use createGameplayAction on selected inputs. Verify
@@ -61,7 +62,9 @@ Select only needed capabilities.
   game-bound tests.
   Migrate only selected gameplay actions. Preserve unrelated claim, purchase,
   and fulfillment routes, identifiers, guards, and receipts. Review existing
-  guarded manifest policies before changing admission.
+  guarded manifest policies before changing admission. For an existing guarded
+  action, preserve its type and guard and send data.action. This repair can
+  use the installed SDK and existing manifest.
 - Wallet-dependent actions require verified authoritative balance. In cold-start,
   test stale or exhausted reads during pending writes, recovery after a fresh
   read, and net-zero batch cleanup. Keep unrelated actions on their existing paths.
@@ -83,8 +86,9 @@ For Open Room, verify the final browser build includes the official RoomClient
 membership transport in a module linked from root index.html as an entry or modulepreload.
 Bind randseed.quality.json scenarios to game code with counted
 assertions and synthetic data. Outside an audit, fix, commit, and rerun.
-Review all warnings. Room observation UNVERIFIED blocks acceptance.
-Address the source fix and rerun.
+Review warnings. A required source or Room observation check can stay
+UNVERIFIED even when selected tests pass. That blocks acceptance. Fix the
+reported source, add game-bound assertions, commit, and rerun the same preflight.
 Report results and mark missing evidence UNVERIFIED. Verify Room startup and
 reconnect in authorized Preview. Do not deploy or publish.
 

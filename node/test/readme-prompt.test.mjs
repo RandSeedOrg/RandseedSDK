@@ -42,7 +42,7 @@ test("the README prompt carries its instructions and docs when copied", () => {
 
 test("the README prompt selects gameplay profiles with verified prerequisites", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
-  assert.match(prompt, /use randseed\.gameplay\.json.*state-based for board moves, real-time for steering, or hybrid for both/);
+  assert.match(prompt, /Optionally declare randseed\.gameplay\.json.*state-based if a late action stays valid while game state and deadlines allow it, real-time if input must match the current tick, or hybrid for both/);
   assert.match(prompt, /Verify compatible releases, the reviewed Server SDK helpers, and target host/);
   assert.match(prompt, /first candidates are browser SDK 0\.18\.0 and CLI 0\.2\.0.*Mark missing support UNVERIFIED/);
   assert.match(prompt, /Use createGameplayAction on selected inputs/);
@@ -50,6 +50,7 @@ test("the README prompt selects gameplay profiles with verified prerequisites", 
   assert.match(prompt, /Test clocks and receipts with game-bound tests/);
   assert.match(prompt, /Migrate only selected gameplay actions\. Preserve unrelated claim, purchase, and fulfillment routes, identifiers, guards, and receipts/);
   assert.match(prompt, /Review existing guarded manifest policies before changing admission/);
+  assert.match(prompt, /preserve its type and guard and send data\.action.*installed SDK and existing manifest/);
 });
 
 test("the README requires Room evidence and links the Guard v2 checks", () => {
@@ -149,7 +150,8 @@ test("the copyable prompt preserves the game's scope and evidence boundaries", (
 
 test("the Room observation guide requires action before accepting local evidence", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
-  assert.match(prompt, /Review all warnings\. Room observation UNVERIFIED blocks acceptance\. Address the source fix and rerun/);
+  assert.match(prompt, /A required source or Room observation check can stay UNVERIFIED even when selected tests pass\. That blocks acceptance/);
+  assert.match(prompt, /Fix the reported source, add game-bound assertions, commit, and rerun the same preflight/);
   const quality = readFileSync(new URL("protocol/quality/README.md", repository), "utf8").replace(/\s+/g, " ");
   assert.match(quality, /Both build and read-only mode report declared target evidence/);
   assert.match(quality, /ROOM_OBSERVATION_TARGET_UNVERIFIED` \| `UNVERIFIED` and exit 2 if no check fails/);
