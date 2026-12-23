@@ -7,6 +7,7 @@ import { roomObservationReview } from "./quality-room-connection.mjs";
 import { roomLifecycleReview } from "./quality-room-lifecycle.mjs";
 import { reviewRoomSource } from "./quality-review-source.mjs";
 import { createGuardSetReview } from "./quality-guarded-source.mjs";
+import { writeReadFinding } from "./quality-write-gate.mjs";
 
 const MAX_ENTRIES = 4_000;
 const MAX_DEPTH = 12;
@@ -19,6 +20,7 @@ const LINE_LIMIT = 500;
 const ACTION_EXPRESSION_LIMIT = 4_096;
 const GUARDED_ACTION_REVIEW = "SOURCE_ROOM_GUARDED_ACTION_REVIEW";
 const GUARDED_ACTION_GATE = "ROOM_GUARDED_ACTION_UNVERIFIED";
+const WRITE_READ_REVIEW = "SOURCE_ROOM_READ_BUDGET_REVIEW";
 const IGNORED_DIRS = new Set([
   "build", "dist", "out", "target", "coverage", "generated", "vendor", "vendors",
   "node_modules", "third_party", "third-party", "test", "tests", "__tests__",
@@ -158,10 +160,18 @@ function lineAt(source, index) {
   return source.slice(0, index).split(/\r\n|\r|\n/).length;
 }
 
+function serverSource(file, plan) {
+  const browserFile = /(?:^|\/)(?:ui|frontend|client|browser|components|pages)\/|\.[jt]sx$/i.test(file);
+  const serverFile = /(?:^|\/)(?:server|backend|room|rooms)(?:\/|\.[jt]s$)/i.test(file);
+  const gameModule = /(?:^|\/)(?:server|room|game)[^/]*\.[cm]?[jt]s$/i.test(file);
+  return !browserFile && (serverFile || (plan?.backend && gameModule));
+}
+
 function scanFile(snapshot, plan, fixes, follow) {
   const { file, source, code, lineCount } = snapshot;
   const add = (code, line, via) => {
     if (fixes.length >= MAX_FINDINGS) return;
+    if (code === WRITE_READ_REVIEW && fixes.some(fix => fix.code === code && fix.file === file && fix.line === line)) return;
     const [reason, action] = ADVICE[code];
     fixes.push({ kind: "warning", code, file, line, reason: via ? `${reason} See ${via}.` : reason, action });
   };
@@ -179,10 +189,7 @@ function scanFile(snapshot, plan, fixes, follow) {
   };
   const shell = SHELL.exec(code);
   if (shell) emit("SOURCE_SHELL_ESCAPE", shell.index);
-  const browserFile = /(?:^|\/)(?:ui|frontend|client|browser|components|pages)\/|\.[jt]sx$/i.test(file);
-  const serverFile = /(?:^|\/)(?:server|backend|room|rooms)(?:\/|\.[jt]s$)/i.test(file);
-  const gameModule = /(?:^|\/)(?:server|room|game)[^/]*\.[cm]?[jt]s$/i.test(file);
-  const server = !browserFile && (serverFile || (plan?.backend && gameModule));
+  const server = serverSource(file, plan);
   if (server) {
     scanRoom(code, emit, (block, out) => follow(file, block, out));
   }
@@ -429,6 +436,19 @@ function inspectGuardedActionSource(snapshots, report, fixes) {
   (report.checks ??= []).push({ stage: "config", status: "UNVERIFIED", code: GUARDED_ACTION_GATE, message });
 }
 
+function inspectWriteReadSource(snapshots, plan, report, fixes) {
+  const finding = writeReadFinding(snapshots, file => serverSource(file, plan));
+  if (!finding) return;
+  const { snapshot, index } = finding;
+  const line = lineAt(snapshot.source, index);
+  const reason = "A bounded wait can leave a write pending before reading the same record as authoritative.";
+  const action = "Keep dependent actions unverified while the write is pending. After acknowledgement, reread the authoritative record and reject stale revisions. In an offline game scenario, hold a write past the wait limit and assert no effects, then confirm recovery and a fresh intent. Keep unrelated actions working and never replay an uncertain result. Commit and rerun the same preflight command.";
+  if (fixes.length >= MAX_FINDINGS) fixes.splice(MAX_FINDINGS - 2, 1);
+  fixes.push({ kind: "warning", code: WRITE_READ_REVIEW, file: snapshot.file, line, reason, action });
+  const message = `${snapshot.file}:${line} has static evidence of an authoritative read after an unresolved write wait. Verify the pending and recovered outcomes with an offline test.`;
+  (report.checks ??= []).push({ stage: "config", status: "UNVERIFIED", code: "ROOM_WRITE_READ_UNVERIFIED", message });
+}
+
 export function inspectSource(root, plan, report, targetObservationProtocol) {
   const limits = { entries: MAX_ENTRIES, bytes: MAX_TOTAL_BYTES };
   const output = plan?.frontend && posix.normalize(plan.frontend).replace(/\/$/, "");
@@ -442,7 +462,10 @@ export function inspectSource(root, plan, report, targetObservationProtocol) {
   const follow = createLinks(snapshots);
   const fixes = [];
   inspectObservation(snapshots, targetObservationProtocol, report, fixes);
-  if (plan?.backend) inspectGuardedActionSource(snapshots, report, fixes);
+  if (plan?.backend) {
+    inspectGuardedActionSource(snapshots, report, fixes);
+    inspectWriteReadSource(snapshots, plan, report, fixes);
+  }
   for (const { snapshot, index, code, reason, action } of roomLifecycleReview(snapshots)) {
     if (fixes.length >= MAX_FINDINGS) break;
     fixes.push({ kind: "warning", code, file: snapshot.file, line: lineAt(snapshot.source, index), reason, action });

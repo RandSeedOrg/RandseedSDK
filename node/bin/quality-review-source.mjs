@@ -96,7 +96,7 @@ function* readScopes(body, direct, start) {
   }
 }
 
-function readBudgetLocation(code) {
+export function* readBudgetEvidence(code) {
   for (const match of candidates(code, CLOCK_FUNCTION)) {
     const block = callableBody(code, match.index + match[0].length - 1);
     if (!block || block.end - block.start > MAX_READ_SCOPE) continue;
@@ -110,7 +110,13 @@ function readBudgetLocation(code) {
     if (!deadline) continue;
     for (const scope of readScopes(body, direct, flushEnd)) {
       const read = constrainedDataRead(scope.code, deadline);
-      if (read !== undefined) return block.start + scope.start + read;
+      if (read !== undefined) yield {
+        index: block.start + scope.start + read,
+        flushStart: block.start + flush.index,
+        flushEnd: block.start + flushEnd,
+        bodyStart: block.start,
+        bodyEnd: block.end,
+      };
     }
   }
 }
@@ -123,6 +129,6 @@ export function reviewRoomSource({ code, source }, server, emit) {
   if (clock !== undefined) emit("SOURCE_ROOM_CLOCK_REVIEW", clock);
   const settlement = settlementLocation(code);
   if (settlement !== undefined) emit("SOURCE_ROOM_SETTLEMENT_REVIEW", settlement);
-  const readBudget = readBudgetLocation(code);
-  if (readBudget !== undefined) emit("SOURCE_ROOM_READ_BUDGET_REVIEW", readBudget);
+  const readBudget = readBudgetEvidence(code).next().value;
+  if (readBudget) emit("SOURCE_ROOM_READ_BUDGET_REVIEW", readBudget.index);
 }
