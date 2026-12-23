@@ -1,4 +1,6 @@
 import { scenarioReview } from "./quality-guidance.mjs";
+import { dataRecoveryGuidance } from "./quality-data-recovery.mjs";
+import { scenarioEvidenceGuidance } from "./quality-scenario-source.mjs";
 
 const PREFLIGHT = "randseed preflight --json";
 const SCENARIOS = new Set(["cold-start", "multi-room", "slow-io", "clock", "assets", "version-build"]);
@@ -21,6 +23,8 @@ const writeRead = {
 };
 
 const sourceGuidance = new Map([
+  ...dataRecoveryGuidance,
+  ...scenarioEvidenceGuidance,
   ["SOURCE_ROOM_CLOCK_REVIEW", {
     repairSteps: ["Account for elapsed time once across missing and recovered host samples. Keep elapsed time separate from persisted epoch time."],
     scenarios: ["clock"],
