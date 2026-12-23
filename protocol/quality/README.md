@@ -1,17 +1,16 @@
 # Game quality preflight
 
 Run the deployment preflight from the game root. In an npm game with the
-Git Server SDK installed, use its local executable. Use Node.js 20 or
-later in read-only mode. An offline audit requires a trusted CLI already
-available locally and does not need a game install or quality configuration.
+Git Server SDK installed, use its local executable. On a trusted checkout,
+commit the integration changes when authorized and run on Linux with Node.js
+22 or 24, Git, and tar. Preflight checks committed `HEAD` through the v19
+build and package checks, then runs selected local scenarios.
 
 ```sh
-./node_modules/.bin/randseed preflight --read-only
+./node_modules/.bin/randseed preflight
 ```
 
-Omit `--read-only` on Linux with Node.js 22 or 24 to check the game's committed
-`HEAD` through the v19 build and package checks, then run selected local
-scenarios. Static and non-Node games can use a separate temporary Git
+Static and non-Node games can use a separate temporary Git
 install or reviewed SDK checkout. After an official public release, verify
 the registry package before using `npx --yes @randseed/cli@latest preflight`.
 Use this guide from the SDK commit that supplied your CLI. Version `0.1.0`
@@ -22,13 +21,12 @@ Build the reviewed SDK first if you need compiled Room validators.
 Workflow v19 still uses Node.js 24.
 See [deployment prerequisites](../../README.md#deployment-preflight).
 
-If Google AI Studio gives you Linux with Node.js 22, no `.git` directory,
-and no permission to commit, use an existing trusted CLI from the game root.
-Run `randseed preflight --read-only --json`. Read-only mode needs Node.js 20
-or later and inspects the current files. Record build evidence as `UNVERIFIED`.
-Move to a trusted checkout of the actual committed game on Linux with
-Node.js 22 or 24, Git, and tar to run default preflight. Use a CLI release
-that supports the selected Node major.
+If Google AI Studio or another environment lacks Git, commit permission,
+shell access, or compatible build tools, continue authorized implementation
+where possible. Report full preflight as `UNVERIFIED` and name the blocker.
+Run full preflight once those requirements are available in a trusted
+checkout of the committed game. Use a CLI release that supports the selected
+Node major.
 
 ## Choose a Room allocation policy
 

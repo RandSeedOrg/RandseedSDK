@@ -50,13 +50,17 @@ See the [SDK integration and Sandbox acceptance guide](./sdk-integration-self-ch
 
 See [scope and deployment provenance](./sdk-integration-self-check-prompt.md#1-establish-scope-and-deployment-provenance).
 
-### 2. Audit the browser Game SDK (when applicable)
+<a id="2-audit-the-browser-game-sdk-when-applicable"></a>
 
-See [browser Game SDK audit](./sdk-integration-self-check-prompt.md#2-audit-the-browser-game-sdk-when-applicable).
+### 2. Verify the browser Game SDK (when applicable)
 
-### 3. Audit the server SDK and Room contract (only when applicable)
+See [browser SDK verification](./sdk-integration-self-check-prompt.md#2-verify-the-browser-game-sdk-when-applicable).
 
-See [server SDK and Room contract audit](./sdk-integration-self-check-prompt.md#3-audit-the-server-sdk-and-room-contract-only-when-applicable).
+<a id="3-audit-the-server-sdk-and-room-contract-only-when-applicable"></a>
+
+### 3. Verify the server SDK and Room contract (only when applicable)
+
+See [server SDK and Room contract verification](./sdk-integration-self-check-prompt.md#3-verify-the-server-sdk-and-room-contract-only-when-applicable).
 
 ### 4. Verify the actual Sandbox experience and collect evidence
 
