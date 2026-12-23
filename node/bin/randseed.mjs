@@ -3,7 +3,7 @@ import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkFrontend, checkOpenRoomFrontend, checkPackage } from "./deploy-artifacts.mjs";
 import { configFixes } from "./deploy-fixes.mjs";
-import { inspectPlan } from "./deploy-plan.mjs";
+import { CURRENT_WORKFLOW, inspectPlan, workflowProfile } from "./deploy-plan.mjs";
 import { runBuild, withSnapshot } from "./deploy-run.mjs";
 import { inspectGameplay, reportGameplay } from "./quality-gameplay.mjs";
 import { adviseUnverifiedRoom } from "./quality-guidance.mjs";
@@ -17,10 +17,12 @@ const USAGE = "Usage: randseed preflight [--read-only | --build] [--json]";
 const HELP = `${USAGE}
 Run from the root of a trusted game. The default checks committed HEAD through
 packaging in a temporary directory, executes the game's build scripts, and
-checks the browser output for workflow v19's blocked shell escape patterns.
+checks the browser output for blocked shell escape patterns.
 Build mode requires Linux, Node.js 22 or 24, Git, and a committed HEAD.
-Workflow v19 builds with Node.js 24. Use its toolchain for deployment parity.
-For Open Room in v19, also check membership transport in the final browser modules.
+Match the build toolchain to your deployment workflow for parity.
+Legacy v18 supports limited local checks and lower browser output limits.
+Local checks also apply the browser-code size limit and scan CommonJS files.
+For a workflow that supports Open Room, check final browser membership transport.
 Both modes check local RoomClient options against targetObservationProtocol
 (numeric 1 or 2) when declared in version 1 randseed.quality.json. With no
 target declared, missing, incompatible or unresolved options for a detected
@@ -42,7 +44,6 @@ Verify the target host separately.
   --json       Print a single JSON report.
 Exit 0 for verified local checks, 1 for a failed check, or 2 for missing evidence or invalid usage.
 `;
-const WORKFLOW_VERSION = "19";
 const WORKFLOW_PATH = [".github", "workflows", "randseed-deploy.yml"];
 const DEFAULT_FRONTEND_DIR = "dist";
 const SCENARIO_COVERAGE = {
@@ -73,32 +74,36 @@ function inspectWorkflow(root, checks) {
     workflow = readWorkflow(root);
   } catch {
     note("UNVERIFIED", "WORKFLOW_UNREADABLE", "Could not read the deployment workflow.");
-    return DEFAULT_FRONTEND_DIR;
+    return { staticDir: DEFAULT_FRONTEND_DIR, profile: null };
   }
 
   if (workflow.unsafe) {
     note("FAIL", "WORKFLOW_PATH_INVALID", "Use a regular workflow file and directories without symbolic links.");
-    return DEFAULT_FRONTEND_DIR;
+    return { staticDir: DEFAULT_FRONTEND_DIR, profile: null };
   }
   if (workflow.missing) {
     note("UNVERIFIED", "WORKFLOW_MISSING", "Add the RandSeed deployment workflow to verify the configured version.");
-    return DEFAULT_FRONTEND_DIR;
+    return { staticDir: DEFAULT_FRONTEND_DIR, profile: null };
   }
 
-  const version = /^# randseed-workflow-version: ([0-9]+)[ \t]*\r?$/m.exec(workflow.contents)?.[1];
-  if (version !== WORKFLOW_VERSION) {
-    note("UNVERIFIED", "WORKFLOW_VERSION_UNSUPPORTED", "This command checks workflow v19. Compare other workflows manually.");
-    return DEFAULT_FRONTEND_DIR;
+  const profile = workflowProfile(workflow.contents);
+  if (!profile) {
+    note("UNVERIFIED", "WORKFLOW_VERSION_UNSUPPORTED", "The workflow version is missing, unsupported, or conflicts with its declared rules. Verify or update the workflow in Creator.");
+    return { staticDir: DEFAULT_FRONTEND_DIR, profile: null };
   }
 
   const staticDir = /'frontend_build_dir=([^'\r\n]+)\\n'/.exec(workflow.contents)?.[1] ?? DEFAULT_FRONTEND_DIR;
   if (!/^[A-Za-z0-9_./-]{1,256}$/.test(staticDir) || staticDir.startsWith("/") || staticDir.includes("..")) {
-    note("FAIL", "WORKFLOW_FRONTEND_DIR_INVALID", "Use a safe relative frontend output directory in the v19 workflow.");
-    return DEFAULT_FRONTEND_DIR;
+    note("FAIL", "WORKFLOW_FRONTEND_DIR_INVALID", "Use a safe relative frontend output directory in the deployment workflow.");
+    return { staticDir: DEFAULT_FRONTEND_DIR, profile: null };
   }
 
-  note("PASS", "WORKFLOW_V19", "Found the RandSeed workflow v19 header.");
-  return staticDir;
+  if (profile === CURRENT_WORKFLOW) {
+    note("PASS", "WORKFLOW_V19", "Found the RandSeed workflow v19 header.");
+  } else {
+    note("UNVERIFIED", "WORKFLOW_V18_LEGACY", "Workflow v18 supports limited local checks. Update the deployment workflow in Creator for current deployment compatibility.");
+  }
+  return { staticDir, profile };
 }
 
 function parseArgs(args) {
@@ -158,15 +163,15 @@ function inspectCoverage(quality, report) {
 }
 
 function inspectGame(root, report) {
-  const staticDir = inspectWorkflow(root, report.checks);
-  const plan = inspectPlan(root, report.checks, staticDir);
+  const { staticDir, profile } = inspectWorkflow(root, report.checks);
+  const plan = inspectPlan(root, report.checks, staticDir, profile);
   const quality = inspectQuality(root, report);
   const gameplay = inspectGameplay(root, report);
   if (quality && gameplay) quality.gameplay = gameplay;
   inspectSource(root, plan, report, quality?.targetObservationProtocol);
   inspectSdk(root, plan, quality, report);
   inspectCoverage(quality, report);
-  return { plan, quality, gameplay };
+  return { plan, quality, gameplay, profile };
 }
 
 function recordSkipped(checks, stages, message) {
@@ -179,17 +184,17 @@ function recordSkipped(checks, stages, message) {
   }
 }
 
-function needsOpenRoomCheck(plan, checks) {
-  return plan?.backend?.allocationPolicy === "open" && checks.some(check => check.code === "WORKFLOW_V19");
+function needsOpenRoomCheck(plan) {
+  return plan?.backend?.allocationPolicy === "open";
 }
 
-function buildArtifacts(root, plan, { checks, fixes }) {
+function buildArtifacts(root, plan, profile, { checks, fixes }) {
   if (!plan || checks.some(check => check.status === "FAIL")) {
     recordSkipped(checks, ["install", "frontend", "backend", "package"], "Resolve the preflight configuration checks first.");
     return;
   }
 
-  if (!runBuild(root, plan, checks, "frontend", fixes) || !checkFrontend(root, plan, checks, fixes)) {
+  if (!runBuild(root, plan, checks, "frontend", fixes) || !checkFrontend(root, plan, checks, fixes, profile?.browserLimits)) {
     recordSkipped(checks, ["frontend", "backend", "package"], "Resolve the dependency or frontend checks first.");
     return;
   }
@@ -203,13 +208,13 @@ function buildArtifacts(root, plan, { checks, fixes }) {
   if (checks.at(-1).stage === "backend") {
     // A backend build can change the browser output that v19 validates.
     checks.splice(frontendArtifactIndex, 1);
-    if (!checkFrontend(root, plan, checks, fixes)) {
+    if (!checkFrontend(root, plan, checks, fixes, profile?.browserLimits)) {
       recordSkipped(checks, ["package"], "Resolve the final browser artifact checks first.");
       return;
     }
   }
 
-  if (needsOpenRoomCheck(plan, checks)) checkOpenRoomFrontend(root, plan, checks, fixes);
+  if (needsOpenRoomCheck(plan)) checkOpenRoomFrontend(root, plan, checks, fixes);
   checkPackage(root, plan, checks);
 }
 
@@ -240,9 +245,9 @@ function finishGameplay(gameplay, report) {
 }
 
 function inspectAndBuild(root, report) {
-  const { plan, quality, gameplay } = inspectGame(root, report);
+  const { plan, quality, gameplay, profile } = inspectGame(root, report);
   const mixedLocks = configFixes(root, plan, []).find(fix => fix.code === "MIXED_LOCKFILES");
-  buildArtifacts(root, plan, report);
+  buildArtifacts(root, plan, profile, report);
   // An npm fallback may generate a lockfile in the disposable build directory.
   report.fixes.push(...configFixes(root, plan, report.checks, report.fixes)
     .filter(fix => fix.code !== "MIXED_LOCKFILES"));
@@ -287,9 +292,9 @@ function main(args) {
   else {
     const { plan, quality, gameplay } = inspectGame(root, report);
     report.fixes.push(...configFixes(root, plan, report.checks));
-    if (needsOpenRoomCheck(plan, report.checks)) {
+    if (needsOpenRoomCheck(plan)) {
       report.fixes.push({ kind: "warning", code: "ROOM_MEMBERSHIP_TRANSPORT_BUILD_REQUIRED",
-        file: "randseed.fullstack.json", reason: "The v19 Open Room browser transport needs a production artifact.",
+        file: "randseed.fullstack.json", reason: "Open Room browser transport needs a production artifact.",
         action: "Run randseed preflight on trusted committed HEAD to build and check the final browser modules." });
     }
     inspectRoom(root, plan, quality, report);

@@ -16,6 +16,32 @@ const RUNTIMES = new Set([
 ]);
 const TIERS = new Set(["lite", "basic", "standard", "standard-1", "standard-2", "standard-3", "standard-4"]);
 
+export const CURRENT_WORKFLOW = { version: 19, roomAllocation: true, browserLimits: { files: 3000, mib: 128 } };
+const LEGACY_WORKFLOW = { version: 18, roomAllocation: false, browserLimits: { files: 1999, mib: 100 } };
+const WORKFLOWS = new Map([["18", LEGACY_WORKFLOW], ["19", CURRENT_WORKFLOW]]);
+const WORKFLOW_MARKER = /^[ \t]*#[ \t]*randseed-workflow-version[ \t]*:[^\r\n]*/gm;
+
+function contradictsWorkflow(profile, contents) {
+  // A matching header describes a profile. It provides no template identity.
+  const legacyBrowserRules = /^[ \t]*const maxFiles = 2000;[ \t]*\r?$/m.test(contents) &&
+    /^[ \t]*const maxBytes = 100 \* 1024 \* 1024;[ \t]*\r?$/m.test(contents);
+  const currentBrowserRules = /^[ \t]*const maxFiles = 3000;[ \t]*\r?$/m.test(contents) &&
+    /^[ \t]*const maxBytes = 128 \* 1024 \* 1024;[ \t]*\r?$/m.test(contents);
+  const allocationReader = /^[ \t]*ROOM_ALLOCATION_POLICY: \$\{\{ steps\.detect_mode\.outputs\.room_allocation_policy \}\}[ \t]*\r?$/m.test(contents);
+  const allocationWriter = /^[ \t]*fs\.appendFileSync\(process\.env\.GITHUB_OUTPUT, [^ \r\n]*room_allocation_policy=/m.test(contents);
+  if (profile === LEGACY_WORKFLOW) return currentBrowserRules || allocationReader || allocationWriter;
+  return legacyBrowserRules || ((currentBrowserRules || allocationReader || allocationWriter) &&
+    !(allocationReader && allocationWriter));
+}
+
+export function workflowProfile(contents) {
+  const markers = contents.match(WORKFLOW_MARKER);
+  if (markers?.length !== 1) return null;
+  const version = /^# randseed-workflow-version: ([0-9]+)[ \t]*$/.exec(markers[0])?.[1];
+  const profile = WORKFLOWS.get(version);
+  return profile && !contradictsWorkflow(profile, contents) ? profile : null;
+}
+
 class InvalidPlan extends Error {
   constructor(code, message, status = "FAIL") {
     super(message);
@@ -81,13 +107,13 @@ function frontendPath(root, path) {
   return path;
 }
 
-function backendConfig(root, config) {
+function backendConfig(root, config, workflow) {
   const { backend, runtime, room } = config;
   const runtimeName = typeof backend?.runtime === "string" ? backend.runtime.trim().toLowerCase() : "";
   const entrypoint = typeof backend?.entrypoint === "string" ? backend.entrypoint.trim() : "";
   const port = backend?.port ?? FIXED_PORT;
   if (!RUNTIMES.has(runtimeName) || backend?.dockerfile) {
-    throw new InvalidPlan("BACKEND_RUNTIME_INVALID", "Select a fixed runtime supported by workflow v19 without a Dockerfile.");
+    throw new InvalidPlan("BACKEND_RUNTIME_INVALID", "Select a fixed runtime supported by the deployment workflow without a Dockerfile.");
   }
   if (!safePath(entrypoint) || entrypoint.split("/").some(part => !part || part === ".") || entrypoint === "manifest.json") {
     throw new InvalidPlan("BACKEND_ENTRYPOINT_INVALID", "Declare a regular repo-relative backend entrypoint other than manifest.json.");
@@ -104,12 +130,14 @@ function backendConfig(root, config) {
   if (!TIERS.has(tier) || !Number.isInteger(seconds) || seconds < 1 || seconds > MAX_IDLE_SECONDS) {
     throw new InvalidPlan("BACKEND_SPEC_INVALID", "Use a supported runtime tier and inactivity timeout between 1 and 21600 seconds.");
   }
-  if (room !== undefined && (!isObject(room) || Object.keys(room).some(key => key !== "allocationPolicy") ||
+  if (room !== undefined && (!isObject(room) ||
+      Object.keys(room).some(key => key !== "allocationPolicy") ||
       (room.allocationPolicy !== undefined && !["open", "matchmaking"].includes(room.allocationPolicy)))) {
     throw new InvalidPlan("ROOM_POLICY_INVALID", "Declare an optional room.allocationPolicy of open or matchmaking.");
   }
   entry(root, entrypoint, "the backend entrypoint");
-  return { runtime: runtimeName, entrypoint, port, allocationPolicy: room?.allocationPolicy ?? "open" };
+  return { runtime: runtimeName, entrypoint, port,
+    ...(workflow?.roomAllocation && { allocationPolicy: room?.allocationPolicy ?? "open" }) };
 }
 
 function packagePlan(root, pkg) {
@@ -123,33 +151,36 @@ function packagePlan(root, pkg) {
   const selected = MANAGERS.filter(([lock]) => regularFile(root, lock));
   const bunLocks = BUN_LOCKS.filter(lock => regularFile(root, lock));
   const [, manager, command] = selected[0] ?? [null, "npm", "npm install"];
-  const guidance = [`Workflow v19 installs dependencies with ${command}.`];
+  const guidance = [`Preflight installs dependencies with ${command}.`];
   if (bunLocks.length && !selected.length) {
     guidance.push("The Bun lockfile is unused. Use package-lock.json to select npm ci.");
   }
   if (selected.length + bunLocks.length > 1) {
-    guidance.push("Multiple lockfiles are present. Workflow v19 selects the first supported lockfile in precedence order.");
+    guidance.push("Multiple lockfiles are present. Preflight selects the first supported lockfile in precedence order.");
   }
   return { manager, frozen: selected.length > 0, guidance };
 }
 
-export function inspectPlan(root, checks, staticDir = "dist") {
+export function inspectPlan(root, checks, staticDir = "dist", workflow = CURRENT_WORKFLOW) {
   try {
     const config = readManifest(root, "randseed.fullstack.json");
     const pkg = readManifest(root, "package.json");
     const aliases = config?.frontend;
     const frontend = frontendPath(root, config ?
       aliases?.assetsPath || aliases?.output_dir || aliases?.buildDir || "dist" : staticDir);
-    const backend = config ? backendConfig(root, config) : null;
+    const backend = config ? backendConfig(root, config, workflow) : null;
     const hook = typeof pkg?.scripts?.["build:backend-bundle"] === "string" && Boolean(pkg.scripts["build:backend-bundle"].trim());
     const cargo = Boolean(backend) && ["rust", "native"].includes(backend.runtime) && regularFile(root, "Cargo.toml");
     const { manager, frozen, guidance } = pkg ? packagePlan(root, pkg) : { manager: null, frozen: false, guidance: [] };
     guidance.unshift(backend ? "Full-stack game." : "Static game.");
+    if (workflow === LEGACY_WORKFLOW && config?.room !== undefined) {
+      guidance.push("Workflow v18 ignores room.allocationPolicy. Update the deployment workflow in Creator to apply the policy.");
+    }
     if (!manager && !regularFile(root, `${frontend}/index.html`, "the frontend index.html") && !regularFile(root, "index.html")) {
       throw new InvalidPlan("STATIC_INDEX_MISSING", "Provide index.html in the frontend output directory or game root.");
     }
     if (backend && !hook && pkg?.scripts?.["build:room"]) {
-      guidance.push("Workflow v19 does not run build:room automatically. Verify the declared entrypoint or alias build:room as build:backend-bundle.");
+      guidance.push("Preflight uses the workflow's build:backend-bundle hook for backend builds. Verify the declared entrypoint or alias build:room as build:backend-bundle.");
     }
     checks.push({ stage: "config", status: "PASS", code: "CONFIG_VALID", message: guidance.join(" ") });
     return { manager, frozen, frontend, backend, hook, cargo };

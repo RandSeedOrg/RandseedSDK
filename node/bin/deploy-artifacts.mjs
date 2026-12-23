@@ -5,12 +5,12 @@ import {
   rmSync, writeFileSync,
 } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, normalize, relative } from "node:path";
+import { CURRENT_WORKFLOW } from "./deploy-plan.mjs";
 import { inspectRoomMembership, unreadableRoomMembership } from "./deploy-room-membership.mjs";
 
 const MIB = 1024 * 1024;
 const MAX_BROWSER_FILE_BYTES = 16 * MIB;
-const MAX_BROWSER_BYTES = 128 * MIB;
-const MAX_BROWSER_FILES = 3000;
+const DEFAULT_BROWSER_LIMITS = CURRENT_WORKFLOW.browserLimits;
 const GAME_ID_METADATA_BYTES = Buffer.byteLength('\n    <meta name="randseed-game-id" content="local-game">');
 const MAX_PACKAGE_BYTES = 512 * MIB;
 const TAR_TIMEOUT_MS = 120_000;
@@ -104,7 +104,12 @@ function overlayStaticFile(root, path, entry, staged) {
   staged.files.set(name, path);
 }
 
-function collectBrowserFiles(root, base, staged, ignoredOutput) {
+function browserOutputTooLarge({ files, mib }) {
+  return new ArtifactError("FRONTEND_OUTPUT_TOO_LARGE",
+    `Limit the browser output to ${files.toLocaleString("en-US")} files and ${mib} MiB.`);
+}
+
+function collectBrowserFiles(root, base, staged, limits, ignoredOutput) {
   const directories = [base];
   while (directories.length) {
     const directory = directories.pop();
@@ -114,14 +119,12 @@ function collectBrowserFiles(root, base, staged, ignoredOutput) {
       if (ignoredOutput) overlayStaticFile(root, path, entry, staged);
       else selectBrowserEntry(root, base, path, entry, staged);
       if (entry.isDirectory()) directories.push(path);
-      if (staged.files.size > MAX_BROWSER_FILES) {
-        throw new ArtifactError("FRONTEND_OUTPUT_TOO_LARGE", "Limit the browser output to 3,000 files and 128 MiB.");
-      }
+      if (staged.files.size > limits.files) throw browserOutputTooLarge(limits);
     }
   }
 }
 
-function checkBrowserSizes(files) {
+function checkBrowserSizes(files, limits) {
   let bytes = 0;
   for (const [name, path] of files) {
     const size = lstatSync(path).size + (name === "index.html" ? GAME_ID_METADATA_BYTES : 0);
@@ -129,9 +132,7 @@ function checkBrowserSizes(files) {
       throw new ArtifactError("FRONTEND_FILE_TOO_LARGE", "Limit each browser HTML and JavaScript file to 16 MiB.");
     }
     bytes += size;
-    if (bytes > MAX_BROWSER_BYTES) {
-      throw new ArtifactError("FRONTEND_OUTPUT_TOO_LARGE", "Limit the browser output to 3,000 files and 128 MiB.");
-    }
+    if (bytes > limits.mib * MIB) throw browserOutputTooLarge(limits);
   }
 }
 
@@ -154,11 +155,11 @@ function checkBrowserRules(root, files) {
   }
 }
 
-function projectedBrowserFiles(root, output, fallback) {
+function projectedBrowserFiles(root, output, fallback, limits = DEFAULT_BROWSER_LIMITS) {
   const staged = { files: new Map(), directories: new Set() };
-  if (!fallback || lstatSync(output, { throwIfNoEntry: false })) collectBrowserFiles(root, output, staged);
-  // Step 5 copies into the existing output directory and replaces matching files.
-  if (fallback) collectBrowserFiles(root, root, staged, output);
+  if (!fallback || lstatSync(output, { throwIfNoEntry: false })) collectBrowserFiles(root, output, staged, limits);
+  // The static build copies into the existing output directory and replaces matching files.
+  if (fallback) collectBrowserFiles(root, root, staged, limits, output);
   return staged.files;
 }
 
@@ -178,14 +179,14 @@ function reportError(checks, stage, error) {
   return record(checks, stage, "UNVERIFIED", "ARTIFACT_CHECK_UNAVAILABLE", "Could not complete the local artifact check and cleanup.");
 }
 
-export function checkFrontend(root, plan, checks, fixes = []) {
+export function checkFrontend(root, plan, checks, fixes = [], limits = DEFAULT_BROWSER_LIMITS) {
   try {
     const { frontend, fallback, index } = frontendOutput(root, plan);
     if (!index) {
       return record(checks, "frontend", "FAIL", "FRONTEND_INDEX_MISSING", "Build or stage a root index.html in the configured output directory.");
     }
-    const files = projectedBrowserFiles(root, join(root, frontend), fallback);
-    checkBrowserSizes(files);
+    const files = projectedBrowserFiles(root, join(root, frontend), fallback, limits);
+    checkBrowserSizes(files, limits);
     checkBrowserRules(root, files);
     const html = readFileSync(index.path, "utf8");
     if (!/<head\b[^>]*>/i.test(html)) {
