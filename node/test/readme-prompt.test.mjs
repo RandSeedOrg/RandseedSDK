@@ -43,8 +43,8 @@ test("the README prompt carries its instructions and docs when copied", () => {
 test("the README prompt selects gameplay profiles with verified prerequisites", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
   assert.match(prompt, /Optionally declare randseed\.gameplay\.json.*state-based if a late action stays valid while game state and deadlines allow it, real-time if input must match the current tick, or hybrid for both/);
-  assert.match(prompt, /Verify compatible releases, the reviewed Server SDK helpers, and target host/);
-  assert.match(prompt, /first candidates are browser SDK 0\.18\.0 and CLI 0\.2\.0.*Mark missing support UNVERIFIED/);
+  assert.match(prompt, /installed Browser SDK exports createGameplayAction/);
+  assert.match(prompt, /reviewed Server SDK, CLI and target host support the selected profile.*Mark missing support UNVERIFIED/);
   assert.match(prompt, /Use createGameplayAction on selected inputs/);
   assert.match(prompt, /data\.action against dispatch and the state-based data\.actionGuard against the authoritative guard even at the current tick/);
   assert.match(prompt, /Test clocks and receipts with game-bound tests/);
@@ -112,16 +112,18 @@ test("the README prompt separates trusted preflight from a read-only audit", () 
   const prompt = readReadmePrompt();
   const instructions = prompt.replace(/\s+/g, " ");
   assert.match(prompt, /^npx --yes @randseed\/cli@latest preflight$/m);
-  assert.match(instructions, /Unless I request an audit, commit the changes before checking the game\. Verify the official CLI package.*trusted game root on Linux with Node\.js 22 or 24, Git, tar and no production credentials/);
-  assert.match(instructions, /Check CLI build support for your Node version\. Workflow v19 uses Node\.js 24/);
+  assert.match(instructions, /Unless I request an audit, commit the changes before checking the game\. Verify the official CLI package.*trusted game root on Linux with Git, tar and no production credentials/);
+  assert.match(instructions, /Node\.js requirements of the CLI and game dependencies/);
+  assert.match(instructions, /Node\.js version in your deployment workflow.*reproduce its build/);
+  assert.match(instructions, /opted-in Node\.js Room probe.*matches backend\.runtime/);
   assert.match(instructions, /runs game scripts from committed HEAD in a temporary copy/);
   assert.match(instructions, /For an audit, use only a trusted preinstalled CLI with preflight --read-only --json/);
   assert.match(instructions, /Use existing evidence\. No edits, installs, builds, or servers/);
 });
 
-test("the README and linked inventory call for the final v19 browser scan", () => {
+test("the README and linked inventory call for the final browser scan", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
-  assert.match(prompt, /Verify workflow v19's final browser scan, including SDK, vendor and lazy chunks/);
+  assert.match(prompt, /deployment workflow's final browser scan, including SDK, vendor and lazy chunks/);
   const inventory = readFileSync(new URL("docs/sdk-interface-levels.md", repository), "utf8");
   const rule = inventory.split("\n").find(line => line.startsWith("| v19 browser runtime artifact validation |"));
   assert.ok(rule, "Missing v19 browser artifact guidance");
@@ -134,8 +136,8 @@ test("the README and linked inventory call for the final v19 browser scan", () =
 
 test("the README and inventory describe Open Room allocation and browser evidence", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
-  assert.match(prompt, /In randseed\.fullstack\.json, prefer Open Room \(room\.allocationPolicy: "open", the v19 default\)/);
-  assert.match(prompt, /Use "matchmaking" for match-based grouping\. Preserve the requested policy/);
+  assert.match(prompt, /deployment workflow supports room\.allocationPolicy in randseed\.fullstack\.json, prefer "open" for Open Room/);
+  assert.match(prompt, /Use "matchmaking" for match-based grouping\. Preserve explicit policies and legacy behavior/);
   assert.match(prompt, /test maxPlayers \+ 1 identities on the target host.*extra player joins a new room.*existing player rejoins their original room/);
   assert.match(prompt, /official RoomClient membership transport in a module linked from root index\.html as an entry or modulepreload/);
 
@@ -326,4 +328,12 @@ test("the human gameplay chooser follows the prompt and the SDK capability table
   assert.deepEqual([...chooser.matchAll(/^\| `(state-based|real-time|hybrid)` \|/gm)].map(match => match[1]),
     ["state-based", "real-time", "hybrid"]);
   assert.match(chooser, /\[gameplay mode guide\]\(\.\/protocol\/gameplay\.md#declare-the-mode-once\)/);
+});
+
+test("the README leaves rotating workflow and toolchain versions in their source of truth", () => {
+  const readme = readFileSync(new URL("README.md", repository), "utf8");
+  assert.doesNotMatch(readme, /\b(?:workflow(?:\s+version)?\s+v?\d+|v\d+\s+(?:workflow|default)|Node(?:\.js)?\s+v?\d+|(?:Browser SDK|CLI)\s+v?\d+\.\d+\.\d+)\b/i);
+  assert.match(readReadmePrompt(), /\bGuard v2\b/);
+  assert.match(readReadmePrompt(), /\bobservationProtocol: 2\b/);
+  assert.equal(readme.match(/^npx --yes @randseed\/cli@latest preflight$/gm)?.length, 1);
 });
