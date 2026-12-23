@@ -1,29 +1,32 @@
 # Game quality preflight
 
 Run the deployment preflight from the game root. In an npm game with the
-Git Server SDK installed, use its local executable. Use Node.js 20 or
-later in read-only mode. An offline audit requires a trusted CLI already
-available locally and does not need a game install or quality configuration.
+Git Server SDK installed, use its local executable. On a trusted checkout,
+commit the integration changes when authorized and run on Linux with Node.js
+22 or 24, Git, and tar. Preflight checks committed `HEAD` through the
+applicable build and package checks, then runs selected local scenarios.
 
 ```sh
-./node_modules/.bin/randseed preflight --read-only
+./node_modules/.bin/randseed preflight
 ```
 
-Use `npx --yes @randseed/cli@latest preflight` from a trusted game root for
-the default checks on committed `HEAD`, including the build, package and
-selected local scenarios. Confirm your CLI release supports the checks you
-need. Build mode uses Linux with Node.js 22 or 24, Git, tar and your game's
-tools. Match your dependencies and the deployment workflow for build parity.
-CLI `0.1.0` requires Node.js 24 for builds. For an unreleased change, use
-its reviewed CLI from the game root, such as
+Verify the registry package before using `npx --yes @randseed/cli@latest preflight`.
+Static and non-Node games can use a separate temporary Git install or a
+reviewed SDK checkout. Match the game's dependencies and the Node.js version
+of the deployment workflow for build parity. Use this guide from the SDK
+commit that supplied your CLI. CLI `0.1.0` requires Node.js 24 for builds.
+For unreleased changes, use the reviewed candidate CLI from the game root,
+such as
 `node /path/to/reviewed-sdk/node/bin/randseed.mjs preflight`.
 Build the reviewed SDK first if you need compiled Room validators.
 See [deployment prerequisites](../../README.md#deployment-preflight).
 
-If Google AI Studio or another environment has no committed Git checkout,
-run `randseed preflight --read-only --json` with a trusted existing CLI.
-Record build evidence as `UNVERIFIED`. Run default preflight from the actual
-committed game when the required toolchain is available.
+If Google AI Studio or another environment lacks Git, commit permission,
+shell access, or compatible build tools, continue authorized implementation
+where possible. Report full preflight as `UNVERIFIED` and name the blocker.
+Run full preflight once those requirements are available in a trusted
+checkout of the committed game. Use a CLI release that supports the selected
+Node major.
 
 ## Check the deployment workflow profile
 

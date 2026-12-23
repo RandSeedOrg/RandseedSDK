@@ -1,6 +1,6 @@
 ---
 name: randseed-game-integration
-description: Integrate or audit a RandSeed game, including multiplayer, game-owned data, and Sandbox acceptance.
+description: Integrate a RandSeed game, including multiplayer, game-owned data, and Sandbox acceptance.
 ---
 
 # RandSeed Game Integration
@@ -46,7 +46,7 @@ separately. Source or local success leaves target-host support `UNVERIFIED`.
 
 ## Run the SDK adoption scan
 
-For an SDK integration or audit, run `sdk-adoption.mjs` from the game root
+For an SDK integration, run `sdk-adoption.mjs` from the game root
 using the installed, reviewed Server SDK or a separate reviewed RandseedSDK
 checkout. The [SDK adoption scan instructions](../sdk-integration-self-check-prompt.md#sdk-adoption-scan)
 give both commands. The scanner shares the Gamecreator v18 review rules and
@@ -95,7 +95,7 @@ runtimes, concrete interfaces, and Room and data contracts.
   data, and local Room preflight leaves target persistence `UNVERIFIED`.
   Mark persistence `N/A` with a reason when neither condition applies.
   For events and reports, see the [data integration guide](../game-data-integration.md).
-- **SDK integration or audit:** use the
+- **SDK integration:** use the
   [integration and acceptance guide](../sdk-integration-self-check-prompt.md).
   Run the [Room preflight](../room-preflight.md) against the current game's
   local server when applicable. Verify the deployed Sandbox only when requested
@@ -135,9 +135,13 @@ required roster can fail with `400 WRONG_ROSTER` and blocks release. See
 - Run [deployment preflight](../../README.md#deployment-preflight) from the
   game root. Use the Git Server SDK's local bin or a separate trusted checkout
   or temporary install. Use the standalone npm CLI after verifying an
-  official release. Audit with `--read-only` using a trusted CLI already
-  on disk. In Implement mode, use the default command on trusted committed
-  source. When selecting `sdk`, verify applicable npm and Cargo resolutions.
+  official release. Implement changes within the authorized game repository,
+  commit them when authorized, and run the default command on trusted
+  committed `HEAD`. Fix findings, commit, and rerun. If the environment cannot
+  run full preflight, continue authorized work where possible. Report full
+  preflight as `UNVERIFIED`, name the blocker, and identify how to run it on
+  the committed game in a trusted environment. When selecting `sdk`, verify
+  applicable npm and Cargo resolutions.
   Verify the executable and a running Rust Room separately.
 - Use the [game quality guide](../quality/README.md) to opt in to applicable
   local scenarios. Use the guide from the same reviewed SDK commit as the CLI.

@@ -73,22 +73,24 @@ Select only needed capabilities.
   Match self by RoomClient allocation.playerId. Use fallbacks when unavailable.
   Count only the current roster and clear stale profile UI on session changes.
 
-Unless I request an audit, commit the changes before checking the game. Verify
-the official CLI package and run from the trusted game root on Linux with Git,
-tar and no production credentials. Check the Node.js requirements of the CLI
-and game dependencies. Use the Node.js version in your deployment workflow to
-reproduce its build. For an opted-in Node.js Room probe, use a runtime that
-matches backend.runtime.
+Implement the requested changes and commit them when authorized. Verify
+the official CLI package and run from the trusted game root on Linux with
+Git, tar and no production credentials. Check the Node.js requirements of the
+CLI and game dependencies. Use the Node.js version in your deployment
+workflow to reproduce its build. For an opted-in Node.js Room probe, use a
+runtime that matches backend.runtime.
 npx --yes @randseed/cli@latest preflight
 Preflight runs game scripts from committed HEAD in a temporary copy.
-For an audit, use only a trusted preinstalled CLI with preflight --read-only --json.
-Use existing evidence. No edits, installs, builds, or servers.
+If the environment lacks a trusted checkout, Git, commit permission, shell
+access, or the required tools, continue authorized implementation where possible.
+Report full preflight as UNVERIFIED, name the blocker, and give the next step
+to run full preflight on the committed game in a trusted environment.
 
 Verify your deployment workflow's final browser scan, including SDK, vendor and lazy chunks.
 For Open Room, verify the final browser build includes the official RoomClient
 membership transport in a module linked from root index.html as an entry or modulepreload.
 Bind randseed.quality.json scenarios to game code with counted
-assertions and synthetic data. Outside an audit, fix, commit, and rerun.
+assertions and synthetic data.
 Review warnings. A required source or Room observation check can stay
 UNVERIFIED even when selected tests pass. That blocks acceptance. Fix the
 reported source, add game-bound assertions, commit, and rerun the same preflight.

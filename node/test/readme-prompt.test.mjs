@@ -108,17 +108,19 @@ test("Room startup guidance uses an explicit entry policy and target protocol", 
   assert.doesNotMatch(startup, /isolated Dev Preview/i);
 });
 
-test("the README prompt separates trusted preflight from a read-only audit", () => {
+test("the README prompt requires full preflight on trusted committed code", () => {
   const prompt = readReadmePrompt();
   const instructions = prompt.replace(/\s+/g, " ");
   assert.match(prompt, /^npx --yes @randseed\/cli@latest preflight$/m);
-  assert.match(instructions, /Unless I request an audit, commit the changes before checking the game\. Verify the official CLI package.*trusted game root on Linux with Git, tar and no production credentials/);
+  assert.match(instructions, /Implement the requested changes and commit them when authorized/);
   assert.match(instructions, /Node\.js requirements of the CLI and game dependencies/);
-  assert.match(instructions, /Node\.js version in your deployment workflow.*reproduce its build/);
+  assert.match(instructions, /Node\.js version in your deployment workflow to reproduce its build/);
   assert.match(instructions, /opted-in Node\.js Room probe.*matches backend\.runtime/);
   assert.match(instructions, /runs game scripts from committed HEAD in a temporary copy/);
-  assert.match(instructions, /For an audit, use only a trusted preinstalled CLI with preflight --read-only --json/);
-  assert.match(instructions, /Use existing evidence\. No edits, installs, builds, or servers/);
+  assert.match(instructions, /trusted game root on Linux with Git, tar and no production credentials/);
+  assert.match(instructions, /continue authorized implementation where possible/);
+  assert.match(instructions, /Report full preflight as UNVERIFIED, name the blocker/);
+  assert.doesNotMatch(prompt, /--read-only|\baudit\b|\bimplement mode\b/i);
 });
 
 test("the README and linked inventory call for the final browser scan", () => {
@@ -157,7 +159,6 @@ test("the copyable prompt preserves the game's scope and evidence boundaries", (
   assert.match(prompt, /Select only needed capabilities/);
   assert.doesNotMatch(prompt, /pull\/\d+|\b[0-9a-f]{40}\b/);
   assert.match(prompt, /randseed\.quality\.json scenarios to game code with counted assertions and synthetic data/);
-  assert.match(prompt, /Outside an audit, fix, commit, and rerun/);
   assert.match(prompt, /Report results and mark missing evidence UNVERIFIED/);
   assert.match(prompt, /Verify Room startup and reconnect in authorized Preview\. Do not deploy or publish/);
 });
@@ -241,14 +242,34 @@ test("the standalone self-check guides SDK upgrades, Guard v2 checks, and limite
   const quote = guide.match(/^> .+(?:\r?\n> .+)*/m)?.[0];
   assert.ok(quote, "Missing the self-check prompt");
   const prompt = quote.replace(/^> /gm, "").replace(/\s+/g, " ");
-  assert.match(prompt, /Implement mode.{0,110}Node (?:backend|Server SDK)/i);
+  assert.match(prompt, /Implement the requested integration changes within the authorized game repository/);
   assert.match(prompt, /Node Server SDK lacks a required capability.*rebuild.*verify installed and packaged/i);
   assert.match(prompt, /lockfile.*(?:full commit SHA|exact commit resolved)/i);
   assert.match(prompt, /official public release.*npx --yes @randseed\/cli@latest preflight/i);
-  assert.match(prompt, /read-only.*Audit|Audit.*read-only/i);
+  assert.match(prompt, /Commit the changes when authorized\. Run \.\/node_modules\/\.bin\/randseed preflight on trusted committed HEAD/);
+  assert.match(prompt, /cannot run full preflight, continue authorized work where possible\. Report it as UNVERIFIED/);
+  assert.doesNotMatch(prompt, /--read-only|\baudit\b|\bimplement mode\b/i);
   assert.match(prompt, /whether the game needs Guard v2/);
   assert.match(prompt, /\bUNVERIFIED\b.*\bN\/A\b/);
   assert.match(prompt, /cannot access.*a shell.*target host.*continue.*\bUNVERIFIED\b/);
+});
+
+test("linked implementation guides send blocked environments to trusted full preflight", () => {
+  const read = path => readFileSync(new URL(path, repository), "utf8");
+  const skill = read("protocol/game-integration/SKILL.md").replace(/\s+/g, " ");
+  assert.match(skill, /run the default command on trusted committed `HEAD`/);
+  assert.match(skill, /Report full preflight as `UNVERIFIED`, name the blocker/);
+  assert.doesNotMatch(skill, /--read-only|\baudit\b|\bimplement mode\b/i);
+
+  const quality = read("protocol/quality/README.md").split("## Choose a Room allocation policy")[0];
+  assert.match(quality, /^\.\/node_modules\/\.bin\/randseed preflight$/m);
+  assert.match(quality.replace(/\s+/g, " "), /Google AI Studio.*lacks Git.*Report full preflight as `UNVERIFIED`/);
+  assert.doesNotMatch(quality, /--read-only|\baudit\b/i);
+
+  const cli = read("cli/README.md");
+  assert.match(cli, /^npx --yes @randseed\/cli@latest preflight --json$/m);
+  assert.doesNotMatch(cli, /--read-only/);
+  assert.doesNotMatch(read("protocol/gameplay.md"), /preflight --read-only/);
 });
 
 test("linked guides also require review before npm installation or update", () => {
@@ -296,9 +317,9 @@ test("the browser interface inventory requires verifying Shell capabilities for 
   assert.match(inventory, /^\| `RuntimeClient\.getCapabilities\(\)` \| \*\*Recommended\*\*/m);
 });
 
-test("the browser audit guide covers capability gating and failed requests", () => {
+test("the browser integration guide covers capability gating and failed requests", () => {
   const guide = readFileSync(new URL("protocol/sdk-integration-self-check-prompt.md", repository), "utf8");
-  const browser = guide.split("### 2. Audit the browser Game SDK")[1].split("### 3.")[0].replace(/\s+/g, " ");
+  const browser = guide.split("### 2. Verify the browser Game SDK")[1].split("### 3.")[0].replace(/\s+/g, " ");
   assert.match(browser, /verify each capability required by an opted-in Shell feature before enabling its controls/);
   assert.match(browser, /handles `CAPABILITY_UNAVAILABLE` if a request is refused/);
 });

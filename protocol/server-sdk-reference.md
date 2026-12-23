@@ -1,6 +1,6 @@
 # RandSeed Server SDK reference
 
-For a game integration audit, start with the [SDK adoption scan](./sdk-integration-self-check-prompt.md#sdk-adoption-scan).
+For a game integration, start with the [SDK adoption scan](./sdk-integration-self-check-prompt.md#sdk-adoption-scan).
 
 ## Run local Room preflight
 

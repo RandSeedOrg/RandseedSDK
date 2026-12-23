@@ -1,23 +1,21 @@
 # RandSeed CLI
 
-Run the official CLI from the root of a trusted game repository:
+Run deployment preflight from the root of a trusted game checkout after
+committing the changes you want to verify. Verify the official CLI release.
 
 ```sh
-npx --yes @randseed/cli@latest preflight
+npx --yes @randseed/cli@latest preflight --json
 ```
 
-Use `--read-only --json` with an already available trusted CLI for an audit.
-The audit uses Node.js 20 or later and only inspects current files. An initial
-`npx` invocation can download and cache the CLI itself.
-With no committed Git checkout, use the audit and record build evidence as
-`UNVERIFIED`.
-
-The default command installs locked dependencies as applicable and builds
-committed `HEAD` in a temporary directory. Use Linux with Node.js 22 or 24,
-Git, tar and the game's tools. Check the project's Node.js requirements and
-use the deployment workflow's Node.js version for build parity. CLI `0.1.0`
-requires Node.js 24 for builds. Use a disposable environment with no
-production credentials. The temporary checkout does not sandbox game code.
+The first `npx` invocation can download and cache the CLI itself. The default
+command builds committed `HEAD` in a temporary directory and runs applicable
+installation, build, packaging, and opted-in local checks. Use Linux with
+Node.js 22 or 24, Git, tar, and the game's tools. Check the game's Node.js
+requirements and use the deployment workflow's Node.js version for build
+parity. CLI `0.1.0` requires Node.js 24 for builds. Use a disposable
+environment with no production credentials. Game code can access the
+environment outside the temporary directory. If a prerequisite prevents the
+full run, report the affected checks as `UNVERIFIED` and identify the blocker.
 
 The v19 workflow profile checks browser membership transport for full-stack
 Open Room, including implicit Open. The recognized v18 profile can run the
@@ -46,11 +44,11 @@ on trusted committed code.
 Verify your CLI supports the optional `randseed.gameplay.json`. Use the
 [gameplay mode guide](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/gameplay.md)
 to select a mode and supply evidence through the existing `clock` scenario.
-Read-only mode inspects the declaration. Trusted build mode can check the
+Full preflight checks the declaration and can verify the
 manifest and captured input with game-bound assertions. Missing gameplay
 evidence stays unverified.
 
-Both modes report `UNVERIFIED` when source links a declared guarded intent to
+Preflight reports `UNVERIFIED` when source links a declared guarded intent to
 a payload missing `data.action`, or a bounded pending-write wait to an
 authoritative read of the same record. Existing scenarios can still pass.
 Follow the reported file and line, reproduce the outcome against the game
