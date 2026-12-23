@@ -106,7 +106,12 @@ function project(t, defect) {
   return root;
 }
 
-for (const [defect, exit, code] of [[null, 0, "QUALITY_SCENARIO_PASSED"], ["stuck-net-zero", 1, "QUALITY_SCENARIO_FAILED"]]) {
+for (const [defect, exit, code] of [
+  [null, 0, "QUALITY_SCENARIO_PASSED"],
+  ["stuck-net-zero", 1, "QUALITY_SCENARIO_FAILED"],
+  ["stale-read", 1, "QUALITY_SCENARIO_FAILED"],
+  ["auto-replay", 1, "QUALITY_SCENARIO_FAILED"],
+]) {
   test("default preflight runs the bound cold-start scenario for " + (defect ?? "healthy recovery"), buildOnly, t => {
     const cwd = project(t, defect);
     const result = spawnSync(process.execPath, [cli, "preflight", "--json"], { cwd, encoding: "utf8" });
@@ -119,6 +124,7 @@ for (const [defect, exit, code] of [[null, 0, "QUALITY_SCENARIO_PASSED"], ["stuc
     if (exit === 1) {
       const fix = report.fixes.find(finding => finding.code === code);
       assert.match(fix.action, /fresh read after write acknowledgment.*release net-zero.*without replay/);
+      assert.match(fix.action, /HTTP 202 as queued.*receipt to the action ID.*rejected actions have no effects.*unrelated actions still work/);
     }
     assert.doesNotMatch(result.stdout, /fixture-wallet-unavailable|fixture-wallet-recovered/);
   });
