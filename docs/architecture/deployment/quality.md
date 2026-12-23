@@ -170,6 +170,36 @@ For setup and the approval procedure, see the [CLI guide](../../../cli/README.md
 | PUB-H2 | Verify manual inputs, branch selection, artifact transfer and the permission boundary. |
 | PUB-H3 | Document setup and confirm that the local package can be consumed without a release. |
 
+### CLI version checks before review
+
+The [manual release](#manual-npm-release) and PUB-P1/2, PUB-H1–H3 above
+verify package identity and control publication. At `eb57cb70`, the packed
+CLI had new Room checks while its declared version already existed on npm.
+Extend those checks to PRs without changing the release workflow. Compare
+the files in the base and proposed CLI packages, ignoring only source
+commit provenance. For a changed package, compare its version with the
+public registry's `latest` and full version list. A previously prepared
+version can still be used while it is available. An occupied or outdated
+version fails. Unavailable registry evidence is unverified and must be
+retried. The check cannot reserve a version or authorize publication.
+
+This review concerns standalone CLI packaging. No public SDK methods,
+IDE declarations, wire fields, host behavior, persisted data, lifecycle
+or value calculations change. The read-only comparison needs no release
+credentials. Review the package again at release time.
+
+| Work | Files and estimated lines | Verification |
+| --- | --- | --- |
+| PUB-V1 | `cli/package.json` 17→17, this tracker 227→275 | Build and pack the candidate, verify provenance and new Room checks, and compare against the official registry. |
+| PUB-V2 | `scripts/check-cli-version.mjs` 0→175, `node/test/cli-version.test.mjs` 0→115 | Compare real package contents. Test unchanged files, changed files, occupied versions including other tags, older versions, available candidates and unavailable metadata. |
+| PUB-V3 | `.github/workflows/validate.yml` 90→125, `node/test/cli-version.test.mjs` 115→145 | Check a pull request against its exact base. Skip registry lookup for equivalent packages. Keep ordinary main builds and manual releases independent. |
+| PUB-V4 | `AGENTS.md` 49→65, `.github/copilot-instructions.md` 174→205 | Make both entry points require actual target-worktree instructions, a short baseline report, and package evidence before PR delivery. |
+
+PUB-V1 establishes the candidate for PUB-V2. PUB-V3 and PUB-V4 use the
+same command from PUB-V2. Run `npm run build`, the CLI and quality suites
+above and `node scripts/check-fixtures.mjs`. Compare the final package
+against the base and verify the digest and commit using PUB-H1.
+
 ## Room action, settlement and history coverage
 
 This extends Q-02, Q-05, Q-06, Q-08 and Q-09 under the [gameplay
