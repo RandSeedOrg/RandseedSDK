@@ -297,6 +297,21 @@ test("AI integration prompts use grouped findings and preserve check evidence", 
   assert.match(inventory, /A local `command` is \*\*Optional\*\*/);
 });
 
+test("the integration prompt asks for action coverage and genuine history read-back", () => {
+  const prompt = readReadmePrompt().replace(/\s+/g, " ");
+  assert.match(prompt, /classify state-based gameplay, strict-tick gameplay, and other routes/);
+  assert.match(prompt, /accepted and stale or rejected inputs.*matching receipts and authoritative effects/);
+  assert.match(prompt, /only assigned match players in Result Units/);
+  assert.match(prompt, /read back by the authorized player after refresh or restart/);
+  assert.match(prompt, /Distinguish failed reads from an empty history/);
+  assert.match(prompt, /Mark unresolved coverage UNVERIFIED and report redacted evidence/);
+  const guide = readFileSync(new URL("protocol/quality/README.md", repository), "utf8");
+  for (const code of ["SOURCE_ROOM_ACTION_COVERAGE", "SOURCE_ROOM_RESULT_ROSTER",
+    "QUALITY_ROOM_RESULT_ROSTER_MISMATCH", "SOURCE_ROOM_HISTORY_READBACK"]) {
+    assert.ok(guide.includes(code), `Missing coverage diagnostic: ${code}`);
+  }
+});
+
 test("linked guides also require review before npm installation or update", () => {
   const read = path => readFileSync(new URL(path, repository), "utf8").replace(/\s+/g, " ");
   const selfCheck = read("protocol/sdk-integration-self-check-prompt.md");

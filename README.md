@@ -66,6 +66,15 @@ Select only needed capabilities.
   guarded manifest policies before changing admission. For an existing guarded
   action, preserve its type and guard and send data.action. This repair can
   use the installed SDK and existing manifest.
+- Room coverage. Inventory actual player dispatch and classify state-based
+  gameplay, strict-tick gameplay, and other routes. Capture accepted and stale
+  or rejected inputs and check matching receipts and authoritative effects.
+  Use only assigned match players in Result Units. Keep synthetic opponents
+  in game state or the match summary. If the game promises history, verify a
+  committed terminal match can be read back by the authorized player after
+  refresh or restart. Distinguish failed reads from an empty history.
+  Source review is bounded. Mark unresolved coverage UNVERIFIED and report
+  redacted evidence. Verify archive delivery separately in authorized Preview.
 - Wallet-dependent actions require verified authoritative balance. In cold-start,
   test stale or exhausted reads during pending writes, recovery after a fresh
   read, and net-zero batch cleanup. Keep unrelated actions on their existing paths.
