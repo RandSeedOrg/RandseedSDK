@@ -1,4 +1,18 @@
-# Game server implementation guidance
+# RandseedSDK agent instructions
+
+Before planning, editing, debugging, reviewing, or delegating, read the
+`AGENTS.md` and [Copilot instructions](./.github/copilot-instructions.md) in the
+actual target worktree, along with the rules that apply to the assigned paths.
+Repeat this when switching repositories or worktrees. Report the paths read,
+applicable rules and checks, and target base commit before starting. Surface
+missing instructions or conflicts in that report. See the canonical
+[read-first workflow](./.github/copilot-instructions.md#read-first-workflow).
+
+Before opening or updating a PR, report the standalone CLI package impact
+and the evidence required by the
+[CLI package version check](./.github/copilot-instructions.md#cli-package-version-check).
+
+## Game server implementation guidance
 
 Assess SDK impact during planning, implementation, verification, and review.
 Apply the required interface check when a change affects what game authors

@@ -10,6 +10,43 @@ They apply alongside role-specific custom-agent prompts. If a role prompt
 conflicts with this repository-wide policy, follow this policy and report the
 conflict rather than silently relaxing the requirement.
 
+## Read-first workflow
+
+Before planning, editing, debugging, reviewing, or delegating, read the
+[root agent instructions](../AGENTS.md), this file, and any applicable scoped
+instructions or skills in the actual target repository and worktree. Repeat
+the read when changing repositories or worktrees. At the start, give the
+concrete paths read, the target base commit, and the rules and checks that
+apply. Identify missing instructions and material conflicts. Include the
+target worktree and applicable paths in delegated assignments. Each assignee
+reads the files and reports the baseline for their own worktree.
+
+## CLI package version check
+
+Before opening or updating a PR, assess its impact on the standalone
+`@randseed/cli` artifact. The version is in [cli/package.json](../cli/package.json).
+If the change may affect the package, build from clean checkouts of the exact
+PR base and tested candidate commits. In each checkout, run `npm run build`
+and then [`node scripts/pack-cli.mjs`](../scripts/pack-cli.mjs) with a separate empty
+absolute output directory outside the checkout. From the candidate checkout,
+pass the two resulting `randseed-cli.tgz` paths and their full source SHAs:
+
+```sh
+node scripts/check-cli-version.mjs "$BASE_CLI_ARCHIVE" "$CANDIDATE_CLI_ARCHIVE" \
+  "$BASE_SHA" "$CANDIDATE_SHA"
+```
+
+The check verifies package identity and source. Equivalent contents skip the
+registry lookup. A changed package requires a version at least as high as the
+base, greater than the official npm registry's `latest`, and absent from its
+full published version list across all tags. An unused version already set on
+the base can qualify. An occupied or outdated version fails. If registry
+evidence is missing or unavailable, report `UNVERIFIED` and retry when it is
+available. Include the package impact, versions, source SHAs, candidate SHA-256,
+and check outcome in the PR. If the check is inapplicable, record `N/A` with
+the reason. Publication follows the separate
+[manual release workflow](../docs/architecture/deployment/quality.md#manual-npm-release).
+
 ## Public SDK interface documentation
 
 During planning and review, determine whether the change affects a public SDK
