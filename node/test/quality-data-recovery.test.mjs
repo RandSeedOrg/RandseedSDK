@@ -72,6 +72,28 @@ test("keeps a verified timeout pattern advisory without a positively linked stat
   assert.equal(commentOnly.advisory, true);
 });
 
+test("recognizes a Room callback setting boolean readiness and alternate result statuses", () => {
+  const callback = TICK.replace("hydrate()", "tick()").replace("  const now = Date.now();\n", "");
+  const boolean = callback.replace('loaded.status === "read_failed"', "!loaded.ok")
+    .replace('state.walletSyncState[id] = "unverified"', "state.accountReady[id] = false");
+  const alternate = callback.replace('"read_failed"', '"unavailable"').replace('"unverified"', '"pending"');
+  for (const tick of [boolean, alternate]) {
+    const [finding] = scan({ tick });
+    assert.equal(finding.code, "SOURCE_ROOM_DATA_RECOVERY_UNVERIFIED");
+  }
+});
+
+test("reviews a direct inline timeout race as advisory", () => {
+  const wallet = WALLET.replace(
+    "await wait(\n      client.data.get<Wallet>(COLLECTION, playerId),\n      remaining\n    )",
+    "await Promise.race([client.data.get<Wallet>(COLLECTION, playerId),\n" +
+      "      new Promise(resolve => setTimeout(() => resolve(EXPIRED), remaining))])",
+  );
+  const [finding] = scan({ wallet });
+  assert.equal(finding.code, "SOURCE_ROOM_DATA_RECOVERY_REVIEW");
+  assert.equal(finding.advisory, true);
+});
+
 for (const [name, inputs] of [
   ["a coalesced read it cannot link to an eager GET", {
     wallet: WALLET.replace("client.data.get<Wallet>(COLLECTION, playerId)", "readForScope(playerId)"),
@@ -79,10 +101,21 @@ for (const [name, inputs] of [
   ["a cancellable read implementation", {
     timer: TIMER.replace("return await Promise.race", "controller.abort(); return await Promise.race"),
   }],
+  ["an eager read that adopts late data in its own continuation", {
+    wallet: WALLET.replace("client.data.get<Wallet>(COLLECTION, playerId),",
+      "client.data.get<Wallet>(COLLECTION, playerId).then(acceptIfFresh),"),
+  }],
+  ["the exact timeout helper owning the read result independently of the wait", {
+    timer: TIMER.replace("return await Promise.race", "promise.then(acceptIfFresh); return await Promise.race"),
+  }],
   ["a similarly named client from a different dependency", {
     timer: TIMER.replace("@randseed/server-sdk", "unrelated-sdk"),
   }],
   ["unresolved timer bindings", { wallet: WALLET.replace('"./timer"', '"./some-library"') }],
+  ["a shadowed client", { wallet: WALLET.replace("playerId: string", "client: Cache, playerId: string") }],
+  ["a shadowed local timeout helper", {
+    wallet: WALLET.replace("const task =", "const wait = customWait;\n  const task ="),
+  }],
   ["browser source", { walletFile: "src/frontend/wallet.ts" }],
   ["an eager call appearing only in a comment", {
     wallet: WALLET.replace("client.data.get<Wallet>(COLLECTION, playerId)", "cachedValue // client.data.get<Wallet>(COLLECTION, playerId)"),
@@ -92,3 +125,9 @@ for (const [name, inputs] of [
     assert.deepEqual(scan(inputs), []);
   });
 }
+
+test("an unrelated continuation does not clear the matched source evidence", () => {
+  const file = TIMER + "\nfunction unrelated(promise) { promise.then(acceptIfFresh); }";
+  const [finding] = scan({ timer: file });
+  assert.equal(finding.code, "SOURCE_ROOM_DATA_RECOVERY_UNVERIFIED");
+});

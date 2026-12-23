@@ -1,16 +1,18 @@
 import { posix } from "node:path";
-import { callableBody, matchingEnd } from "./quality-room-source.mjs";
+import { callableBody, matchingEnd, roomBodies } from "./quality-room-source.mjs";
 
 const REVIEW = "SOURCE_ROOM_DATA_RECOVERY_REVIEW";
 const REQUIRED = "SOURCE_ROOM_DATA_RECOVERY_UNVERIFIED";
 const MAX_MATCHES = 64;
 const MAX_SCOPE = 8192;
+const MAX_FINDINGS = 64;
 const SOURCE_SUFFIXES = ["", ".ts", ".js", ".mts", ".mjs", ".cts", ".cjs"];
 const IMPORT = /^import\s*\{([\w$,\s]+)\}\s*from\b/gm;
 const FUNCTION = /^(export\s+)?(?:async\s+)?function\s+([\w$]+)\s*(?:<[^\r\n<>]{1,100}>)?\s*\(/gm;
 const CLIENT = /^(export\s+)?const\s+([\w$]+)\s*=\s*new\s+([\w$]+)\s*\(/gm;
-const READ = /\b(?:const|let)\s+([\w$]+)\s*=\s*await\s+([\w$]+)\s*\(\s*(([\w$]+)\s*\.\s*data\s*\.\s*get)\s*(?:<[^;<>\r\n]{1,160}>)?\s*\(/g;
+const READ = /\b(?:const|let)\s+([\w$]+)\s*=\s*await\s+(?:([\w$]+)\s*\(\s*|Promise\s*\.\s*race(?:<[^<>;]{1,160}>)?\s*\(\s*\[\s*)(([\w$]+)\s*\.\s*data\s*\.\s*get)\s*(?:<[^;<>\r\n]{1,160}>)?\s*\(/g;
 const LOAD = /\bconst\s+([\w$]+)\s*=\s*await\s+([\w$]+)\s*\(/g;
+const TIMER = /\bsetTimeout\s*\(\s*\(\s*\)\s*=>\s*[\w$]+\s*\(\s*([\w$]+)\s*\)/;
 const escape = name => name.replace(/\$/g, "\\$");
 
 const guidance = {
@@ -89,8 +91,9 @@ function timerSentinel({ info, match }) {
   if (!promise) return;
   const body = code.slice(block.start, block.end - 1);
   const race = new RegExp("\\breturn\\s+(?:await\\s+)?Promise\\s*\\.\\s*race(?:<[^<>;]+>)?\\s*\\(\\s*\\[\\s*" + escape(promise) + "\\s*,");
-  if (!race.test(body) || /\.\s*abort\s*\(/.test(body)) return;
-  return /\bsetTimeout\s*\(\s*\(\s*\)\s*=>\s*[\w$]+\s*\(\s*([\w$]+)\s*\)/.exec(body)?.[1];
+  const continuation = new RegExp("(?<![\\w$.])" + escape(promise) + "\\s*\\.\\s*then\\s*\\(");
+  if (!race.test(body) || continuation.test(body) || /\.\s*abort\s*\(/.test(body)) return;
+  return TIMER.exec(body)?.[1];
 }
 
 function enclosingFunction(info, position) {
@@ -101,58 +104,99 @@ function enclosingFunction(info, position) {
   });
 }
 
+function shadowsName(info, owner, end, name) {
+  if (!owner) return false;
+  const open = owner.index + owner[0].length - 1;
+  const close = matchingEnd(info.snapshot.code, open, end);
+  if (close < 0) return true;
+  const identifier = escape(name);
+  const parameter = new RegExp("(?:^|,)\\s*" + identifier + "\\s*(?:[:?=,]|$)");
+  const local = new RegExp("\\b(?:const|let|var|function|class)\\s+" + identifier + "(?![\\w$])");
+  return parameter.test(info.snapshot.code.slice(open + 1, close - 1)) ||
+    local.test(info.snapshot.code.slice(close, end));
+}
+
 function consumesBeforeTimeout(info, result, end, sentinel) {
   const condition = new RegExp("^\\s*;?\\s*if\\s*\\(\\s*" + escape(result) + "\\s*!==\\s*" + escape(sentinel) + "\\s*\\)\\s*\\{");
   return condition.test(info.snapshot.code.slice(end, end + 256));
 }
 
-function pendingDependency(snapshot, load) {
+function failedLoadBranch(snapshot, load) {
   const limit = Math.min(snapshot.code.length, load.index + MAX_SCOPE);
   const end = matchingEnd(snapshot.code, load.index + load[0].length - 1, limit);
   if (end < 0) return false;
-  const branch = new RegExp("^\\s*;?\\s*if\\s*\\(\\s*" + escape(load[1]) + "\\.status\\s*===");
-  const found = branch.exec(snapshot.code.slice(end, limit));
-  if (!found) return false;
-  const literal = end + found[0].length;
-  const failure = /^\s*(['"])read_failed\1\s*\)\s*\{/.exec(snapshot.source.slice(literal, limit));
-  if (!failure) return false;
-  const body = literal + failure[0].length - 1;
+  const subject = escape(load[1]);
+  const boolean = new RegExp("^\\s*;?\\s*if\\s*\\(\\s*(?:!\\s*" + subject + "\\.ok|" + subject +
+    "\\.ok\\s*(?:!==\\s*true|===\\s*false))\\s*\\)\\s*\\{").exec(snapshot.code.slice(end, limit));
+  const status = new RegExp("^\\s*;?\\s*if\\s*\\(\\s*" + subject + "\\.status\\s*===").exec(snapshot.code.slice(end, limit));
+  const literal = end + (status?.[0].length ?? 0);
+  const failure = status && /^\s*(['"])(?:read_failed|failed|timeout|timed_out|unavailable|pending|unknown)\1\s*\)\s*\{/.exec(snapshot.source.slice(literal, limit));
+  if (!boolean && !failure) return;
+  const body = (boolean ? end + boolean[0].length : literal + failure[0].length) - 1;
   const close = matchingEnd(snapshot.code, body, limit);
-  if (close < 0) return false;
-  return [...bounded(snapshot.code.slice(body, close), /\]\s*=(?!=)/g)].some(match =>
-    /^\s*(['"])unverified\1/.test(snapshot.source.slice(body + match.index + match[0].length, close)));
+  if (close > body) return { body, close };
 }
 
-function retriedDependency(modules, origin, owner) {
-  if (!owner) return false;
+function pendingDependency(snapshot, load) {
+  const branch = failedLoadBranch(snapshot, load);
+  if (!branch) return false;
+  const { body, close } = branch;
+  const code = snapshot.code.slice(body, close);
+  const flag = /\b[\w$.]+\.[\w$]*(?:ready|verified|enabled)[\w$]*(?:\[[^\]]{1,100}\])?\s*=(?!=)\s*false\b/i;
+  if (flag.test(code)) return true;
+  const state = /(?:\]|\.(?:phase|status|state))\s*=(?!=)/g;
+  return [...bounded(code, state)].some(match => /^\s*(['"])(?:unverified|unavailable|pending|loading)\1/.test(
+    snapshot.source.slice(body + match.index + match[0].length, close)));
+}
+
+function hasRetryEvidence(info, load) {
+  if (info.callbacks.some(block => load.index >= block.start && load.index < block.end)) return true;
+  const before = info.snapshot.code.slice(Math.max(0, load.index - 2048), load.index);
+  return /\b(?:setInterval|setTimeout)\s*\(/.test(before)
+    || /\bDate\.now\s*\([^)]*\)[\s\S]*?\bfor\s*\(\s*const\s+[\w$]+\s+of\s+[\w$.\s]+\)/.test(before);
+}
+
+function pendingReadOwners(modules) {
+  const owners = new Set();
   for (const info of modules.values()) {
     if (!info.server) continue;
     for (const load of bounded(info.snapshot.code, LOAD)) {
-      const target = binding(modules, info, load[2], "functions");
-      if (target.info !== origin || target.match !== owner) continue;
-      const before = Math.max(0, load.index - 2048);
-      const retryLoop = /\bDate\.now\s*\([^)]*\)[\s\S]*?\bfor\s*\(\s*const\s+[\w$]+\s+of\s+[\w$.\s]+\)/.test(info.snapshot.code.slice(before, load.index));
-      if (retryLoop && pendingDependency(info.snapshot, load)) return true;
+      const { match } = binding(modules, info, load[2], "functions");
+      if (match && hasRetryEvidence(info, load) && pendingDependency(info.snapshot, load)) owners.add(match);
     }
   }
-  return false;
+  return owners;
 }
 
-function reportRead(modules, info, read) {
+function inlineSentinel(code) {
+  if (/\bnew\s+Promise\b/.test(code) && !/\.\s*abort\s*\(/.test(code)) return TIMER.exec(code)?.[1];
+}
+
+function consumesLateResult(code, read) {
+  const open = read.index + read[0].length - 1;
+  const end = matchingEnd(code, open, Math.min(code.length, open + MAX_SCOPE));
+  return end < 0 || /^\s*\.\s*then\s*\(/.test(code.slice(end, end + 128));
+}
+
+function reportRead(modules, owners, info, read) {
   const [, result, helper, operation, receiver] = read;
+  const owner = enclosingFunction(info, read.index);
+  if (shadowsName(info, owner, read.index, receiver) || shadowsName(info, owner, read.index, helper ?? "Promise")) return;
   const client = binding(modules, info, receiver, "clients");
   const constructor = client.info?.imports.get(client.match?.[3]);
   if (constructor?.file !== "@randseed/server-sdk" || constructor.name !== "PlatformClient") return;
-  const sentinel = timerSentinel(binding(modules, info, helper, "functions"));
-  if (!sentinel) return;
+  if (consumesLateResult(info.snapshot.code, read)) return;
   const open = read.index + read[0].indexOf("(");
   const end = matchingEnd(info.snapshot.code, open, Math.min(info.snapshot.code.length, open + MAX_SCOPE));
-  if (end < 0 || !consumesBeforeTimeout(info, result, end, sentinel)) return;
-  const required = retriedDependency(modules, info, enclosingFunction(info, read.index));
+  if (end < 0) return;
+  const sentinel = helper ? timerSentinel(binding(modules, info, helper, "functions"))
+    : inlineSentinel(info.snapshot.code.slice(open, end));
+  if (!sentinel || !consumesBeforeTimeout(info, result, end, sentinel)) return;
+  const required = Boolean(helper && owners.has(owner));
   return {
     snapshot: info.snapshot, index: read.index + read[0].indexOf(operation),
     code: required ? REQUIRED : REVIEW, advisory: !required,
-    reason: "The caller can stop waiting before this Game Data read completes. This path only consumes the result within the callback's wait budget.",
+    reason: "The caller can stop waiting before this Game Data read completes. This path shows no continuation that consumes a late result.",
     action: "Keep an owned, scoped read through late completion or cancel before replacing it. Verify bounded retries, current revisions, and a new guarded intent after recovery using a successful delayed read.",
   };
 }
@@ -164,13 +208,16 @@ export function dataRecoveryCoverage(snapshots, { serverSource }) {
     info.imports = importsFor(info.snapshot, modules);
     info.functions = declarations(info.snapshot, FUNCTION);
     info.clients = declarations(info.snapshot, CLIENT);
+    info.callbacks = info.server ? [...roomBodies(info.snapshot.code)] : [];
   }
+  const owners = pendingReadOwners(modules);
   const findings = [];
   for (const info of modules.values()) {
     if (!info.server) continue;
     for (const read of bounded(info.snapshot.code, READ)) {
-      const finding = reportRead(modules, info, read);
+      const finding = reportRead(modules, owners, info, read);
       if (finding) findings.push(finding);
+      if (findings.length === MAX_FINDINGS) return findings;
     }
   }
   return findings;
