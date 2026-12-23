@@ -6,10 +6,11 @@
 | Steer a kart. A fresh direction replaces obsolete movement. | `real-time` |
 | Move through a room and collect an item. Movement expires quickly and collection has its own preconditions. | `hybrid` |
 
-Choose by what becomes obsolete when input is delayed. Room allocation, player
-counts, tick cadence, and stream durability are separate decisions. The same
-mode can serve a single player or a group. Room Observation v2 remains an
-independent browser setting for hosts that require it.
+Ask whether a late action can still be valid while its authoritative state and
+wall deadline allow it. A board game with a clock can be state-based. Use
+real-time for inputs that require the current tick, or hybrid if the game uses
+both rules. Room allocation, player count, tick cadence, stream durability,
+and Room Observation v2 are independent settings.
 
 ## Choose how players enter a room
 
@@ -24,7 +25,10 @@ Decide when to start admission separately. A shared play space can call
 intended. A lobby with a Play button, table choice, or duel invitation should
 call `connect()` after that choice. `warm()` only prepares capacity.
 Enable gameplay input after the current connection and its first fresh
-authorized snapshot are ready.
+authorized snapshot are ready. Use the Room identity returned by authorized
+admission. Available lobby features and any capacity-based reassignment depend
+on the host. Verify them separately and use fresh state and guards after a new
+admission.
 
 Configure Room Observation on the browser `RoomClient` for the verified Play
 host. Choose Guard v2 for supported state-based actions. Verify admission and
@@ -144,7 +148,9 @@ For continuous movement, use the browser SDK's existing real-time input path.
 The builder requires the guard to be absent for real-time actions. Hybrid
 games use the appropriate path for each action. Verify Guard v2 support on
 the target host before enabling the opt-in. A versionless guarded manifest
-still uses the legacy one-tick allowance for recognized guarded input.
+still uses the legacy one-tick allowance for recognized guarded input. An
+existing guarded sender can supply `data.action` alongside its original
+`data.actionGuard` and game-owned `type` with its installed SDK and manifest.
 
 ## Check the game you will ship
 
@@ -163,20 +169,40 @@ select the clock scenario:
 {"version":1,"capabilities":[],"scenarios":["clock"]}
 ```
 
-In `test/randseed/clock.test.mjs`, call your game-bound harness. The example
-uses `runGameClockScenario` to get the complete valid Room manifest, capture
-inputs from the browser implementation, and test a late move on the server.
+In `test/randseed/clock.test.mjs`, bind `runGameClockScenario` to the actual
+browser and game server. Use a local transport double to capture outbound
+inputs, return HTTP 202, and deliver a receipt for an unrelated action. Advance
+the authoritative clock past the deadline before processing the queued move.
+Deliver the rejection after its UI times out and reconcile it by the original
+ID. After a fresh snapshot, submit a new explicit move with a new ID and the
+current guard. Observe pending state, receipts, sent move IDs, and applied move
+IDs. Compare the game state immediately before and after rejection. Use
+synthetic players and a controlled clock.
 
 ```js
 import { runGameClockScenario } from "./clock-harness.mjs";
 
 export default async function ({ assert, gameplay }) {
-  const { actualManifest, captures, lateMove } = await runGameClockScenario();
+  const { actualManifest, captures, delayed, fresh, sentMoveIds, appliedMoveIds } =
+    await runGameClockScenario();
   gameplay.checkManifest(actualManifest);
   for (const { name, data, expectedGuard } of captures) {
     gameplay.checkAction(name, data, expectedGuard);
   }
-  assert.equal(lateMove.status, "rejected");
+  assert.equal(delayed.httpStatus, 202);
+  assert.equal(delayed.pendingAfterQueue, true);
+  assert.notEqual(delayed.unrelatedReceipt.actionId, delayed.actionId);
+  assert.equal(delayed.pendingAfterUnrelatedReceipt, true);
+  assert.equal(delayed.pendingAfterTimeout, false);
+  assert.equal(delayed.reconciledReceipt.actionId, delayed.actionId);
+  assert.equal(delayed.reconciledReceipt.status, "rejected");
+  assert.deepEqual(delayed.stateAfterRejection, delayed.stateBeforeRejection);
+  assert.notEqual(fresh.actionId, delayed.actionId);
+  assert.equal(fresh.receipt.actionId, fresh.actionId);
+  assert.equal(fresh.receipt.status, "applied");
+  assert.equal(fresh.pendingAfterReceipt, false);
+  assert.deepEqual(sentMoveIds, [delayed.actionId, fresh.actionId]);
+  assert.deepEqual(appliedMoveIds, [fresh.actionId]);
 }
 ```
 
@@ -184,13 +210,12 @@ Capture one accepted envelope per declared action, or one for pure real-time.
 The evidence callbacks latch any mismatch. Test changed turns, missing or
 stale guards, expired deadlines, and uncertain outcomes in the game harness
 and use counted assertions on the results. See the [quality guide](./quality/README.md).
-Assert that queuing and an unrelated action ID leave the submitted action
-pending, a matching applied receipt completes it, and rejection or timeout
-releases the pending UI. Check that a rejected action has no game effects
-and that timeout recovery reconciles the original ID without replaying it.
-`SOURCE_ROOM_GUARDED_ACTION_REVIEW` highlights some direct Room SDK sends
-that may be missing `data.action` or `data.actionGuard`. Verify each hint in
-the actual game-bound tests.
+When either preflight scope reports `ROOM_GUARDED_ACTION_UNVERIFIED`, inspect
+the reported JS/TS send. Preserve the original guard and serialize
+`data.action` with the actual declared action name. Add or extend the
+game-bound assertions, commit the repair, and rerun the same preflight.
+Advisories identify other code to review. A passing scenario covers only the
+behavior it asserts.
 
 If the SDK reports an explicit stale tick before queuing, follow the existing
 reconciliation policy. A newer snapshot, unchanged authoritative guard, and
