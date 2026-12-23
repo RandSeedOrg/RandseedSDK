@@ -53,6 +53,18 @@ test("the README prompt selects gameplay profiles with verified prerequisites", 
   assert.match(prompt, /preserve its type and guard and send data\.action.*installed SDK and existing manifest/);
 });
 
+test("the gameplay clock example uses counted scenario assertions", () => {
+  const guide = readFileSync(new URL("protocol/gameplay.md", repository), "utf8");
+  const example = guide.match(/^```js\r?\n(import \{ runGameClockScenario \}[\s\S]*?)^```$/m);
+  assert.ok(example, "Missing the documented clock scenario");
+  const countedMethods = new Set(["ok", "equal", "deepEqual"]);
+  const calls = [...example[1].matchAll(/\bassert\.(\w+)\s*\(/g)];
+  assert.ok(calls.length, "The scenario needs counted assertions");
+  for (const [, method] of calls) {
+    assert.ok(countedMethods.has(method), `The scenario worker does not provide assert.${method}`);
+  }
+});
+
 test("the README requires Room evidence and links the Guard v2 checks", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
   assert.match(prompt, /connected status and an authoritative snapshot after joining or reconnecting/);

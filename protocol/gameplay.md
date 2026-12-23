@@ -191,13 +191,13 @@ export default async function ({ assert, gameplay }) {
   }
   assert.equal(delayed.httpStatus, 202);
   assert.equal(delayed.pendingAfterQueue, true);
-  assert.notEqual(delayed.unrelatedReceipt.actionId, delayed.actionId);
+  assert.ok(delayed.unrelatedReceipt.actionId !== delayed.actionId);
   assert.equal(delayed.pendingAfterUnrelatedReceipt, true);
   assert.equal(delayed.pendingAfterTimeout, false);
   assert.equal(delayed.reconciledReceipt.actionId, delayed.actionId);
   assert.equal(delayed.reconciledReceipt.status, "rejected");
   assert.deepEqual(delayed.stateAfterRejection, delayed.stateBeforeRejection);
-  assert.notEqual(fresh.actionId, delayed.actionId);
+  assert.ok(fresh.actionId !== delayed.actionId);
   assert.equal(fresh.receipt.actionId, fresh.actionId);
   assert.equal(fresh.receipt.status, "applied");
   assert.equal(fresh.pendingAfterReceipt, false);
