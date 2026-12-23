@@ -43,17 +43,54 @@ const LEGACY_SCENARIO = `export default async ({assert}) => {
 };
 `;
 
-function gameDriver(acceptUnrelated = false) {
+function createServerWallet(read) {
+  let scope;
+  let revision = null;
+  let guard = null;
+  return {
+    open(request) {
+      scope = request.scope;
+      revision = null;
+      guard = null;
+      read(request, current => {
+        if (scope !== request.scope || current < request.minRevision) return;
+        revision = current;
+        guard = "guard-" + current;
+      });
+    },
+    snapshot: () => ({ scope, verified: guard !== null, revision, guard }),
+  };
+}
+
+function createActionExecutor(transport, readGuard, acceptUnrelated = false) {
+  let pendingId = null;
+  let effects = 0;
+  return {
+    submit(intentId) {
+      const actionGuard = readGuard();
+      if (!actionGuard) return;
+      const reply = transport.send({ action: "join_seat", actionGuard, intentId });
+      if (reply.status === 202) pendingId = reply.actionId;
+    },
+    receipt({ id, status }) {
+      if (pendingId === null || (id !== pendingId && !acceptUnrelated)) return;
+      pendingId = null;
+      if (status === "applied") effects++;
+    },
+    observe: () => ({ pendingId, effects }),
+  };
+}
+
+function gameDriver(check, acceptUnrelated = false) {
   const outbox = [];
   const reads = [];
   let clock = 0;
-  let active;
   let maxReadFlights = 0;
-  const model = { verified: false, revision: null, guard: null, pendingId: null, effects: 0, unrelatedEffects: 0 };
+  let unrelatedEffects = 0;
   const transport = {
-    request(scope, revision, delayMs, done) {
-      reads.push({ scope, due: clock + delayMs, revision, done });
-      maxReadFlights = Math.max(maxReadFlights, reads.filter(read => read.scope === scope).length);
+    request(request, done) {
+      reads.push({ ...request, due: clock + request.delayMs, done });
+      maxReadFlights = Math.max(maxReadFlights, reads.filter(read => read.scope === request.scope).length);
     },
     advance(ms) {
       clock += ms;
@@ -62,43 +99,26 @@ function gameDriver(acceptUnrelated = false) {
         entry.done(entry.revision);
       }
     },
-    send(guard) {
+    send(payload) {
+      check.equal(payload.action, "join_seat");
+      check.equal(payload.actionGuard, server.snapshot().guard);
       const actionId = "wire-" + outbox.length;
-      outbox.push({ actionId, guard });
+      check.ok(actionId !== payload.intentId);
+      outbox.push({ actionId, payload });
       return { status: 202, actionId };
     },
   };
-  const game = {
-    open({ scope, minRevision, revision, delayMs }) {
-      active = scope;
-      model.verified = false;
-      model.revision = null;
-      model.guard = null;
-      transport.request(scope, revision, delayMs, current => {
-        if (active !== scope || current < minRevision) return;
-        model.verified = true;
-        model.revision = current;
-        model.guard = "verified-fixture";
-      });
-    },
-    submit() {
-      if (!model.guard) return;
-      model.pendingId = transport.send(model.guard).actionId;
-    },
-    receipt({ id, status }) {
-      if (model.pendingId === null || (id !== model.pendingId && !acceptUnrelated)) return;
-      model.pendingId = null;
-      if (status === "applied") model.effects++;
-    },
-  };
+  const server = createServerWallet(transport.request);
+  const browser = createActionExecutor(transport, () => server.snapshot().guard, acceptUnrelated);
   const actions = {
-    open: game.open, advance: step => transport.advance(step.ms), submit: game.submit,
-    receipt: game.receipt, unrelated: () => { model.unrelatedEffects++; },
+    open: server.open, advance: step => transport.advance(step.ms), submit: step => browser.submit(step.id),
+    receipt: browser.receipt, unrelated: () => { unrelatedEffects++; },
   };
   return {
     run: step => actions[step.type](step),
     observe: () => ({
-      ...model, scope: active, guardReady: Boolean(model.guard), maxReadFlights,
+      ...server.snapshot(), ...browser.observe(), guardReady: Boolean(server.snapshot().guard),
+      maxReadFlights, unrelatedEffects,
       dispatchedIds: outbox.map(item => item.actionId),
     }),
   };
@@ -159,11 +179,17 @@ function verifyLinked(report, code, file) {
 }
 
 function repair(fixture, acceptUnrelated = false) {
-  fixture.save("server/wallet.mjs", "export " + gameDriver.toString());
+  const backend = "export " + createServerWallet.toString();
+  fixture.save("server/wallet.mjs", backend);
+  fixture.save("build/server.mjs", backend);
+  fixture.save("dist/index.html", '<html><head><script type="module" src="./actions.mjs"></script></head><body></body></html>');
+  fixture.save("dist/actions.mjs", "export " + createActionExecutor.toString());
+  fixture.save("test/randseed/driver.mjs", 'import { createServerWallet } from "../../build/server.mjs";\n' +
+    'import { createActionExecutor } from "../../dist/actions.mjs";\nexport ' + gameDriver.toString());
   fixture.save("test/randseed/cold-start.test.mjs", `
     import { verifyDataDependencyRecovery } from "./helper.mjs";
-    import { gameDriver } from "../../server/wallet.mjs";
-    export default ctx => verifyDataDependencyRecovery(ctx, () => gameDriver(${acceptUnrelated}));
+    import { gameDriver } from "./driver.mjs";
+    export default ctx => verifyDataDependencyRecovery(ctx, () => gameDriver(ctx.assert, ${acceptUnrelated}));
   `);
   fixture.commit();
 }
