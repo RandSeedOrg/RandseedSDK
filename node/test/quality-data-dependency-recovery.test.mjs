@@ -2,6 +2,23 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { verifyDataDependencyRecovery } from "../../protocol/quality/data-dependency-recovery.mjs";
 
+function deliverReceipt(view, { id, status }, defect) {
+  const wrongId = id !== view.pendingId;
+  if (wrongId && defect !== "wrong-id" && !(defect === "absent-id" && id === undefined)) {
+    if (defect === "duplicate-effect" && view.pendingId === null) view.effects++;
+    return;
+  }
+  view.pendingId = null;
+  if (status === "applied" || defect === "rejection-effect") view.effects++;
+}
+
+function acceptsRead(read, scope, defect) {
+  const inScope = read.scope === scope || defect === "former-room";
+  const current = read.revision >= read.minRevision || defect === "stale";
+  const acceptsLateRead = read.delayMs <= 1200 || defect !== "discard-late";
+  return inScope && current && acceptsLateRead;
+}
+
 function walletFixture(defect) {
   let now = 0;
   let retryAt = Infinity;
@@ -19,13 +36,11 @@ function walletFixture(defect) {
   }
 
   function finishRead(read) {
-    if (read.scope !== current.scope && defect !== "former-room") return;
-    if (read.revision < read.minRevision && defect !== "stale") return;
-    if (read.delayMs > 1200 && defect === "discard-late") return;
+    if (!acceptsRead(read, current.scope, defect)) return;
     view.verified = true;
     view.guardReady = defect !== "guard-missing";
     view.revision = read.revision;
-    if (defect === "replay") steps.submit({ id: "fixture-blocked-intent" });
+    if (defect === "replay") steps.submit();
   }
 
   const steps = {
@@ -51,7 +66,7 @@ function walletFixture(defect) {
         }
       }
     },
-    submit({ id }) {
+    submit() {
       if (!view.guardReady && defect !== "unsafe-send") return;
       const wireId = "sdk-action-" + view.dispatchedIds.length;
       view.pendingId = wireId;
@@ -60,14 +75,7 @@ function walletFixture(defect) {
     unrelated() {
       if (defect !== "blocks-unrelated") view.unrelatedEffects++;
     },
-    receipt({ id, status }) {
-      if (id !== view.pendingId && defect !== "wrong-id" && !(defect === "absent-id" && id === undefined)) {
-        if (defect === "duplicate-effect" && view.pendingId === null) view.effects++;
-        return;
-      }
-      view.pendingId = null;
-      if (status === "applied" || defect === "rejection-effect") view.effects++;
-    },
+    receipt: step => deliverReceipt(view, step, defect),
   };
   return { run: step => steps[step.type](step), observe: () => structuredClone(view) };
 }
