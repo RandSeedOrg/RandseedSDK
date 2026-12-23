@@ -12,7 +12,7 @@ const ARCHIVE = "randseed-cli.tgz";
 const BIN = [
   "deploy-artifacts", "deploy-fixes", "deploy-peer", "deploy-plan", "deploy-room-membership", "deploy-room-modules", "deploy-run",
   "quality-cargo", "quality-gameplay", "quality-guidance", "quality-plan", "quality-profile-source", "quality-review-source", "quality-room-source",
-  "quality-guarded-source",
+  "quality-action-coverage", "quality-guarded-source", "quality-history-source", "quality-result-source",
   "quality-write-gate",
   "quality-room-connection", "quality-room-lifecycle", "quality-room-worker", "quality-room", "quality-run", "quality-sdk",
   "quality-source-links", "quality-source", "quality-worker", "randseed", "report-findings", "report-guidance", "room-check",
