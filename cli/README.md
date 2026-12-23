@@ -1,26 +1,37 @@
 # RandSeed CLI
 
-Run deployment preflight from the game repository root. After an official
-public release of this package, run:
+Run the official CLI from the root of a trusted game repository:
 
 ```sh
-npx --yes @randseed/cli@latest preflight --read-only --json
+npx --yes @randseed/cli@latest preflight
 ```
 
-Read-only mode uses Node.js 20 or later and inspects the current files.
-It does not install game dependencies or execute the game. The first
+Use `--read-only --json` with an already available trusted CLI for an audit.
+The audit uses Node.js 20 or later and only inspects current files. An initial
 `npx` invocation can download and cache the CLI itself.
+With no committed Git checkout, use the audit and record build evidence as
+`UNVERIFIED`.
 
-On a trusted game checkout, omit `--read-only` to build committed `HEAD`
-in a temporary directory. This version supports Linux with Node.js 22 or 24,
-Git, tar and the game's build tools. Workflow v19 still uses Node.js 24.
-Version `0.1.0` requires Node.js 24 for build mode. The default command runs
-applicable installation, build, packaging and opted-in local checks. Use a disposable environment with no
+The default command installs locked dependencies as applicable and builds
+committed `HEAD` in a temporary directory. Use Linux with Node.js 22 or 24,
+Git, tar and the game's tools. Check the project's Node.js requirements and
+use the deployment workflow's Node.js version for build parity. CLI `0.1.0`
+requires Node.js 24 for builds. Use a disposable environment with no
 production credentials. The temporary checkout does not sandbox game code.
 
-Build mode checks browser membership transport for v19 full-stack Open Room
-deployments, including the default when the allocation policy is omitted.
-See the [allocation and browser build guide](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/README.md#choose-a-room-allocation-policy).
+The v19 workflow profile checks browser membership transport for full-stack
+Open Room, including implicit Open. The recognized v18 profile can run the
+common build, scan and package checks, leaving deployment compatibility
+`UNVERIFIED`. Missing or unsupported workflow evidence stays `UNVERIFIED`.
+Verify the actual workflow and host. See the [allocation and browser build guide](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/README.md#choose-a-room-allocation-policy).
+
+When `room` is selected in `randseed.quality.json`, the staged Node.js Room
+probe needs a trusted local runtime matching `backend.runtime`. Bare `node`
+and `nodejs` select Node.js 22. Use an explicit supported runtime for 24.
+The CLI uses its running interpreter if the major matches. Otherwise it checks
+trusted `node22`, `node24`, or `node` in `/usr/bin` and `/usr/local/bin`.
+Supply the runtime locally. The CLI does not download it. If the probe stays
+`UNVERIFIED`, rerun with your trusted interpreter of the required major.
 
 Source findings can guide a Room connection review. Verify browser negotiation
 and readiness separately on the target host using the
@@ -32,8 +43,8 @@ declaration, missing, wrong or unresolved options remain unverified for a
 recognized official `RoomClient`. Address the reported source fix and rerun
 on trusted committed code.
 
-CLI `0.2.0` is the first release candidate that checks an optional
-`randseed.gameplay.json`. Use the [gameplay mode guide](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/gameplay.md)
+Verify your CLI supports the optional `randseed.gameplay.json`. Use the
+[gameplay mode guide](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/gameplay.md)
 to select a mode and supply evidence through the existing `clock` scenario.
 Read-only mode inspects the declaration. Trusted build mode can check the
 manifest and captured input with game-bound assertions. Missing gameplay
@@ -49,9 +60,9 @@ Exit code 0 covers the selected verified checks. Exit code 1 means a failed
 check. Exit code 2 means required evidence is unavailable or arguments are
 invalid. Verify the target host separately.
 
-The CLI is an optional tool for Node.js, Rust, and static games. It does
-not change the game's Server SDK dependencies. Until the npm package is
-available, use a trusted SDK checkout or the local bin from the Git Server SDK.
+The CLI is optional for Node.js, Rust, and static games and leaves the game's
+Server SDK dependencies in place. To test an unreleased change, use a reviewed
+SDK checkout or its Git SDK local executable.
 See the [deployment guide](https://github.com/RandSeedOrg/RandseedSDK#deployment-preflight)
 for supported checks. Each packed artifact records its SDK commit in
 `randseedSourceCommit`.
