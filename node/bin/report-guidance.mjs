@@ -29,6 +29,18 @@ const sourceGuidance = new Map([
       "An empty tick refreshes the projected clock.",
     ],
   }],
+  ["QUALITY_ROOM_RESULT_ROSTER_MISMATCH", {
+    repairSteps: [
+      "Use the current match ID and emit each assigned player at most once per Result Unit.",
+      "Keep unallocated bot identities in game state or the match summary.",
+    ],
+    scenarios: ["cold-start", "clock"],
+    acceptanceCriteria: [
+      "Complete a synthetic human-versus-bot match and check Result Units from the terminal tick and game-over callback.",
+      "Every emitted participant belongs to the assigned match roster, even if a player disconnected before settlement.",
+      "A real player's loss remains valid when a synthetic bot is the winner in the summary.",
+    ],
+  }],
   ["SOURCE_ROOM_SETTLEMENT_REVIEW", {
     repairSteps: ["Preserve pending settlement across restart and make durable writes idempotent by match ID."],
     scenarios: ["cold-start", "slow-io"],
