@@ -18,9 +18,11 @@ together for the end-to-end path.
 - The browser builder retains game-owned fields and adds the platform fields
   for the selected action. The existing transport and receipt contract
   applies. Reconcile uncertain effects before a new attempt.
-- Preflight reads the declaration as local data. The trusted `clock` scenario
-  can submit manifest and input evidence with game-bound assertions.
-  Incomplete evidence stays unverified.
+- Preflight reads the declaration as local data. Both modes report recognized
+  JS/TS guarded-send and pending-write source findings as required evidence,
+  including on legacy games without the declaration. These findings leave
+  the affected behavior unverified. Inspect and fix the reported source,
+  commit, and rerun the same command.
 - Existing Room isolation and replay govern lifecycle and state ownership.
   A gameplay declaration adds no persistence or numeric calculations.
 
@@ -33,7 +35,9 @@ Browser SDK, Server SDK, CLI, and Play Worker revisions.
 | Check | Evidence |
 | --- | --- |
 | Shared contract | Use the mode fixtures in the Node and Rust tests. Verify real-time sends omit guards and every state-based send carries its original guard. |
-| Local input | Compare the complete served manifest and sampled browser payloads against the declaration. Bind the assertions to game code. |
+| Local input | In `clock`, compare the complete served manifest and sampled browser payloads against the declaration. Assert receipt identity, no effects on rejection, and no replay after an ambiguous result. |
+| Local wallet recovery | In `cold-start`, exercise an exhausted read and stale data while a write remains pending. Verify unrelated actions still work, and use a fresh authoritative read before the next explicit intent. |
+| Source evidence | Exercise both CLI modes with exact legacy originals and repaired revisions. Check that recognized findings report `UNVERIFIED` and point to the repair. An asserted scenario failure still exits 1. |
 | Compatibility | Exercise an existing project without the declaration. Preserve unrelated claim, purchase, and fulfillment routes, identifiers, guards, and receipts. |
 | Package consumption | Verify both candidate packages with local pack and consumer checks. Check emitted TypeScript declarations and Rust documentation. |
 
@@ -44,6 +48,9 @@ rejected effects. Keep environment-specific evidence separate from local tests.
 
 ## Future identity capabilities
 
-Lobby presence and profile access need a separate host and authorization
-contract covering audience, consent, minimum profile data, revocation, and
-session changes. Room membership remains gameplay admission.
+Lobby presence and profile access need separate host authorization covering
+audience, consent, minimum profile data, revocation, and session changes.
+Room membership remains gameplay admission. Open Room stays the v19 default.
+Verify host assignment and extra-seat behavior independently of gameplay
+mode. Use the authorized Room and obtain a fresh snapshot and guard for each
+new admission.

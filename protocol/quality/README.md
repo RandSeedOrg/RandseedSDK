@@ -170,13 +170,31 @@ Guest access if supported, denied access, reconnect and session changes.
 Include a late roster update from an older Room in the test. Record the
 outcomes without logging names, avatar URLs, player IDs or credentials.
 
+## Resolve required source evidence
+
+Both preflight modes report required `UNVERIFIED` findings for strongly
+linked JS/TS patterns, including in existing games without a gameplay
+profile or quality plan. These checks inspect source. They can block
+acceptance even when selected game tests pass. Inspect the reported file and
+line, correct the game code, exercise the relevant failure and recovery in a
+game-bound scenario, commit, and rerun the same preflight.
+
+- `ROOM_GUARDED_ACTION_UNVERIFIED` identifies a guarded Room send missing
+  `data.action`. Supply the declared action name and retain the original
+  game-owned `type` and guard. Exercise accepted and rejected input in
+  [`clock`](../gameplay.md#check-the-game-you-will-ship).
+- A bounded pending-write wait can leave the write unresolved before a read
+  is trusted. Keep wallet-dependent actions gated until the write completes
+  and a fresh authoritative read verifies current state. Discard responses
+  older than the known revision. Cover this in
+  [`cold-start`](#verify-wallet-recovery-against-game-code).
+
 ## Review source warnings
 
-Warnings suggest what to inspect and how to follow up. The source scan uses
-bounded heuristics and skips common dependency, generated, and test paths.
-Only the final v19 artifact scan verifies the deployment rule for blocked
-browser references, including bundled code. No source warning changes the
-exit status by itself.
+Advisory warnings suggest follow-up and leave the exit status unchanged on
+their own. The source scan uses bounded heuristics and skips common
+dependency, generated, and test paths. The final v19 artifact scan verifies
+the deployment rule for blocked browser references, including bundled code.
 
 | Warning code | Review and follow-up |
 | --- | --- |
@@ -296,10 +314,11 @@ Use the optional [wallet recovery helper](./wallet-recovery.mjs) for games
 whose seat, reward, or spend operations require a verified durable balance.
 Show cached balance only as display information. Keep the server's wallet
 gate active during failed or stale reads, and keep unrelated operations on
-their existing paths. A queued input remains pending until its matching
-receipt. Reconcile an unknown outcome with the original operation identity.
-After definitive rejection and a fresh verified read, a player can choose a
-new valid intent.
+their existing paths. HTTP 202 leaves the operation pending. Ignore receipts
+for unrelated IDs and confirm only a matching applied receipt. Reconcile an
+unknown outcome with the original operation identity without replay. After
+definitive rejection and a fresh verified read, a player can choose a new
+valid intent with a new ID.
 
 Select `cold-start` with the `persistence` capability in
 `randseed.quality.json`. Copy `wallet-recovery.mjs` into
@@ -321,7 +340,11 @@ Bind `claim` with its `requestId` to the real wallet-dependent handler, such
 as a seat action. Exercise authoritative rejection even if the UI disables
 the action. Return its `rejected` or `applied` status. Use `unrelated` to
 exercise an independently valid action. `observe()` reads the actual
-`verified`, `claimAttempts`, `appliedClaims` and `unrelatedEffects`.
+`verified`, `claimAttempts`, `appliedClaims` and `unrelatedEffects`. In the
+same scenario, use a local transport double to delay the pending action's
+receipt and deliver an unrelated receipt. Check that pending remains set,
+rejection changes no balance, and recovery sends only the new explicit intent.
+The [clock example](../gameplay.md#check-the-game-you-will-ship) shows the receipt assertions.
 
 Bind `reset-adjustments` with the synthetic starting `balance`, `adjust`
 with its signed integer `delta`, and `flush` to the write queue. Observe
@@ -399,12 +422,13 @@ and custom tests to confirm what they exercise.
 
 Use `--json` for structured `checks` and `fixes`. Quality checks name their
 group and selected scenario results include the file and assertion count
-when execution returns evidence. A failed check exits 1. Missing required
-evidence or invalid usage exits 2. An exit of 0 applies only to the selected
-checks. Without a quality plan or gameplay declaration, deployment exit behavior is unchanged
-and the report says local gameplay remains unverified. Record the commit and
-per-scenario outcomes. Verify authorized Preview, deployed persistence, and
-browser behavior separately.
+when execution returns evidence. A failed check exits 1, including when
+another check is `UNVERIFIED`. Missing required evidence or invalid usage exits
+2. An exit of 0 applies only to the selected checks. Preflight can report
+required source findings without a quality plan or gameplay declaration.
+Without selected game-bound assertions, local gameplay remains unverified.
+Record the commit and per-scenario outcomes. Verify authorized Preview,
+deployed persistence, and browser behavior separately.
 
 ## Reproduce the Chess source regression
 
