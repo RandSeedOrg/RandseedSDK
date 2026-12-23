@@ -200,6 +200,24 @@ same command from PUB-V2. Run `npm run build`, the CLI and quality suites
 above and `node scripts/check-fixtures.mjs`. Compare the final package
 against the base and verify the digest and commit using PUB-H1.
 
+#### Regression evidence
+
+PUB-V1 landed in #58. The [version check](../../../scripts/check-cli-version.mjs)
+compared the published CLI from `f1d8c8c` with the package built from
+`eb57cb70` after #57. The changed Room checks kept the published version
+`0.2.1`, so the check rejected it with exit 1. The `0.2.2` candidate in
+`cd4ed1c` passed while that version was available. The same package with
+only a new source commit skipped the registry lookup. An unavailable
+registry produced `UNVERIFIED` with exit 2.
+
+PUB-V2 and PUB-V3 cover these cases in the
+[version tests](../../../node/test/cli-version.test.mjs) and the Node.js
+job in [PR validation](../../../.github/workflows/validate.yml).
+PUB-V4 records the [read-first workflow](../../../.github/copilot-instructions.md#read-first-workflow)
+and [review evidence](../../../.github/copilot-instructions.md#cli-package-version-check).
+Automation verifies the package. Reviewers assess the reported instructions
+and applicable checks. Neither step publishes a release.
+
 ## Room action, settlement and history coverage
 
 This extends Q-02, Q-05, Q-06, Q-08 and Q-09 under the [gameplay

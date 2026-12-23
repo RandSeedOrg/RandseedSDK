@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -104,4 +104,22 @@ test("unavailable or malformed authoritative metadata is distinct from invalid p
     assert.doesNotMatch(message, /private/);
   }
   assert.equal((await checkCliVersion([...args.slice(0, 3), BASE], registry()))[0], 1);
+});
+
+test("CI compares exact revisions only in the ordinary pull request Node job", () => {
+  const workflow = readFileSync(new URL("../../.github/workflows/validate.yml", import.meta.url), "utf8");
+  const node = /^  node:\n([\s\S]+?)(?=^  \w+:$)/m.exec(workflow)?.[1];
+  assert.ok(node);
+  assert.match(workflow, /^  pull_request:$/m);
+  assert.match(workflow, /^permissions:\n  contents: read\n/m);
+  assert.doesNotMatch(workflow, /pull_request_target|secrets\.|npm publish|NODE_AUTH_TOKEN/);
+  assert.equal([...node.matchAll(/if: github\.event_name == 'pull_request'/g)].length, 4);
+  assert.equal([...node.matchAll(/persist-credentials: false/g)].length, 2);
+  assert.match(node, /ref: \$\{\{ github\.event\.pull_request\.base\.sha \}\}\n          path: \.randseed-cli-base/);
+  assert.match(node, /CLI_CANDIDATE_SHA: \$\{\{ github\.sha \}\}/);
+  assert.match(node, /test "\$\(git rev-parse HEAD\)" = "\$CLI_CANDIDATE_SHA"/);
+  assert.match(node, /working-directory: \.randseed-cli-base/);
+  assert.match(node, /test "\$\(git rev-parse HEAD\)" = "\$CLI_BASE_SHA"\n          npm ci --ignore-scripts\n          npm run build/);
+  assert.match(node, /node scripts\/check-cli-version\.mjs \\\n\s+"\$RUNNER_TEMP\/randseed-cli-base\/randseed-cli\.tgz" \\\n\s+"\$RUNNER_TEMP\/randseed-cli-candidate\/randseed-cli\.tgz" \\\n\s+"\$CLI_BASE_SHA" "\$CLI_CANDIDATE_SHA"/);
+  assert.equal([...workflow.matchAll(/node scripts\/check-cli-version\.mjs/g)].length, 1);
 });

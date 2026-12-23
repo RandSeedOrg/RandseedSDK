@@ -29,6 +29,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -36,6 +38,45 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm pack --dry-run
+      - name: Pack candidate CLI
+        if: github.event_name == 'pull_request'
+        env:
+          CLI_CANDIDATE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CLI_CANDIDATE_SHA"
+          test ! -e .randseed-cli-base
+          test ! -L .randseed-cli-base
+          mkdir "$RUNNER_TEMP/randseed-cli-candidate"
+          node scripts/pack-cli.mjs "$RUNNER_TEMP/randseed-cli-candidate"
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .randseed-cli-base
+          persist-credentials: false
+      - name: Pack base CLI
+        if: github.event_name == 'pull_request'
+        working-directory: .randseed-cli-base
+        env:
+          CLI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CLI_BASE_SHA"
+          npm ci --ignore-scripts
+          npm run build
+          mkdir "$RUNNER_TEMP/randseed-cli-base"
+          node scripts/pack-cli.mjs "$RUNNER_TEMP/randseed-cli-base"
+      - name: Check CLI package version
+        if: github.event_name == 'pull_request'
+        env:
+          CLI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CLI_CANDIDATE_SHA: ${{ github.sha }}
+        run: |
+          node scripts/check-cli-version.mjs \
+            "$RUNNER_TEMP/randseed-cli-base/randseed-cli.tgz" \
+            "$RUNNER_TEMP/randseed-cli-candidate/randseed-cli.tgz" \
+            "$CLI_BASE_SHA" "$CLI_CANDIDATE_SHA"
 
   fixtures:
     name: Shared fixtures
