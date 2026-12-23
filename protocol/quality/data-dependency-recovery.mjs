@@ -104,11 +104,29 @@ async function checkReplacedRoom(assert, driver) {
 }
 
 /**
+ * @typedef {{type: "open", scope: string, minRevision: number, revision: number, delayMs: number}
+ * | {type: "advance", ms: number} | {type: "submit", id: string} | {type: "unrelated"}
+ * | {type: "receipt", id?: string, status: "applied" | "rejected"}} RecoveryStep
+ */
+
+/**
+ * @typedef {{scope: string, verified: boolean, revision: number | null, guardReady: boolean,
+ * maxReadFlights: number, dispatchedIds: string[], pendingId: string | null, effects: number,
+ * unrelatedEffects: number}} RecoveryObservation
+ */
+
+/**
+ * @typedef {{run(step: RecoveryStep): void | Promise<void>, observe(): RecoveryObservation}} RecoveryDriver
+ */
+
+/**
  * **Interface level: Optional.** Verify recovery for an action that requires
  * current Game Data. Bind each fresh driver to the game's code, a synthetic
- * service and controlled time. This fixture tests one flight per scope and
+ * service and controlled time. This fixture tests one in-flight read per scope and
  * key. With a different safe retry policy, provide equivalent game-bound
  * evidence in the selected scenario instead.
+ * @param {{assert: {equal: Function, deepEqual: Function}}} context Selected scenario context with counted assertions.
+ * @param {() => RecoveryDriver} createDriver Fresh game and transport state for each case.
  */
 export async function verifyDataDependencyRecovery({ assert }, createDriver) {
   await checkLateCurrentRead(assert, createDriver());
