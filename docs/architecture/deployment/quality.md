@@ -207,3 +207,21 @@ R1 is the serial probe. R2, R3 and R4b/c depend on it. R4a integrates
 R2 and R3 before R5. Run each module's named Node test after building
 the SDK. Preserve inspection safety and legacy checks, fixes, findings
 and exit precedence.
+
+### Local acceptance evidence
+
+R1–R4 passed at implementation commit `4faab4c`. On Linux with Node
+24.14.1, `npm test` passed 488 tests with no skips. The shared fixture
+check, package dry run and whitespace check passed. The CLI tests cover
+a committed game fixture whose selected assertions pass while its
+unclassified dispatch remains unverified. Separate cases cover roster
+violations, accepted synthetic winners in summaries, swallowed history
+errors and repaired controls. The diagnostic tests live in
+`node/test/quality-coverage-cli.test.mjs` (208 lines), separate from
+the integration code for the R4 change budget.
+
+R5 verified the extracted local package on a pinned external source
+snapshot without executing that game. Compared with the previous report,
+the same snapshot added four action reviews, one settlement review and
+one history review. These are source observations. A real host, specific
+match, private Archive delivery and publication remain unverified.
