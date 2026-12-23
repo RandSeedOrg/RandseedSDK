@@ -23,6 +23,8 @@ const CODE_FAILURES = new Set([
   "QUALITY_ROOM_GAMEPLAY_MANIFEST_MISMATCH", "GAMEPLAY_MANIFEST_MISMATCH", "GAMEPLAY_ACTION_MISMATCH",
   "QUALITY_SCENARIO_FAILED",
 ]);
+const SDK_PIN_FIXES = new Set(["SDK_PIN_REQUIRED", "SDK_LOCK_PIN_MISMATCH"]);
+const PREREQUISITE = "PREREQUISITE_UNAVAILABLE";
 const blocking = check => check?.status === "FAIL" || check?.status === "UNVERIFIED";
 
 export function matchesSourceGate(check, fix) {
@@ -37,6 +39,8 @@ function matchesFix(check, fix) {
     return fix.code === "SOURCE_ROOM_OBSERVATION_REVIEW" && (fix.kind === "error") === (check.status === "FAIL");
   }
   if (check.code === "NPM_PEER_CONFLICT" && fix.code === "NPM_LOCKFILE_REFRESH") return true;
+  if (check.group === "sdk" && check.code === "SDK_PIN_MISMATCH" && check.status === "FAIL"
+    && SDK_PIN_FIXES.has(fix.code)) return true;
   if (check.code !== fix.code || (fix.group && fix.group !== check.group)) return false;
   if (check.field && fix.field !== check.field) return false;
   const scenario = check.group && check.code.startsWith("QUALITY_SCENARIO_");
@@ -98,6 +102,9 @@ function fixSites(fixes, matches) {
 export function buildFindings({ scope, checks, fixes }) {
   const result = [];
   const scenarios = [];
+  const prerequisites = [];
+  const skippedSnapshot = scope === "build" && checks.some(check =>
+    check.stage === "workflow" && check.code === PREREQUISITE && check.status === "UNVERIFIED");
   const linked = new Set();
   for (const [index, check] of checks.entries()) {
     if (!blocking(check)) continue;
@@ -106,10 +113,18 @@ export function buildFindings({ scope, checks, fixes }) {
     for (const site of fixSites(fixes, matches)) {
       const item = finding(scope, [index], site, check, fixes[site[0]]);
       if (item.category === "READ_ONLY_SKIPPED" && item.code === "QUALITY_SCENARIO_NOT_RUN") scenarios.push(item);
+      else if (skippedSnapshot && item.code === PREREQUISITE) prerequisites.push(item);
       else result.push(item);
     }
   }
   addScenarios(result, scenarios);
+  if (prerequisites.length) {
+    result.push({
+      ...prerequisites[0],
+      checkIndexes: prerequisites.flatMap(item => item.checkIndexes),
+      fixIndexes: prerequisites.flatMap(item => item.fixIndexes),
+    });
+  }
   for (const [index, fix] of fixes.entries()) {
     // The generic legacy fallback has no independent finding or precise source location.
     if (!linked.has(index) && fix.code !== "REVIEW_CHECK") result.push(finding(scope, [], [index], undefined, fix));

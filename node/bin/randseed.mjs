@@ -12,6 +12,8 @@ import { inspectRoom } from "./quality-room.mjs";
 import { runScenario } from "./quality-run.mjs";
 import { inspectSdk } from "./quality-sdk.mjs";
 import { inspectSource } from "./quality-source.mjs";
+import { buildFindings } from "./report-findings.mjs";
+import { guidanceFor } from "./report-guidance.mjs";
 
 const USAGE = "Usage: randseed preflight [--read-only | --build] [--json]";
 const HELP = `${USAGE}
@@ -41,7 +43,7 @@ payload missing data.action, or a pending write wait to an authoritative read.
 Verify the target host separately.
   --read-only  Inspect current files without installing dependencies or running game code.
   --build      Alias for the default build mode.
-  --json       Print a single JSON report.
+  --json       Print a single JSON report with findings linked to checks and fixes.
 Exit 0 for verified local checks, 1 for a failed check, or 2 for missing evidence or invalid usage.
 `;
 const WORKFLOW_PATH = [".github", "workflows", "randseed-deploy.yml"];
@@ -119,7 +121,7 @@ function exitCode(checks) {
   return checks.some(check => check.status === "UNVERIFIED") ? 2 : 0;
 }
 
-function printFix(fix) {
+function printFix(fix, showAction = true) {
   const { kind, code, file, line, field, current, required, suggested, reason, action } = fix;
   const path = line === undefined ? file : file + ":" + line;
   const location = field ? `${path} ${field}` : path;
@@ -128,15 +130,45 @@ function printFix(fix) {
   if (current !== undefined) console.log(`  Current value ${current}`);
   if (required !== undefined) console.log(`  Required value ${required}`);
   if (suggested !== undefined) console.log(`  Suggested value ${suggested}`);
-  console.log(`  ${action}`);
+  if (showAction) console.log(`  ${action}`);
+}
+
+function printFinding(finding, fixes, handledFixes) {
+  const { category, code, priority, blocking, file, line, groups, repairSteps, verification } = finding;
+  const path = file ? ` ${file}${line === undefined ? "" : ":" + line}` : "";
+  console.log(`${category} ${priority} (${blocking ? "blocking" : "advisory"}) ${code}${path}`);
+  const groupedScenarios = category === "READ_ONLY_SKIPPED" && groups?.length > 1;
+  const skippedFiles = new Set();
+  const shownActions = new Set();
+  if (groups?.length) console.log(`  Scenario groups ${groups.join(", ")}`);
+  for (const index of finding.fixIndexes) {
+    if (handledFixes.has(index)) continue;
+    handledFixes.add(index);
+    const fix = fixes[index];
+    if (groupedScenarios) {
+      skippedFiles.add(fix.file);
+      continue;
+    }
+    printFix(fix, !shownActions.has(fix.action));
+    shownActions.add(fix.action);
+  }
+  if (skippedFiles.size) console.log(`  Scenario files ${[...skippedFiles].join(", ")}`);
+  for (const step of repairSteps) {
+    if (!shownActions.has(step)) console.log(`  Repair ${step}`);
+  }
+  if (verification.scenarios.length) console.log(`  Verify scenarios ${verification.scenarios.join(", ")}`);
+  for (const tool of verification.tools) console.log(`  Tool ${tool}`);
+  for (const criterion of verification.acceptanceCriteria) console.log(`  Expect ${criterion}`);
+  if (verification.command) console.log(`  Run in trusted checkout ${verification.command}`);
 }
 
 function printReport(report, json) {
+  const findings = buildFindings(report).map(item => ({ ...item, ...guidanceFor(item, report) }));
   if (json) {
     const fixes = report.fixes.map((fix, index) => index === report.fixes.length - 1
       ? { ...fix, action: `${fix.action} ${RECHECK}` }
       : fix);
-    console.log(JSON.stringify({ ...report, fixes }));
+    console.log(JSON.stringify({ ...report, fixes, findings }));
     return;
   }
 
@@ -148,7 +180,11 @@ function printReport(report, json) {
       ? ` (${code})` : "";
     console.log(`${status} ${stage}${group ? `/${group}` : ""}${diagnostic} — ${message}`);
   }
-  for (const fix of report.fixes) printFix(fix);
+  const handledFixes = new Set();
+  for (const finding of findings) printFinding(finding, report.fixes, handledFixes);
+  report.fixes.forEach((fix, index) => {
+    if (!handledFixes.has(index)) printFix(fix);
+  });
   if (report.fixes.length) console.log(RECHECK);
 }
 
@@ -291,7 +327,7 @@ function main(args) {
   if (options.scope === "build") buildSnapshot(root, report);
   else {
     const { plan, quality, gameplay } = inspectGame(root, report);
-    report.fixes.push(...configFixes(root, plan, report.checks));
+    report.fixes.push(...configFixes(root, plan, report.checks, report.fixes));
     if (needsOpenRoomCheck(plan)) {
       report.fixes.push({ kind: "warning", code: "ROOM_MEMBERSHIP_TRANSPORT_BUILD_REQUIRED",
         file: "randseed.fullstack.json", reason: "Open Room browser transport needs a production artifact.",

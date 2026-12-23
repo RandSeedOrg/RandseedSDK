@@ -73,6 +73,18 @@ function assertGate(report) {
   assert.equal(fixes[0].file, "server/reader.ts");
   assert.equal(fixes[0].line, 7);
   assert.match(fixes[0].action, /write is pending.*authoritative record.*stale revisions.*fresh intent.*never replay.*rerun/);
+  assert.ok(!report.fixes.some(fix => fix.code === "REVIEW_CHECK"));
+  const finding = report.findings.find(item => item.code === GATE);
+  assert.equal(finding.category, "CODE_RISK");
+  assert.equal(finding.priority, "P0");
+  assert.equal(finding.blocking, true);
+  assert.equal(finding.file, fixes[0].file);
+  assert.equal(finding.line, fixes[0].line);
+  assert.deepEqual(finding.checkIndexes.map(index => report.checks[index].code), [GATE]);
+  assert.deepEqual(finding.fixIndexes.map(index => report.fixes[index]), fixes);
+  assert.deepEqual(finding.verification.scenarios, ["cold-start"]);
+  assert.ok(finding.verification.tools.some(tool => tool.includes("verifyWalletRecovery")));
+  assert.match(finding.verification.acceptanceCriteria.join(" "), /stale revision.*a fresh authoritative read/);
 }
 
 test("both CLI modes require evidence until the identified pending writer is gated", BUILD, t => {

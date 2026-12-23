@@ -97,16 +97,16 @@ test("missing evidence and build skips stay distinct from environment blockers",
 test("shared codes keep distinct coverage groups, config files, and fields", () => {
   const coverage = "QUALITY_COVERAGE_MISSING";
   const failed = "SDK_PIN_MISMATCH";
-  const input = report("build", [check(failed, { status: "FAIL" })], [
-    { ...fix(failed, "package-lock.json"), field: "a" },
-    { ...fix(failed, "package-lock.json"), field: "b" },
-    fix(failed, "Cargo.lock"),
+  const input = report("build", [check(failed, { status: "FAIL", group: "sdk" })], [
+    { ...fix("SDK_LOCK_PIN_MISMATCH", "package-lock.json"), field: "a" },
+    { ...fix("SDK_LOCK_PIN_MISMATCH", "package-lock.json"), field: "b" },
+    fix("SDK_LOCK_PIN_MISMATCH", "Cargo.lock"),
   ]);
   qualityCheck(input, "guardV2", "UNVERIFIED", coverage, "Missing", "Verify");
   qualityCheck(input, "persistence", "UNVERIFIED", coverage, "Missing", "Verify");
   const result = buildFindings(input);
   assert.deepEqual(result.map(item => [item.checkIndexes, item.fixIndexes, item.group]), [
-    [[0], [0], undefined], [[0], [1], undefined], [[0], [2], undefined],
+    [[0], [0], "sdk"], [[0], [1], "sdk"], [[0], [2], "sdk"],
     [[1], [3], "guardV2"], [[2], [4], "persistence"],
   ]);
 });
