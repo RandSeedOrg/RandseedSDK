@@ -9,30 +9,38 @@ available locally and does not need a game install or quality configuration.
 ./node_modules/.bin/randseed preflight --read-only
 ```
 
-Omit `--read-only` on Linux with Node.js 22 or 24 to check the game's committed
-`HEAD` through the v19 build and package checks, then run selected local
-scenarios. Static and non-Node games can use a separate temporary Git
-install or reviewed SDK checkout. After an official public release, verify
-the registry package before using `npx --yes @randseed/cli@latest preflight`.
-Use this guide from the SDK commit that supplied your CLI. Version `0.1.0`
-requires Node.js 24 for builds. For unreleased changes, use the reviewed
-candidate CLI from the game root, such as
+Use `npx --yes @randseed/cli@latest preflight` from a trusted game root for
+the default checks on committed `HEAD`, including the build, package and
+selected local scenarios. Confirm your CLI release supports the checks you
+need. Build mode uses Linux with Node.js 22 or 24, Git, tar and your game's
+tools. Match your dependencies and the deployment workflow for build parity.
+CLI `0.1.0` requires Node.js 24 for builds. For an unreleased change, use
+its reviewed CLI from the game root, such as
 `node /path/to/reviewed-sdk/node/bin/randseed.mjs preflight`.
 Build the reviewed SDK first if you need compiled Room validators.
-Workflow v19 still uses Node.js 24.
 See [deployment prerequisites](../../README.md#deployment-preflight).
 
-If Google AI Studio gives you Linux with Node.js 22, no `.git` directory,
-and no permission to commit, use an existing trusted CLI from the game root.
-Run `randseed preflight --read-only --json`. Read-only mode needs Node.js 20
-or later and inspects the current files. Record build evidence as `UNVERIFIED`.
-Move to a trusted checkout of the actual committed game on Linux with
-Node.js 22 or 24, Git, and tar to run default preflight. Use a CLI release
-that supports the selected Node major.
+If Google AI Studio or another environment has no committed Git checkout,
+run `randseed preflight --read-only --json` with a trusted existing CLI.
+Record build evidence as `UNVERIFIED`. Run default preflight from the actual
+committed game when the required toolchain is available.
+
+## Check the deployment workflow profile
+
+The v19 profile uses the current full-stack Open Room rules. The recognized
+v18 profile uses legacy allocation and lower browser artifact size and count
+limits. Common build, final browser and package checks can still run under
+v18, with deployment compatibility `UNVERIFIED`. Local preflight also scans
+`.cjs` and keeps the 16 MiB per-file scan ceiling for both profiles.
+
+Missing, unsupported or conflicting workflow evidence stays `UNVERIFIED`.
+Use the current template from Creator when you need the newer rules and
+verify the exact target separately. A header identifies local check rules.
 
 ## Choose a Room allocation policy
 
-Prefer Open Room for new full-stack games and preserve any requested policy.
+Prefer Open Room for new full-stack games on workflows that support it and
+preserve any requested policy and legacy behavior.
 Merge `{"room":{"allocationPolicy":"open"}}` into your existing
 `randseed.fullstack.json` to make the default explicit. Workflow v19 uses
 `open` when the field or `room` object is omitted. The object accepts only
