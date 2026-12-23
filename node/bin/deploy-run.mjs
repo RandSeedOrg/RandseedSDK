@@ -80,7 +80,7 @@ export function withSnapshot(root, report, visit) {
   try {
     if (exported) {
       addCheck(report.checks, "config", "PASS", "GIT_SNAPSHOT_EXPORTED",
-        `Exported committed HEAD on ${runtime}. Uncommitted files are excluded. Workflow v19 builds with Node.js 24.`);
+        `Exported committed HEAD on ${runtime}. Uncommitted files are excluded. Match the Node.js build toolchain in your deployment workflow.`);
       return visit(source);
     }
     addCheck(report.checks, "config", "UNVERIFIED", "GIT_EXPORT_UNAVAILABLE",
@@ -126,7 +126,7 @@ function lockDetails(lines, label, pattern, format) {
 }
 
 function npmLockFailure(output) {
-  // Match the workflow v19 lockfile diagnosis, then report only allowlisted fields.
+  // Match the workflow's lockfile diagnosis, then report only allowlisted fields.
   const lines = output.split(/\r?\n/).flatMap(line => {
     const match = /^npm (?:error|ERR!) +(.+)$/.exec(line);
     return match ? [match[1]] : [];

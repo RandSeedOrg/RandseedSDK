@@ -1,38 +1,49 @@
 # Game quality preflight
 
 Run the deployment preflight from the game root. In an npm game with the
-Git Server SDK installed, use its local executable. Use Node.js 20 or
-later in read-only mode. An offline audit requires a trusted CLI already
-available locally and does not need a game install or quality configuration.
+Git Server SDK installed, use its local executable. On a trusted checkout,
+commit the integration changes when authorized and run on Linux with Node.js
+22 or 24, Git, and tar. Preflight checks committed `HEAD` through the
+applicable build and package checks, then runs selected local scenarios.
 
 ```sh
-./node_modules/.bin/randseed preflight --read-only
+./node_modules/.bin/randseed preflight
 ```
 
-Omit `--read-only` on Linux with Node.js 22 or 24 to check the game's committed
-`HEAD` through the v19 build and package checks, then run selected local
-scenarios. Static and non-Node games can use a separate temporary Git
-install or reviewed SDK checkout. After an official public release, verify
-the registry package before using `npx --yes @randseed/cli@latest preflight`.
-Use this guide from the SDK commit that supplied your CLI. Version `0.1.0`
-requires Node.js 24 for builds. For unreleased changes, use the reviewed
-candidate CLI from the game root, such as
+Verify the registry package before using `npx --yes @randseed/cli@latest preflight`.
+Static and non-Node games can use a separate temporary Git install or a
+reviewed SDK checkout. Match the game's dependencies and the Node.js version
+of the deployment workflow for build parity. Use this guide from the SDK
+commit that supplied your CLI. CLI `0.1.0` requires Node.js 24 for builds.
+For unreleased changes, use the reviewed candidate CLI from the game root,
+such as
 `node /path/to/reviewed-sdk/node/bin/randseed.mjs preflight`.
 Build the reviewed SDK first if you need compiled Room validators.
-Workflow v19 still uses Node.js 24.
 See [deployment prerequisites](../../README.md#deployment-preflight).
 
-If Google AI Studio gives you Linux with Node.js 22, no `.git` directory,
-and no permission to commit, use an existing trusted CLI from the game root.
-Run `randseed preflight --read-only --json`. Read-only mode needs Node.js 20
-or later and inspects the current files. Record build evidence as `UNVERIFIED`.
-Move to a trusted checkout of the actual committed game on Linux with
-Node.js 22 or 24, Git, and tar to run default preflight. Use a CLI release
-that supports the selected Node major.
+If Google AI Studio or another environment lacks Git, commit permission,
+shell access, or compatible build tools, continue authorized implementation
+where possible. Report full preflight as `UNVERIFIED` and name the blocker.
+Run full preflight once those requirements are available in a trusted
+checkout of the committed game. Use a CLI release that supports the selected
+Node major.
+
+## Check the deployment workflow profile
+
+The v19 profile uses the current full-stack Open Room rules. The recognized
+v18 profile uses legacy allocation and lower browser artifact size and count
+limits. Common build, final browser and package checks can still run under
+v18, with deployment compatibility `UNVERIFIED`. Local preflight also scans
+`.cjs` and keeps the 16 MiB per-file scan ceiling for both profiles.
+
+Missing, unsupported or conflicting workflow evidence stays `UNVERIFIED`.
+Use the current template from Creator when you need the newer rules and
+verify the exact target separately. A header identifies local check rules.
 
 ## Choose a Room allocation policy
 
-Prefer Open Room for new full-stack games and preserve any requested policy.
+Prefer Open Room for new full-stack games on workflows that support it and
+preserve any requested policy and legacy behavior.
 Merge `{"room":{"allocationPolicy":"open"}}` into your existing
 `randseed.fullstack.json` to make the default explicit. Workflow v19 uses
 `open` when the field or `room` object is omitted. The object accepts only
@@ -420,8 +431,27 @@ and custom tests to confirm what they exercise.
 
 ## Read the results
 
-Use `--json` for structured `checks` and `fixes`. Quality checks name their
-group and selected scenario results include the file and assertion count
+Use `--json` for structured `findings`, `checks`, and `fixes`. Record the
+report's scope and revision when known and the process exit status. Count each
+finding once. Inspect its linked checks and fixes for evidence, or summarize
+those arrays directly with older CLI versions.
+
+| Category | Meaning |
+| --- | --- |
+| `CODE_RISK` | Source evidence warrants a fix or review. Use the linked check and blocking status to distinguish required evidence from advice. |
+| `CONFIG_WARNING` | Review the selected configuration and any suggested cleanup. |
+| `READ_ONLY_SKIPPED` | Inspection skipped work that needs a full run. A grouped finding retains the individual scenario names and checks. |
+| `ENVIRONMENT_BLOCKED` | The environment lacks an applicable build or verification prerequisite. |
+| `VALIDATION_REQUIRED` | A check or test needs more evidence. |
+| `PREVIEW_REQUIRED` | Verify the deployed game separately in authorized Preview. |
+
+Retain each finding's priority and blocking status. Use `repairSteps` to
+identify the fix and `verification` for scenarios, tools, and acceptance
+criteria. A listed command applies to trusted committed game code. Use the
+check results to verify execution and acceptance. Missing evidence remains
+`UNVERIFIED`.
+
+Quality checks name their group. Selected scenario results include the file and assertion count
 when execution returns evidence. A failed check exits 1, including when
 another check is `UNVERIFIED`. Missing required evidence or invalid usage exits
 2. An exit of 0 applies only to the selected checks. Preflight can report

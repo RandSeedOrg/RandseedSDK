@@ -15,7 +15,7 @@ const BIN = [
   "quality-guarded-source",
   "quality-write-gate",
   "quality-room-connection", "quality-room-lifecycle", "quality-room-worker", "quality-room", "quality-run", "quality-sdk",
-  "quality-source-links", "quality-source", "quality-worker", "randseed", "room-check",
+  "quality-source-links", "quality-source", "quality-worker", "randseed", "report-findings", "report-guidance", "room-check",
 ].map(name => `node/bin/${name}.mjs`);
 const DIST = [
   "contract-validation", "errors", "gameplay-mode", "prng", "protocol-identifiers", "result-units",

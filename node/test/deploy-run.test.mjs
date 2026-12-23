@@ -53,7 +53,7 @@ test("snapshot uses committed HEAD, excludes dependencies and cleans up after er
   const snapshotCheck = report.checks[0];
   assert.equal(snapshotCheck.code, "GIT_SNAPSHOT_EXPORTED");
   assert.ok(snapshotCheck.message.includes(`Node.js ${process.versions.node} on linux`));
-  assert.match(snapshotCheck.message, /Workflow v19 builds with Node\.js 24/);
+  assert.match(snapshotCheck.message, /Match the Node\.js build toolchain in your deployment workflow/);
   assert.equal(existsSync(snapshot), false);
   assert.throws(() => withSnapshot(game, report, source => {
     checkSnapshot(source);

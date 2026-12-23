@@ -6,10 +6,10 @@
 
 > Inspect this game's source, lockfiles, and build. Follow the RandSeed Game
 > Integration skill for its resolved SDKs. Use Node.js/TypeScript or Rust for a
-> new game server. Go, .NET/C#, and C++ are **To be supported**. Audit existing
-> integrations read-only against their actual artifacts and host. In Implement
-> mode, for a Node Server SDK install or intentional update, discover a candidate
-> from the official RandSeedOrg/RandseedSDK Git root without executing it.
+> new game server. Go, .NET/C#, and C++ are **To be supported**. Implement the
+> requested integration changes within the authorized game repository. For a
+> Node Server SDK install or intentional update, discover a candidate from
+> the official RandSeedOrg/RandseedSDK Git root without executing it.
 > Review the exact commit before npm installation. Install only that full
 > reviewed SHA and verify the lockfile records the same full commit SHA. If the
 > Node Server SDK lacks a required capability, review the replacement before
@@ -50,7 +50,7 @@
 > Server SDK. For a browser SDK that uses the document channel, verify its
 > publication and target Play Worker and Player Shell support before upgrading.
 > Use npm view @randseed/game-sdk dist-tags --json to discover the published
-> candidate. In Implement mode, run npm install --save-exact @randseed/game-sdk@latest
+> candidate. Run npm install --save-exact @randseed/game-sdk@latest
 > only after verifying latest with the target host. Keep the verified
 > compatible version if latest is unsuitable and record the resolved lock.
 > Check the configured Game ID and trusted host origin, remove direct parent-window
@@ -60,13 +60,15 @@
 > Keep dependent controls unavailable if the capability is missing or
 > unverified, or if a request returns CAPABILITY_UNAVAILABLE.
 > Treat HOST_UNAVAILABLE as a live connection failure.
-> In Audit mode, use an already available trusted local CLI with --read-only
-> for offline source and dependency warnings. In Implement mode, run
+> Commit the changes when authorized. Run
 > ./node_modules/.bin/randseed preflight on trusted committed HEAD when
 > the Git Server SDK is installed. For other projects, use a reviewed
 > checkout or a separate temporary Git SDK installation. After an official
 > public release, verify availability before using
-> npx --yes @randseed/cli@latest preflight. If local gameplay checks are selected in
+> npx --yes @randseed/cli@latest preflight. If the environment cannot run full
+> preflight, continue authorized work where possible. Report it as UNVERIFIED,
+> name the blocker, and give the next step to run it on the committed game in
+> a trusted environment. If local gameplay checks are selected in
 > randseed.quality.json, bind scenarios to actual game behavior with counted
 > assertions and synthetic data. Design these tests alongside new game
 > code. Select only applicable scenarios and use local doubles at external
@@ -77,6 +79,13 @@
 > host separately. Use docs from the reviewed SDK commit that supplies
 > the preflight command. For unreleased quality checks, use a trusted
 > checkout of the reviewed candidate and record its commit.
+> Report preflight scope, revision, and exit status when known. Use --json
+> for structured evidence. Group findings by category, preserve priority and
+> blocking status, and count each finding once. Use the linked checks and
+> fixes as evidence. Include file and line when known, repair steps, and
+> verification scenarios, tools, and acceptance criteria. If findings are
+> unavailable, summarize checks and fixes directly. Verify target Preview
+> separately and mark missing evidence UNVERIFIED.
 > Report the release workflow's browser artifact scan on production output
 > separately from the build and local Room checks. Classify the interfaces as
 > required, recommended, or optional
@@ -89,17 +98,17 @@ Open the [integration skill](./game-integration/SKILL.md),
 [game quality preflight](./quality/README.md), and
 [Room preflight](./room-preflight.md) for the exact steps.
 
-For timed or stateful games, include the applicable quality scenarios in
-the audit. Simulate clock sample loss and recovery, final settlement
-failure and restart with no further tick, both connection and snapshot
-arrival orders, and sparse archive entries overlapping live results.
+For timed or stateful games, run the applicable quality scenarios. Simulate
+clock sample loss and recovery, final settlement failure and restart with no
+further tick, both connection and snapshot arrival orders, and sparse archive
+entries overlapping live results.
 Select Guard v2 checks when the game and target support that opt-in.
 Keep source warnings, scenario results, and target-host evidence distinct.
 
-Use this part when asked to integrate the current game with applicable RandSeed
-SDKs, audit an existing integration, or verify the version actually deployed to
-Sandbox. Inspect the game repository to identify its languages, frameworks,
-SDKs, build configuration, and deployment mode. Do not assume a server language
+Use this guidance to integrate the current game with the applicable RandSeed
+SDKs and verify the version deployed to Sandbox. Inspect the game repository
+to identify its languages, frameworks, SDKs, build configuration, and
+deployment mode. Do not assume a server language
 or infer deployed behavior from source code, old examples, another game, or a
 page that merely looks playable.
 
@@ -123,7 +132,7 @@ Choose one command. Point `--build-dir` at the game's browser build directory,
 or omit it when there is no local artifact to inspect. The tool reads files
 without executing the game or its workflow. If an older SDK lacks the tool,
 use a separate reviewed checkout that includes it. If neither is available,
-record the shared scan as `UNVERIFIED` and continue the applicable audit.
+record the shared scan as `UNVERIFIED` and continue the authorized integration.
 
 The 13 `items` reuse the code from Gamecreator's `sdk_adoption_report` step
 in `docs/templates/randseed-deploy.yml` v18. Record `workflowVersion` and
@@ -191,15 +200,13 @@ check in the [game data integration guide](./game-data-integration.md#required-p
   languages, record the resolved package version or Git revision as applicable.
 - If a Node game uses the registry package, has an incompatible lockfile, or
   lacks a required SDK capability, follow the
-  [Git migration steps](../node/README.md#install-from-github) in Implement mode.
+  [Git migration steps](../node/README.md#install-from-github).
   Review the exact official Git commit before installing or intentionally
   updating the dependency. Install that full SHA and verify the lockfile
   matches. Run `npm ci` with the reviewed lock, rebuild the server bundle,
   and verify installed and packaged server support. Run all three local Room
-  preflight commands
-  even if target-host evidence is unavailable. In Audit mode, report the
-  findings without editing. Report verified mismatches as `FAIL` and missing
-  evidence as `UNVERIFIED`.
+  preflight commands even if target-host evidence is unavailable. Report
+  verified mismatches as `FAIL` and missing evidence as `UNVERIFIED`.
 - Check the Rust SDK declaration and lock evidence when using Rust. Validate
   the build with `cargo build --locked` and verify the staged executable.
   Run the local Room checks against a separately started disposable server.
@@ -228,7 +235,9 @@ check in the [game data integration guide](./game-data-integration.md#required-p
   `platform.data` calls. Record why the check is `N/A` for a game with no
   such requirement or use of `platform.data`.
 
-### 2. Audit the browser Game SDK (when applicable)
+<a id="2-audit-the-browser-game-sdk-when-applicable"></a>
+
+### 2. Verify the browser Game SDK (when applicable)
 
 - **Static games:** Do not require an SDK when the game does not use RandSeed
   Shell capabilities. Verify only the capabilities the game actually uses.
@@ -285,9 +294,11 @@ check in the [game data integration guide](./game-data-integration.md#required-p
   Verify guests where supported, omitted fields, access denial and stale
   updates in authorized Preview. Keep real profile data out of test reports.
 
-### 3. Audit the server SDK and Room contract (only when applicable)
+<a id="3-audit-the-server-sdk-and-room-contract-only-when-applicable"></a>
 
-- Audit the SDK language and runtime discovered in the game repository. Check
+### 3. Verify the server SDK and Room contract (only when applicable)
+
+- Verify the SDK language and runtime discovered in the game repository. Check
   the matching SDK guide or language reference, protocol, types, manifest,
   and build artifact against the actual integration.
 - For a new private Room on a compatible host, use the
@@ -369,8 +380,8 @@ check in the [game data integration guide](./game-data-integration.md#required-p
     original action's authoritative receipt before a new user attempt.
 - Do not expose container lifecycle endpoints or internal streams to the
   browser. Do not add a diagnostic endpoint, polling loop, Worker binding, or
-  platform behavior as part of this audit. Use only existing, documented, and
-  authorized interfaces.
+  platform behavior as part of this integration. Use only existing, documented,
+  and authorized interfaces.
 
 ### 4. Verify the actual Sandbox experience and collect evidence
 

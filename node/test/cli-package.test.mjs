@@ -78,6 +78,7 @@ test("the extracted CLI has separate public metadata and source provenance", t =
   assert.ok(paths.every(path => /^(?:package\.json|README\.md|LICENSE|node\/bin\/[\w-]+\.mjs|node\/dist\/[\w-]+\.js)$/.test(path)));
   for (const path of [BIN, "node/bin/room-check.mjs", "node/bin/quality-cargo.mjs", "node/dist/validators.js",
     "node/bin/deploy-room-membership.mjs", "node/bin/deploy-room-modules.mjs",
+    "node/bin/report-findings.mjs", "node/bin/report-guidance.mjs",
     "node/dist/contract-validation.js", "README.md", "LICENSE"]) {
     assert.ok(paths.includes(path), path);
   }
@@ -101,6 +102,10 @@ test("the extracted CLI verifies a Rust SDK lock and reports changed source iden
   const invalid = inspect(1);
   assert.ok(invalid.checks.some(check => check.code === "SDK_PIN_MISMATCH"));
   assert.ok(invalid.fixes.some(fix => fix.file === "Cargo.lock"));
+  const finding = invalid.findings.find(item => item.checkIndexes.some(index => invalid.checks[index].code === "SDK_PIN_MISMATCH"));
+  assert.equal(finding.priority, "P0");
+  assert.equal(finding.blocking, true);
+  assert.ok(finding.repairSteps.length);
 });
 
 test("the extracted binary runs outside the SDK checkout and loads compiled validator imports", t => {

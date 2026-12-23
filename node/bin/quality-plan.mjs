@@ -17,7 +17,7 @@ export function qualityCheck(report, group, status, code, message, action) {
   report.checks.push({ stage: "quality", group, status, code, message });
   if (action) {
     report.fixes.push({
-      kind: status === "FAIL" ? "error" : "warning", code,
+      kind: status === "FAIL" ? "error" : "warning", code, group,
       file: SCENARIOS.includes(group) ? scenarioPath(group) : CONFIG,
       reason: message, action,
     });

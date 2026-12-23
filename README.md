@@ -31,9 +31,10 @@ Select only needed capabilities.
   the reviewed full SHA and verify the lock.
 - Rust. Verify the official SDK source and revision in Cargo.lock, then run
   cargo build --locked.
-- Full-stack Room allocation. In randseed.fullstack.json, prefer Open Room
-  (room.allocationPolicy: "open", the v19 default). Use "matchmaking" for
-  match-based grouping. Preserve the requested policy. If overflow is needed,
+- Full-stack Room allocation. Where the deployment workflow supports
+  room.allocationPolicy in randseed.fullstack.json, prefer "open" for Open Room.
+  Use "matchmaking" for match-based grouping. Preserve explicit policies and
+  legacy behavior. If overflow is needed,
   test maxPlayers + 1 identities on the target host. Verify the extra player
   joins a new room and an existing player rejoins their original room.
 - Room entry. Auto-join only an explicitly shared room after authorization.
@@ -54,9 +55,9 @@ Select only needed capabilities.
 - Gameplay mode. Optionally declare randseed.gameplay.json. Choose state-based
   if a late action stays valid while game state and deadlines allow it,
   real-time if input must match the current tick, or hybrid for both.
-  Verify compatible releases, the reviewed Server SDK helpers, and target host.
-  The first candidates are browser SDK 0.18.0 and CLI 0.2.0. Mark missing
-  support UNVERIFIED. Use createGameplayAction on selected inputs. Verify
+  Verify the installed Browser SDK exports createGameplayAction and that the
+  reviewed Server SDK, CLI and target host support the selected profile. Mark
+  missing support UNVERIFIED. Use createGameplayAction on selected inputs. Verify
   data.action against dispatch and the state-based data.actionGuard against the
   authoritative guard even at the current tick. Test clocks and receipts with
   game-bound tests.
@@ -72,25 +73,35 @@ Select only needed capabilities.
   Match self by RoomClient allocation.playerId. Use fallbacks when unavailable.
   Count only the current roster and clear stale profile UI on session changes.
 
-Unless I request an audit, commit the changes before checking the game. Verify
+Implement the requested changes and commit them when authorized. Verify
 the official CLI package and run from the trusted game root on Linux with
-Node.js 22 or 24, Git, tar and no production credentials. Check CLI build
-support for your Node version. Workflow v19 uses Node.js 24.
+Git, tar and no production credentials. Check the Node.js requirements of the
+CLI and game dependencies. Use the Node.js version in your deployment
+workflow to reproduce its build. For an opted-in Node.js Room probe, use a
+runtime that matches backend.runtime.
 npx --yes @randseed/cli@latest preflight
 Preflight runs game scripts from committed HEAD in a temporary copy.
-For an audit, use only a trusted preinstalled CLI with preflight --read-only --json.
-Use existing evidence. No edits, installs, builds, or servers.
+If the environment lacks a trusted checkout, Git, commit permission, shell
+access, or the required tools, continue authorized implementation where possible.
+Report full preflight as UNVERIFIED, name the blocker, and give the next step
+to run full preflight on the committed game in a trusted environment.
 
-Verify workflow v19's final browser scan, including SDK, vendor and lazy chunks.
+Verify your deployment workflow's final browser scan, including SDK, vendor and lazy chunks.
 For Open Room, verify the final browser build includes the official RoomClient
 membership transport in a module linked from root index.html as an entry or modulepreload.
 Bind randseed.quality.json scenarios to game code with counted
-assertions and synthetic data. Outside an audit, fix, commit, and rerun.
+assertions and synthetic data.
 Review warnings. A required source or Room observation check can stay
 UNVERIFIED even when selected tests pass. That blocks acceptance. Fix the
 reported source, add game-bound assertions, commit, and rerun the same preflight.
-Report results and mark missing evidence UNVERIFIED. Verify Room startup and
-reconnect in authorized Preview. Do not deploy or publish.
+Report preflight scope, revision, and exit status when known. Use --json for
+structured evidence. When findings are present, group them by category and keep
+priority and blocking status. For each finding, report the file and line when
+known, check evidence, repair steps, and verification scenarios, tools, and
+acceptance criteria. Count each finding once. Use linked checks and fixes as
+evidence, or use checks and fixes directly if findings are unavailable.
+Mark missing evidence UNVERIFIED. Verify Room startup and reconnect in
+authorized Preview separately. Do not deploy or publish.
 
 Integration skill — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/game-integration/SKILL.md
 Sandbox acceptance — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/sdk-integration-self-check-prompt.md
@@ -128,9 +139,11 @@ If a player's input arrives a little late, should it still count?
 | `hybrid` | Use both rules in one game. For example, steering needs the current tick, while picking up an item depends on whether it is still available and reachable. |
 
 Decide menu behavior, purchases, player count, and Room allocation separately.
-Open Room is the v19 workflow default. Describe the input rules in your game
-brief so your coding assistant can choose the mode. Record it in the optional
-`randseed.gameplay.json` at the game root. See the [gameplay mode guide](./protocol/gameplay.md#declare-the-mode-once).
+On workflows that support `room.allocationPolicy`, Open Room is the default.
+Preserve explicit policies and legacy behavior. Describe the input
+rules in your game brief so your coding assistant can choose the mode. Record
+it in the optional `randseed.gameplay.json` at the game root. See the
+[gameplay mode guide](./protocol/gameplay.md#declare-the-mode-once).
 
 ## What your game needs
 

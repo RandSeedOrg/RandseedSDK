@@ -10,6 +10,15 @@ or if you are testing a Rust or other server, use a reviewed RandseedSDK
 checkout and record its commit alongside the game artifact identity.
 Keep unverified SDK identity separate from a passing local CLI run.
 
+For the automatic `room` capability in deployment preflight, the staged
+Node.js server runs with the major selected by `backend.runtime`. Bare
+`node` and `nodejs` select 22. The CLI uses its matching interpreter first,
+then checks trusted system `node22`, `node24`, or `node` candidates in
+`/usr/bin` and `/usr/local/bin`. Runtime discovery does not download Node.js.
+If none match, the probe reports `QUALITY_ROOM_RUNTIME_UNSUPPORTED` and
+stays `UNVERIFIED`. Rerun under the required trusted Node.js major. The
+manual commands below also support a disposable server you start yourself.
+
 Run your own disposable server or unpacked runtime artifact without credentials,
 external writes, or real player data. Start its normal entrypoint on a dedicated
 loopback port. Use Node.js 20+ for the CLI and export the same

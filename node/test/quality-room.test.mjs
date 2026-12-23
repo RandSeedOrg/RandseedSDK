@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test from "node:test";
 import { checkPackage } from "../bin/deploy-artifacts.mjs";
 import { inspectRoom } from "../bin/quality-room.mjs";
@@ -33,11 +33,12 @@ function fixture(t, game, runtime = `nodejs-${major}`) {
   };
 }
 
-function server(privateRoster, guard = {}) {
+function server(privateRoster, guard = {}, expectedMajor = major) {
   return `
     import assert from "node:assert/strict";
     import { readFileSync } from "node:fs";
     import { createServer } from "node:http";
+    assert.equal(process.versions.node.split(".")[0], ${JSON.stringify(expectedMajor)});
     assert.equal(process.env.RANDSEED_QUALITY_FIXTURE_SECRET, undefined);
     assert.equal(process.env.PREFLIGHT_PLAYERS, undefined);
     assert.equal(process.argv.includes("--gameplay-profile-stdin"), false);
@@ -133,4 +134,59 @@ test("the probe uses its own listener even while the declared port is occupied",
   game.plan.backend.port = unrelated.address().port;
   assert.equal(game.run()[0].code, "QUALITY_ROOM_PASSED");
   assert.equal(requests, 0);
+});
+
+function expectRuntimeCheck(t, check, runtime, expectedMajor) {
+  t.diagnostic(`${runtime}: ${check.code} (${check.message})`);
+  if (check.code === "QUALITY_ROOM_PASSED") {
+    assert.equal(check.status, "PASS");
+    assert.ok(check.message.includes(`on Node.js ${expectedMajor}.`));
+    assert.match(check.message, /Target host UNVERIFIED/);
+    return;
+  }
+  assert.notEqual(major, expectedMajor, "The current matching interpreter must be used.");
+  assert.equal(check.status, "UNVERIFIED");
+  assert.equal(check.code, "QUALITY_ROOM_RUNTIME_UNSUPPORTED");
+  assert.ok(check.message.includes(`declared backend runtime ${runtime}`));
+  assert.ok(check.message.includes(`Node.js ${expectedMajor}`));
+}
+
+test("the Node aliases select the fixed game-server major", { skip: !locallySupported }, t => {
+  const aliases = [["22", ["node", "nodejs", "nodejs-22", "node-22", "node22"]],
+    ["24", ["nodejs-24", "node-24", "node24"]]];
+  for (const [expectedMajor, runtimes] of aliases) {
+    for (const runtime of runtimes) {
+      const [check] = fixture(t, server(1, {}, expectedMajor), runtime).run();
+      expectRuntimeCheck(t, check, runtime, expectedMajor);
+    }
+  }
+});
+
+test("an alternate runtime uses its major and never looks in the game PATH", { skip: !locallySupported }, t => {
+  const expectedMajor = major === "22" ? "24" : "22";
+  const runtime = `nodejs-${expectedMajor}`;
+  const game = fixture(t, server(1, {}, expectedMajor), runtime);
+  const bin = join(game.root, "build", "untrusted-bin");
+  mkdirSync(bin);
+  const names = ["node", `node${expectedMajor}`];
+  for (const name of names) {
+    writeFileSync(join(bin, name), `#!/bin/sh\nprintf 'selected' > "$0.ran"\nprintf 'v${expectedMajor}.0.0\\n'\n`, { mode: 0o755 });
+  }
+  const path = process.env.PATH;
+  process.env.PATH = path ? `${bin}${delimiter}${path}` : bin;
+  t.after(() => {
+    if (path === undefined) delete process.env.PATH;
+    else process.env.PATH = path;
+  });
+  assert.equal(game.run("inspect")[0].code, "QUALITY_ROOM_PACKAGE_UNAVAILABLE");
+  expectRuntimeCheck(t, game.run()[0], runtime, expectedMajor);
+  assert.deepEqual(readdirSync(bin).sort(), names);
+});
+
+test("unrecognized runtimes never fall back to the current interpreter", { skip: !locallySupported }, t => {
+  for (const runtime of ["node-", "nodejs-", "nodejs22", "nodejs24", "nodejs-26", "dotnet-8"]) {
+    const [check] = fixture(t, server(1), runtime).run();
+    assert.equal(check.status, "UNVERIFIED");
+    assert.equal(check.code, "QUALITY_ROOM_RUNTIME_UNSUPPORTED");
+  }
 });

@@ -154,8 +154,8 @@ existing guarded sender can supply `data.action` alongside its original
 
 ## Check the game you will ship
 
-Run `randseed preflight --read-only` for declaration and local source checks.
-Run `randseed preflight` on trusted committed code for selected evidence.
+Run full `randseed preflight` on trusted committed code to check the
+declaration, source, and selected scenarios.
 To try all three modes offline, copy the [runnable example](./quality/examples/gameplay.mjs)
 and [shared fixtures](./gameplay-cases.json) into a test project at their
 original relative paths. Install the reviewed browser and Server SDKs there,
