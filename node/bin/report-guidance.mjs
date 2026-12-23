@@ -1,0 +1,162 @@
+import { scenarioReview } from "./quality-guidance.mjs";
+
+const PREFLIGHT = "randseed preflight --json";
+const SCENARIOS = new Set(["cold-start", "multi-room", "slow-io", "clock", "assets", "version-build"]);
+const GAME_ASSERTIONS = "Exercise the game's actual code with synthetic inputs, local doubles for external services, and counted assertions.";
+const COMMITTED_RUN = "Run full preflight from a trusted game checkout on committed HEAD.";
+
+const writeRead = {
+  repairSteps: [
+    "While the write is pending, keep actions that depend on this record unverified and leave unrelated actions available.",
+    "After acknowledgment, reread the authoritative record and reject older revisions.",
+    "Reconcile uncertain operations using their original identities without replaying them.",
+  ],
+  scenarios: ["cold-start"],
+  tools: ["verifyWalletRecovery (protocol/quality/wallet-recovery.mjs) for wallet-dependent actions"],
+  acceptanceCriteria: [
+    "A pending write past the wait limit leaves dependent actions unverified and those actions produce no effects. Unrelated actions continue.",
+    "After acknowledgment, a stale revision leaves dependent actions unverified until a fresh authoritative read.",
+    "Recovery does not replay the uncertain operation. A new explicit intent applies once.",
+  ],
+};
+
+const sourceGuidance = new Map([
+  ["SOURCE_ROOM_CLOCK_REVIEW", {
+    repairSteps: ["Account for elapsed time once across missing and recovered host samples. Keep elapsed time separate from persisted epoch time."],
+    scenarios: ["clock"],
+    acceptanceCriteria: [
+      "Present, missing and recovered host samples deduct elapsed time exactly once.",
+      "An empty tick refreshes the projected clock.",
+    ],
+  }],
+  ["SOURCE_ROOM_SETTLEMENT_REVIEW", {
+    repairSteps: ["Preserve pending settlement across restart and make durable writes idempotent by match ID."],
+    scenarios: ["cold-start", "slow-io"],
+    acceptanceCriteria: [
+      "Fail the final settlement write. Restart and retry from durable pending state without another tick.",
+      "Retry and duplicate delivery produce each settlement effect exactly once for the same match ID.",
+    ],
+  }],
+  ["ROOM_WRITE_READ_UNVERIFIED", writeRead],
+  ["SOURCE_ROOM_READ_BUDGET_REVIEW", writeRead],
+  ["SOURCE_ROOM_RECONNECT_REVIEW", {
+    repairSteps: [
+      "Enable input only when the current connection is ready and has a fresh authoritative snapshot.",
+      "Discard events from old rooms and keep input locked after close.",
+    ],
+    scenarios: ["multi-room"],
+    tools: ["verifyRoomConnectionLifecycle (protocol/quality/room-connection.mjs) with a verified target observation protocol"],
+    acceptanceCriteria: [
+      "Connection readiness and the fresh snapshot may arrive in either order. Input remains locked until both arrive.",
+      "Late events from the previous room cannot update the active view or unlock input.",
+      "An authoritative terminal snapshot received after close is visible while input stays locked.",
+    ],
+  }],
+  ["ROOM_GUARDED_ACTION_UNVERIFIED", {
+    repairSteps: ["Send the declared data.action with the original data.actionGuard and retain game-owned input validation."],
+    scenarios: ["clock"],
+    acceptanceCriteria: [
+      "The valid current-tick action applies and returns an authoritative result for the same action ID.",
+      "The stale guard is rejected without effects.",
+    ],
+  }],
+  ["MIXED_LOCKFILES", {
+    repairSteps: [
+      "Confirm which lockfile the game's workflow uses and check whether other tooling needs the remaining locks.",
+      "Remove only lockfiles verified to be unused.",
+    ],
+    acceptanceCriteria: ["The committed lockfile selected by the workflow supports a clean dependency installation."],
+  }],
+]);
+
+const environmentSteps = new Map([
+  ["GIT_REVISION_UNAVAILABLE", "Use the root of a trusted Git checkout with a committed HEAD and Git available."],
+  ["GIT_EXPORT_UNAVAILABLE", "Verify Git and tar are available and the temporary filesystem is writable."],
+  ["BUILD_ENVIRONMENT_UNSUPPORTED", "Run on Linux with Node.js 22 or 24 and match the game's deployment toolchain."],
+  ["BUILD_SNAPSHOT_UNAVAILABLE", "Check that the trusted committed snapshot can be exported into a writable temporary directory."],
+  ["BUILD_WORKSPACE_UNAVAILABLE", "Verify the build can use a writable disposable workspace."],
+  ["COMMAND_UNAVAILABLE", "Make the required tool for the reported step available in the trusted build environment."],
+]);
+
+function guidance({ repairSteps, scenarios = [], tools = [], acceptanceCriteria, command }) {
+  return {
+    repairSteps: [...repairSteps],
+    verification: {
+      scenarios: [...scenarios],
+      tools: [...tools],
+      acceptanceCriteria: [...acceptanceCriteria],
+      ...(command && { command }),
+    },
+  };
+}
+
+function scenarioIds({ group, groups = [] }) {
+  return [...new Set([...groups, group].filter(id => SCENARIOS.has(id)))];
+}
+
+function linkedActions(finding, report) {
+  const actions = finding.fixIndexes.map(index => report.fixes[index])
+    .filter(fix => fix?.code !== "REVIEW_CHECK" && typeof fix?.action === "string")
+    .map(fix => fix.action);
+  return [...new Set(actions)];
+}
+
+function skippedGuidance({ code }, scenarios) {
+  let criterion = "The selected Room integration check runs against the verified backend package.";
+  if (scenarios.length) criterion = "Every listed scenario runs against game code and passes its counted assertions.";
+  if (code === "ROOM_MEMBERSHIP_TRANSPORT_BUILD_REQUIRED") {
+    criterion = "The final Open Room browser build passes the membership transport check.";
+  }
+  return guidance({
+    repairSteps: [COMMITTED_RUN],
+    scenarios,
+    acceptanceCriteria: [criterion],
+    command: PREFLIGHT,
+  });
+}
+
+export function guidanceFor(finding, report) {
+  const { category, code } = finding;
+  if (category === "PREVIEW_REQUIRED") {
+    return guidance({
+      repairSteps: ["Verify the same build in an authorized Sandbox or multi-account Preview."],
+      acceptanceCriteria: [
+        "The target host admits players, delivers the first authoritative snapshot, and handles game actions and reconnect.",
+        "Record target-host evidence separately from local preflight.",
+      ],
+    });
+  }
+  const specific = sourceGuidance.get(code);
+  if (specific) {
+    const repairSteps = specific.scenarios ? [...specific.repairSteps, GAME_ASSERTIONS] : specific.repairSteps;
+    return guidance({ ...specific, repairSteps, command: PREFLIGHT });
+  }
+  const scenarios = scenarioIds(finding);
+  if (category === "READ_ONLY_SKIPPED") return skippedGuidance(finding, scenarios);
+  const actions = linkedActions(finding, report);
+  if (category === "ENVIRONMENT_BLOCKED") {
+    const repairSteps = actions.length ? actions : [
+      environmentSteps.get(code) ?? "Resolve the reported prerequisite in the trusted build environment.",
+    ];
+    return guidance({
+      repairSteps,
+      acceptanceCriteria: ["The required environment is available and the affected check completes with evidence."],
+      command: PREFLIGHT,
+    });
+  }
+  if (code.startsWith("QUALITY_SCENARIO_") && scenarios.length) {
+    return guidance({
+      repairSteps: [...actions, GAME_ASSERTIONS],
+      scenarios,
+      acceptanceCriteria: code === "QUALITY_SCENARIO_FAILED"
+        ? scenarios.map(scenarioReview)
+        : ["The selected game-bound scenario completes with counted assertions."],
+      command: PREFLIGHT,
+    });
+  }
+  return guidance({
+    repairSteps: actions.length ? actions : ["Review the reported finding and obtain evidence for the affected check."],
+    acceptanceCriteria: ["Verify the reported condition against the affected artifact, configuration, or game behavior."],
+    ...(actions.length && { command: PREFLIGHT }),
+  });
+}
