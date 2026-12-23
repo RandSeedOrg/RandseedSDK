@@ -41,10 +41,13 @@ function fixture(t) {
         cwd: root, env: { ...process.env, RANDSEED_QUALITY_FIXTURE_PRIVATE: PRIVATE },
         encoding: "utf8", timeout: 35_000,
       });
-      assert.equal(result.status, expected, result.error?.message ?? result.stdout);
+      const detail = result.error?.message ?? result.stdout;
+      if (typeof expected !== "function") assert.equal(result.status, expected, detail);
       assert.equal(result.stderr, "");
       assert.doesNotMatch(result.stdout, new RegExp(PRIVATE));
-      return JSON.parse(result.stdout);
+      const report = JSON.parse(result.stdout);
+      if (typeof expected === "function") assert.equal(result.status, expected(report), detail);
+      return report;
     },
   };
 }
@@ -55,10 +58,11 @@ function roomConfig(game, runtime) {
   }));
 }
 
-function roomServer(rosterVersion) {
+function roomServer(rosterVersion, expectedMajor = process.versions.node.split(".")[0]) {
   return [
     'import { createServer } from "node:http";',
     'import { readFileSync, writeFileSync } from "node:fs";',
+    'if (process.versions.node.split(".")[0] !== ' + JSON.stringify(expectedMajor) + ') throw Error("Wrong server Node.js major");',
     'writeFileSync("fixture-started", "started");',
     'if (process.env.RANDSEED_QUALITY_FIXTURE_PRIVATE) throw Error("Inherited environment");',
     'if (JSON.parse(readFileSync("manifest.json")).entrypoint !== "build/server.mjs") throw Error("Missing staged manifest");',
@@ -115,9 +119,15 @@ test("preflight runs an opted-in private Room from the staged package", BUILD, t
   assert.match(check(failure, "room").message, /\/manifest/);
   assert.equal(check(failure, "version-build").status, "PASS");
 
-  roomConfig(game, currentMajor === "22" ? "nodejs-24" : "nodejs-22");
+  const alternateMajor = currentMajor === "22" ? "24" : "22";
+  roomConfig(game, `nodejs-${alternateMajor}`);
+  game.save(SERVER, roomServer(1, alternateMajor));
   game.commit();
-  assert.equal(check(game.run(2), "room").code, "QUALITY_ROOM_RUNTIME_UNSUPPORTED");
+  const unavailable = "QUALITY_ROOM_RUNTIME_UNSUPPORTED";
+  const alternate = game.run(result => check(result, "room").code === unavailable ? 2 : 0);
+  const alternateRoom = check(alternate, "room");
+  assert.ok([unavailable, "QUALITY_ROOM_PASSED"].includes(alternateRoom.code));
+  assert.ok(alternateRoom.message.includes(`Node.js ${alternateMajor}`));
 });
 
 test("preflight counts copied starter scenarios and leaves game behavior unverified", BUILD, t => {

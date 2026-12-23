@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultEntrypoint } from "./deploy-artifacts.mjs";
 import { qualityCheck } from "./quality-plan.mjs";
@@ -8,7 +8,10 @@ import { qualityCheck } from "./quality-plan.mjs";
 const WORKER = fileURLToPath(new URL("./quality-room-worker.mjs", import.meta.url));
 const LIMIT_MS = 24_000;
 const MAX_OUTPUT = 512;
-const NODE_RUNTIME = /^node(?:js)?-?(22|24)?$/;
+const VERSION_TIMEOUT_MS = 1_000;
+const VERSION_MAX_OUTPUT = 128;
+const NODE_RUNTIME = /^node(?:js-|-)?(22|24)$/;
+const NODE_DIRECTORIES = ["/usr/bin", "/usr/local/bin"];
 const ROUTE_RESULT = /^(fail|incomplete) (\/(?:health|manifest|init|tick|isGameOver|onPlayerJoin|onPlayerLeave))$/;
 const CHECKER_FILES = ["../dist/validators.js", "../dist/contract-validation.js"];
 
@@ -16,13 +19,62 @@ function unavailable(report, code, message, action = "Use randseed-room integrat
   qualityCheck(report, "room", "UNVERIFIED", code, message, action);
 }
 
-function roomSupported(runtime) {
-  const match = NODE_RUNTIME.exec(runtime);
-  const major = process.versions.node.split(".")[0];
-  return process.platform === "linux" && ["22", "24"].includes(major) && match && (!match[1] || match[1] === major);
+function runtimeMajor(runtime) {
+  // The host maps the unsuffixed aliases to its fixed Node.js 22 runtime.
+  return runtime === "node" || runtime === "nodejs" ? "22" : NODE_RUNTIME.exec(runtime)?.[1];
 }
 
-function stageAndRun(root, backend, room, gameplay) {
+function protectedPath(path, directory) {
+  const info = lstatSync(path, { throwIfNoEntry: false });
+  if (!info || info.uid !== 0 || (info.mode & 0o022) !== 0) return false;
+  return directory ? info.isDirectory() : info.isFile() && (info.mode & 0o111) !== 0;
+}
+
+function systemNodeVersion(executable) {
+  try {
+    // Walk from root to leaf without following symlinks through an unchecked parent.
+    let current = sep;
+    if (!protectedPath(current, true)) return;
+    for (const part of dirname(executable).split(sep).filter(Boolean)) {
+      current = join(current, part);
+      if (!protectedPath(current, true)) return;
+    }
+    if (!protectedPath(executable, false)) return;
+    const result = spawnSync(executable, ["--version"], {
+      cwd: sep, env: {}, timeout: VERSION_TIMEOUT_MS, killSignal: "SIGKILL", maxBuffer: VERSION_MAX_OUTPUT,
+      encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
+    });
+    if (result.status === 0) return /^v((?:22|24)\.\d+\.\d+)\r?\n$/.exec(result.stdout)?.[1];
+  } catch {
+    return undefined;
+  }
+}
+
+function inside(path, directory) {
+  return path === directory || path.startsWith(directory.endsWith(sep) ? directory : directory + sep);
+}
+
+function selectRoomNode(major, root) {
+  if (process.platform !== "linux" || !major) return;
+  const version = process.versions.node;
+  if (version.split(".")[0] === major) return { executable: process.execPath, version };
+  let excluded;
+  try {
+    excluded = [realpathSync(process.cwd()), realpathSync(root)];
+  } catch {
+    return;
+  }
+  for (const directory of NODE_DIRECTORIES) {
+    for (const name of [`node${major}`, "node"]) {
+      const executable = join(directory, name);
+      if (excluded.some(path => inside(executable, path))) continue;
+      const installed = systemNodeVersion(executable);
+      if (installed?.split(".")[0] === major) return { executable, version: installed };
+    }
+  }
+}
+
+function stageAndRun(root, backend, room, gameplay, executable) {
   const { runtime, entrypoint, port } = backend;
   const source = defaultEntrypoint(root, entrypoint);
   if (!source) return "unavailable";
@@ -33,19 +85,19 @@ function stageAndRun(root, backend, room, gameplay) {
     copyFileSync(source.path, target);
     writeFileSync(join(staged, "manifest.json"),
       JSON.stringify({ runtime, entrypoint, port, healthCheckPath: "/health" }), { flag: "wx" });
-    return runWorker(staged, target, port, room, gameplay);
+    return runWorker(staged, target, port, room, gameplay, executable);
   } finally {
     rmSync(staged, { recursive: true, force: true });
   }
 }
 
-function runWorker(staged, target, port, room, gameplay) {
+function runWorker(staged, target, port, room, gameplay, executable) {
   const fixtures = {
     PREFLIGHT_PLAYERS: JSON.stringify(room?.players ?? ["seat-a", "seat-b"]),
     PREFLIGHT_OPTIONS: JSON.stringify(room?.options ?? {}),
   };
   const env = { HOME: staged, TMPDIR: staged, PORT: String(port), RANDSEED_GAME_ID: "local-game", CI: "true" };
-  const result = spawnSync(process.execPath, [WORKER, target], {
+  const result = spawnSync(executable, [WORKER, target], {
     cwd: staged, env, timeout: LIMIT_MS, killSignal: "SIGKILL", maxBuffer: MAX_OUTPUT,
     encoding: "utf8", detached: true, input: JSON.stringify({ fixtures, gameplay }), stdio: ["pipe", "pipe", "ignore"],
   });
@@ -60,9 +112,10 @@ function runWorker(staged, target, port, room, gameplay) {
   return result.status === 0 ? result.stdout : "unavailable";
 }
 
-function reportResult(report, result) {
+function reportResult(report, result, version) {
   if (result === "pass") {
-    qualityCheck(report, "room", "PASS", "QUALITY_ROOM_PASSED", "The staged server passed synthetic Room Host integration. Target host UNVERIFIED.");
+    qualityCheck(report, "room", "PASS", "QUALITY_ROOM_PASSED",
+      `The staged server passed synthetic Room Host integration on Node.js ${version}. Target host UNVERIFIED.`);
     return;
   }
   if (result === "gameplay_manifest") {
@@ -92,6 +145,17 @@ function reportResult(report, result) {
     route ? `The local checker could not complete the request at ${route[2]}.` : "The local Room checker did not return a usable result.");
 }
 
+function reportMissingRuntime(report, runtime, major) {
+  if (!major) {
+    unavailable(report, "QUALITY_ROOM_RUNTIME_UNSUPPORTED",
+      "Automatic Room integration is available for fixed Node.js game servers on Linux.");
+    return;
+  }
+  unavailable(report, "QUALITY_ROOM_RUNTIME_UNSUPPORTED",
+    `The declared backend runtime ${runtime} requires a trusted matching Node.js ${major} interpreter on Linux for local Room integration.`,
+    `Run preflight using trusted Node.js ${major} on Linux, or provide it in a trusted system installation. Keep the declared backend runtime.`);
+}
+
 export function inspectRoom(root, plan, quality, report) {
   if (!quality?.capabilities.includes("room")) return;
   if (report.scope !== "build" || !report.checks.some(check => check.code === "PACKAGE_ARCHIVE_READY" && check.status === "PASS")) {
@@ -99,8 +163,11 @@ export function inspectRoom(root, plan, quality, report) {
       "Run the default preflight on trusted HEAD and resolve any backend packaging checks.");
     return;
   }
-  if (!roomSupported(plan?.backend?.runtime)) {
-    unavailable(report, "QUALITY_ROOM_RUNTIME_UNSUPPORTED", "Automatic Room integration requires Linux with a matching Node.js 22 or 24 runtime.");
+  const runtime = plan?.backend?.runtime;
+  const major = runtimeMajor(runtime);
+  const node = selectRoomNode(major, root);
+  if (!node) {
+    reportMissingRuntime(report, runtime, major);
     return;
   }
   if (!CHECKER_FILES.every(file => existsSync(new URL(file, import.meta.url)))) {
@@ -110,9 +177,9 @@ export function inspectRoom(root, plan, quality, report) {
   }
   let result;
   try {
-    result = stageAndRun(root, plan.backend, quality.room, quality.gameplay);
+    result = stageAndRun(root, plan.backend, quality.room, quality.gameplay, node.executable);
   } catch {
     result = "unavailable";
   }
-  reportResult(report, result);
+  reportResult(report, result, node.version);
 }
