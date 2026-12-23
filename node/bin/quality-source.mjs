@@ -433,7 +433,10 @@ function inspectGuardedActionSource(snapshots, report, fixes) {
   if (!firstRequired) return;
   if (!fixes.includes(firstRequired)) fixes.splice(MAX_FINDINGS - 1, 1, firstRequired);
   const message = `${firstRequired.file}:${firstRequired.line} has static evidence of a declared guarded action sent without data.action. Verify the repaired payload and authoritative outcome with an offline test.`;
-  (report.checks ??= []).push({ stage: "config", status: "UNVERIFIED", code: GUARDED_ACTION_GATE, message });
+  (report.checks ??= []).push({
+    stage: "config", status: "UNVERIFIED", code: GUARDED_ACTION_GATE, message,
+    file: firstRequired.file, line: firstRequired.line,
+  });
 }
 
 function inspectWriteReadSource(snapshots, plan, report, fixes) {
@@ -446,7 +449,9 @@ function inspectWriteReadSource(snapshots, plan, report, fixes) {
   if (fixes.length >= MAX_FINDINGS) fixes.splice(MAX_FINDINGS - 2, 1);
   fixes.push({ kind: "warning", code: WRITE_READ_REVIEW, file: snapshot.file, line, reason, action });
   const message = `${snapshot.file}:${line} has static evidence of an authoritative read after an unresolved write wait. Verify the pending and recovered outcomes with an offline test.`;
-  (report.checks ??= []).push({ stage: "config", status: "UNVERIFIED", code: "ROOM_WRITE_READ_UNVERIFIED", message });
+  (report.checks ??= []).push({
+    stage: "config", status: "UNVERIFIED", code: "ROOM_WRITE_READ_UNVERIFIED", message, file: snapshot.file, line,
+  });
 }
 
 export function inspectSource(root, plan, report, targetObservationProtocol) {

@@ -1,5 +1,6 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { matchesSourceGate } from "./report-findings.mjs";
 
 const WORKFLOW = ".github/workflows/randseed-deploy.yml";
 const MANIFEST = "randseed.fullstack.json";
@@ -129,7 +130,8 @@ export function configFixes(root, plan, checks, reportedFixes = []) {
   const hook = backendHookFix(root, plan, checks);
   if (hook) fixes.push(hook);
   for (const check of checks) {
-    if (hook?.code === check.code || reportedFixes.some(fix => fix.code === check.code)) continue;
+    if (hook?.code === check.code || reportedFixes.some(fix => fix.code === check.code
+      || matchesSourceGate(check, fix))) continue;
     const fix = checkFix(check);
     if (fix && !fixes.some(existing => existing.code === fix.code && existing.kind === fix.kind)) fixes.push(fix);
   }
