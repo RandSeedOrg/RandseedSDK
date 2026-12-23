@@ -96,12 +96,13 @@ test("a failure comment or equal previously confirmed revision cannot establish 
   assertGate(game.run(2, "--read-only"));
   game.reader(READER.replace("return record;", "if (record.revision < last.get(id)?.revision) return null; return record;"));
   assertGate(game.run(2, "--read-only"));
+  game.reader(READER.replace("await awaitPendingWrite(id", "const done = await awaitPendingWrite(id"));
+  assertGate(game.run(2, "--read-only"));
 });
 
 test("different subjects, discarded read values and a definite wait stay advisory", t => {
   const game = fixture(t);
-  for (const safe of [READER.replace("records, id", "records, otherId"), READER.replace("return record;", "return null;"),
-    READER.replace("await awaitPendingWrite(id", "const done = await awaitPendingWrite(id")]) {
+  for (const safe of [READER.replace("records, id", "records, otherId"), READER.replace("return record;", "return null;")]) {
     game.reader(safe);
     assert.equal(game.run(0, "--read-only").checks.some(check => check.code === GATE), false);
   }

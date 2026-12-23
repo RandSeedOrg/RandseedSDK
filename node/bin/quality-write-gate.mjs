@@ -45,7 +45,10 @@ function findFunction(snapshot, name, modules) {
 
 function waitPredecessor(snapshot, evidence, modules) {
   const before = snapshot.code.slice(evidence.bodyStart, evidence.flushStart);
-  if (!/(?:^|[;{}])\s*$/.test(before)) return;
+  const statement = /(?:^|[;{}])\s*(?:(?:const|let)\s+([\w$]+)\s*=\s*)?$/.exec(before);
+  if (!statement) return;
+  const result = statement[1];
+  if (result && new RegExp("\\b" + escape(result) + "\\b").test(snapshot.code.slice(evidence.flushEnd, evidence.bodyEnd))) return;
   const wait = /^await\s+([\w$]+)\s*\(\s*([\w$]+)\s*,/.exec(snapshot.code.slice(evidence.flushStart, evidence.flushEnd));
   if (!wait) return;
   const helper = findFunction(snapshot, wait[1], modules);
