@@ -25,7 +25,9 @@ function* boundedMatches(code, pattern) {
   }
 }
 
-function sdkBindings({ code, source }) {
+const PROFILE_CLIENTS = new Set(["RoomClient", "RuntimeClient"]);
+
+export function sdkBindings({ code, source }, accepted = PROFILE_CLIENTS) {
   const names = new Map();
   const namespaces = new Set();
   for (const match of boundedMatches(code, IMPORT)) {
@@ -33,8 +35,8 @@ function sdkBindings({ code, source }) {
     if (!SDK.test(source.slice(end, end + 96))) continue;
     if (match[2]) namespaces.add(match[2]);
     for (const part of match[1]?.split(",").slice(0, MAX_BINDINGS) ?? []) {
-      const binding = /^(RoomClient|RuntimeClient)(?:\s+as\s+([\w$]+))?$/.exec(part.trim());
-      if (binding) names.set(binding[2] ?? binding[1], binding[1]);
+      const binding = /^([\w$]+)(?:\s+as\s+([\w$]+))?$/.exec(part.trim());
+      if (binding && accepted.has(binding[1])) names.set(binding[2] ?? binding[1], binding[1]);
     }
   }
   return { names, namespaces };

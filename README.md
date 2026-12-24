@@ -26,6 +26,13 @@ Select only needed capabilities.
   RuntimeClient.connect() and verify capabilities before enabling controls.
   Handle refusal or unavailability. Never access parent or top windows.
   Use mocks only in explicit local preview.
+  For hosted games, let the SDK resolve the authenticated Shell origin. Omit
+  RuntimeClientOptions.hostOrigin and use
+  new AgentGameBridge(gameId, undefined, adapter) if Agent is enabled.
+  Do not infer the Shell origin or read private host metadata. Starting with
+  @randseed/game-sdk 0.19.0, the constructors reject non-undefined origin values.
+  Keep Room and Archive baseUrl at the default ./ to preserve the current Play
+  deployment path.
 - Node. Before npm installs or updates @randseed/server-sdk, review the official
   Git commit, scripts, lockfile, and dependencies without executing them. Install
   the reviewed full SHA and verify the lock.
@@ -163,6 +170,10 @@ it in the optional `randseed.gameplay.json` at the game root. See the
 [gameplay mode guide](./protocol/gameplay.md#declare-the-mode-once).
 
 ## What your game needs
+
+For a hosted browser game, use the SDK-managed Shell origin and keep Room and
+Archive requests scoped to the current game deployment. Follow the
+[managed Shell integration example](protocol/game-integration/SKILL.md#use-the-managed-shell-origin).
 
 <a id="where-to-find-the-concrete-interfaces"></a>
 

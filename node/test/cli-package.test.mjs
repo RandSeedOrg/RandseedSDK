@@ -79,6 +79,7 @@ test("the extracted CLI has separate public metadata and source provenance", t =
   for (const path of [BIN, "node/bin/room-check.mjs", "node/bin/quality-cargo.mjs", "node/dist/validators.js",
     "node/bin/deploy-room-membership.mjs", "node/bin/deploy-room-modules.mjs",
     "node/bin/report-findings.mjs", "node/bin/report-guidance.mjs",
+    "node/bin/quality-shell-bindings.mjs", "node/bin/quality-shell-origin.mjs", "node/bin/quality-play-base.mjs",
     "node/dist/contract-validation.js", "README.md", "LICENSE"]) {
     assert.ok(paths.includes(path), path);
   }
@@ -119,6 +120,9 @@ test("the extracted binary runs outside the SDK checkout and loads compiled vali
   assert.match(run(game, cli, ["preflight", "--help"]).stdout, /Usage: randseed preflight/);
   const actual = JSON.parse(run(game, cli, ["preflight", "--read-only", "--json"]).stdout);
   assert.ok(actual.checks.some(check => check.status === "PASS" && check.code === "CONFIG_VALID"));
+  saveGame(game, "src/main.mjs", 'import { RuntimeClient } from "@randseed/game-sdk";\nnew RuntimeClient({ hostOrigin: customHost });');
+  const rejected = JSON.parse(run(game, cli, ["preflight", "--read-only", "--json"], 1).stdout);
+  assert.ok(rejected.checks.some(check => check.status === "FAIL" && check.code === "SOURCE_SHELL_ORIGIN_OVERRIDE"));
   const checker = run(game, process.execPath, [join(root, "node/bin/room-check.mjs")], 1);
   assert.match(checker.stderr, /usage: randseed-room/);
 });

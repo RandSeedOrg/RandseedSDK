@@ -53,9 +53,16 @@
 > candidate. Run npm install --save-exact @randseed/game-sdk@latest
 > only after verifying latest with the target host. Keep the verified
 > compatible version if latest is unsuitable and record the resolved lock.
-> Check the configured Game ID and trusted host origin, remove direct parent-window
-> access, and verify RuntimeClient.connect() in authorized Preview. Before
-> enabling an opted-in Shell feature, verify that the host advertises any
+> Check the platform-provided Game ID. For hosted games, let the SDK resolve
+> the authenticated Shell origin. Omit `RuntimeClientOptions.hostOrigin` and
+> use `new AgentGameBridge(gameId, undefined, adapter)` if Agent is enabled.
+> Do not infer the Shell origin or read private host metadata. Starting with
+> `@randseed/game-sdk` 0.19.0, the constructors reject non-`undefined` origin values.
+> Keep Room and Archive `baseUrl` at the default `./` to preserve the current
+> Play deployment path.
+> Remove direct parent-window access and verify `RuntimeClient.connect()` in
+> authorized Preview. Before enabling an opted-in Shell feature, verify that
+> the host advertises any
 > required capability. Read the list with RuntimeClient.getCapabilities().
 > Keep dependent controls unavailable if the capability is missing or
 > unverified, or if a request returns CAPABILITY_UNAVAILABLE.
@@ -238,6 +245,18 @@ check in the [game data integration guide](./game-data-integration.md#required-p
 <a id="2-audit-the-browser-game-sdk-when-applicable"></a>
 
 ### 2. Verify the browser Game SDK (when applicable)
+
+Follow the [managed Shell origin example](./game-integration/SKILL.md#use-the-managed-shell-origin).
+In hosted game code, omit `RuntimeClientOptions.hostOrigin` and pass
+`undefined` as the second argument to `AgentGameBridge`. Let the SDK resolve
+the Shell origin. When upgrading to `@randseed/game-sdk` 0.19.0, remove every
+non-`undefined` override before building. Keep Room and Archive on the
+current Play game deployment using the default `./` unless an explicit
+same-origin game base is needed.
+Verify these browser paths in the authorized Sandbox or Preview deployment.
+For single-player Agent controls, test in signed-in authorized Preview and
+verify Agent registration, observation and action independently of the Runtime
+handshake and its advertised capabilities.
 
 - **Static games:** Do not require an SDK when the game does not use RandSeed
   Shell capabilities. Verify only the capabilities the game actually uses.

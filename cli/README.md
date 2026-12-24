@@ -17,9 +17,9 @@ environment with no production credentials. Game code can access the
 environment outside the temporary directory. If a prerequisite prevents the
 full run, report the affected checks as `UNVERIFIED` and identify the blocker.
 
-The v19 workflow profile checks browser membership transport for full-stack
-Open Room, including implicit Open. The recognized v18 profile can run the
-common build, scan and package checks, leaving deployment compatibility
+The v19 workflow profile checks browser membership transport for
+full-stack Open Room, including implicit Open. The recognized v18 profile can
+run the common build, scan and package checks, leaving deployment compatibility
 `UNVERIFIED`. Missing or unsupported workflow evidence stays `UNVERIFIED`.
 Verify the actual workflow and host. See the [allocation and browser build guide](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/README.md#choose-a-room-allocation-policy).
 
@@ -40,6 +40,13 @@ source conflict fails. Missing evidence stays unverified. Without a
 declaration, missing, wrong or unresolved options remain unverified for a
 recognized official `RoomClient`. Address the reported source fix and rerun
 on trusted committed code.
+
+Hosted browser games use SDK-managed Shell origin resolution and keep Room
+and Archive requests under the current Play deployment path. Preflight
+reports confirmed source violations as `FAIL` and unresolved source as
+`UNVERIFIED`.
+Apply the reported fix and verify the deployed browser separately.
+See the [hosted origin checks](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/README.md#verify-hosted-browser-origins).
 
 Verify your CLI supports the optional `randseed.gameplay.json`. Use the
 [gameplay mode guide](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/gameplay.md)
