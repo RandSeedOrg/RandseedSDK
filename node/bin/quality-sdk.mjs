@@ -14,6 +14,14 @@ const MAX_SPEC_BYTES = 512;
 const GIT_SOURCE = /^(?:github:|(?:git\+)?https:\/\/github\.com\/|git\+ssh:\/\/git@github\.com\/)RandSeedOrg\/RandseedSDK(?:\.git)?(?:#([^#]+))?$/i;
 const GIT_SHA = /^[0-9a-f]{40}$/i;
 const RELEASE = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-([\da-z-]+(?:\.[\da-z-]+)*))?(?:\+[\da-z-]+(?:\.[\da-z-]+)*)?$/i;
+const LEGACY_SERVER = "SERVER_SDK_NPM_DEPRECATED";
+const SERVER_LOCK_KEY = `node_modules/${SERVER_SDK}`;
+const SERVER_GIT_URL = "git+https://github.com/RandSeedOrg/RandseedSDK.git";
+const SERVER_GUIDE = "https://github.com/RandSeedOrg/RandseedSDK/blob/main/node/README.md#install-from-github";
+const NPM_DIST_TAG = /^[a-z0-9_][a-z0-9_.~-]*$/i;
+const NPM_RANGE_TERM = /^(?:[<>]=?|[~^=])?v?(?:[0-9]+|x|\*)(?:\.(?:[0-9]+|x|\*)){0,2}(?:-[\da-z.-]+)?(?:\+[\da-z.-]+)?$/i;
+const OWN_NPM_ALIAS = /^npm:@randseed\/server-sdk(?:@(.*))?$/i;
+const SERVER_TARBALL = /^\/@randseed\/server-sdk\/-\/server-sdk-[\da-z.+-]+\.tgz$/i;
 const REFRESH = "In a clean copy, match CI's Node.js and npm versions, run npm install --package-lock-only --ignore-scripts, review the changes, and verify with npm ci. Commit both files.";
 
 function object(value) {
@@ -110,12 +118,81 @@ function equivalent(name, declared, locked) {
   return ref !== undefined && ref === gitRef(locked);
 }
 
-function inspectDrift(manifest, lock, report) {
+function registryTerm(value) {
+  const terms = value.trim().replace(/([<>]=?|[~^=])\s+/g, "$1").split(/\s+/);
+  if (terms.length === 3 && terms[1] === "-") {
+    return [terms[0], terms[2]].every(term => NPM_RANGE_TERM.test(term));
+  }
+  return terms.every(term => NPM_RANGE_TERM.test(term));
+}
+
+function registrySelector(value) {
+  if (value === "") return true;
+  if (NPM_DIST_TAG.test(value) && !/\.(?:tgz|tar(?:\.gz)?)$/i.test(value)) return true;
+  return value.split(/\s*\|\|\s*/).every(registryTerm);
+}
+
+function officialServerTarball(value) {
+  if (typeof value !== "string" || value.length > MAX_SPEC_BYTES || !/^https?:\/\//i.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.hostname === "registry.npmjs.org" && !url.port
+      && SERVER_TARBALL.test(decodeURIComponent(url.pathname));
+  } catch {
+    return false;
+  }
+}
+
+function registryServerSpec(value, otherArchive) {
+  if (typeof value !== "string" || value !== value.trim() || value.length > MAX_SPEC_BYTES) return false;
+  if (officialServerTarball(value)) return true;
+  if (otherArchive) return false;
+  const alias = OWN_NPM_ALIAS.exec(value);
+  return registrySelector(alias ? alias[1] ?? "" : value);
+}
+
+function legacyServerSites(manifest, lock) {
+  const sites = new Map();
+  if (!manifest) return sites;
+  const entry = lock?.data.packages[SERVER_LOCK_KEY];
+  if (entry?.link === true) return sites;
+  const legacyLock = officialServerTarball(entry?.resolved) ? {
+    document: lock, file: LOCKFILE, field: `packages["${SERVER_LOCK_KEY}"].resolved`, key: SERVER_LOCK_KEY,
+    reason: "The npm lockfile still resolves the direct Node Server SDK to its retired npm registry distribution.",
+  } : null;
+  for (const section of SECTIONS) {
+    const value = specs(manifest, section)[SERVER_SDK];
+    const locked = lock && specs({ data: lock.data.packages[""] }, section)[SERVER_SDK];
+    const otherArchive = !legacyLock && value === locked && /^https?:\/\//i.test(entry?.resolved ?? "");
+    if (registryServerSpec(value, otherArchive)) {
+      sites.set(section, {
+        document: manifest, file: MANIFEST, field: `${section}.${SERVER_SDK}`, key: SERVER_SDK,
+        reason: "This direct Node Server SDK dependency selects its retired npm registry distribution.",
+      });
+    } else if (legacyLock && gitRef(value) !== undefined) sites.set(section, legacyLock);
+  }
+  return sites;
+}
+
+function emitLegacyServerSites(report, sites) {
+  const action = `Use ${SERVER_GIT_URL}#<reviewed-full-sha> with the existing @randseed/server-sdk import. Review the exact commit, dependencies and install scripts first. Follow ${SERVER_GUIDE}. Update package.json and package-lock.json as needed and confirm the lock resolves the reviewed Git commit. Verify with npm ci and rerun full preflight on trusted committed HEAD.`;
+  for (const { document, file, field, key, reason } of new Set(sites.values())) {
+    const line = lineFor(document, key);
+    const location = { file, field, ...(line && { line }) };
+    report.checks.push({
+      stage: "config", status: "FAIL", code: LEGACY_SERVER, ...location,
+      message: `${file}${line ? `:${line}` : ""} ${reason}`,
+    });
+    report.fixes.push({ kind: "error", code: LEGACY_SERVER, ...location, reason, action });
+  }
+}
+
+function inspectDrift(manifest, lock, report, legacy) {
   for (const section of SECTIONS) {
     const declared = specs(manifest, section);
     const locked = specs({ data: lock.data.packages[""] }, section);
     const keys = new Set([...Object.keys(declared), ...Object.keys(locked)]);
-    if ([...keys].some(name => !equivalent(name, declared[name], locked[name]))) {
+    if ([...keys].some(name => !(name === SERVER_SDK && legacy.has(section)) && !equivalent(name, declared[name], locked[name]))) {
       warn(report, manifest, MANIFEST, section, section, "NPM_ROOT_LOCK_DRIFT",
         "Direct dependency declarations differ from the root record in package-lock.json.", REFRESH);
     }
@@ -153,13 +230,13 @@ function inspectPin(manifest, lock, section, name, report) {
   return "FAIL";
 }
 
-function inspectPins(manifest, lock, report) {
+function inspectPins(manifest, lock, report, legacy) {
   const outcomes = [];
   if (!manifest) return outcomes;
   for (const section of SECTIONS) {
     const declarations = specs(manifest, section);
     for (const name of SDK_NAMES.filter(name => Object.hasOwn(declarations, name))) {
-      outcomes.push(inspectPin(manifest, lock, section, name, report));
+      if (name !== SERVER_SDK || !legacy.has(section)) outcomes.push(inspectPin(manifest, lock, section, name, report));
     }
   }
   return outcomes;
@@ -175,13 +252,17 @@ function npmLock(root, plan) {
 export function inspectSdk(root, plan, quality, report) {
   const manifest = readDocument(root, MANIFEST);
   const lock = npmLock(root, plan);
-  if (manifest && lock) inspectDrift(manifest, lock, report);
-  const outcomes = inspectPins(manifest, lock, report);
+  const legacy = legacyServerSites(manifest, lock);
+  emitLegacyServerSites(report, legacy);
+  if (manifest && lock) inspectDrift(manifest, lock, report, legacy);
+  const outcomes = inspectPins(manifest, lock, report, legacy);
   const cargoOutcome = inspectCargo(root, readText, report);
   if (cargoOutcome) outcomes.push(cargoOutcome);
   if (!quality?.capabilities.includes("sdk")) return;
   if (outcomes.includes("FAIL")) {
     qualityCheck(report, "sdk", "FAIL", "SDK_PIN_MISMATCH", "Resolve the reported SDK declaration or lockfile findings.");
+  } else if (legacy.size && !outcomes.includes("UNVERIFIED")) {
+    return;
   } else if (outcomes.length && outcomes.every(status => status === "PASS")) {
     qualityCheck(report, "sdk", "PASS", "SDK_PINS_MATCH", "Declared SDK sources match exact versions or commits in the supported lockfiles. Confirm compatibility separately.");
   } else {
