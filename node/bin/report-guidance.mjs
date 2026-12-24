@@ -6,6 +6,12 @@ const PREFLIGHT = "randseed preflight --json";
 const SCENARIOS = new Set(["cold-start", "multi-room", "slow-io", "clock", "assets", "version-build"]);
 const GAME_ASSERTIONS = "Exercise the game's actual code with synthetic inputs, local doubles for external services, and counted assertions.";
 const COMMITTED_RUN = "Run full preflight from a trusted game checkout on committed HEAD.";
+const ORIGIN_ACCEPTANCE = new Map([
+  ...["SOURCE_SHELL_ORIGIN_OVERRIDE", "SOURCE_SHELL_ORIGIN_UNVERIFIED"].map(code => [code,
+    "In authorized Preview, verify the applicable Shell handshake, the readiness signal after the first playable screen in game mode, and the signed-in Agent capability probe when enabled."]),
+  ...["SOURCE_PLAY_BASE_URL_MISMATCH", "SOURCE_PLAY_BASE_URL_UNVERIFIED"].map(code => [code,
+    "In authorized Preview, the affected Room or Archive request uses the game document origin and retains its deployed game path."]),
+]);
 
 const writeRead = {
   repairSteps: [
@@ -205,7 +211,7 @@ export function guidanceFor(finding, report) {
   }
   return guidance({
     repairSteps: actions.length ? actions : ["Review the reported finding and obtain evidence for the affected check."],
-    acceptanceCriteria: ["Verify the reported condition against the affected artifact, configuration, or game behavior."],
+    acceptanceCriteria: [ORIGIN_ACCEPTANCE.get(code) ?? "Verify the reported condition against the affected artifact, configuration, or game behavior."],
     ...(actions.length && { command: PREFLIGHT }),
   });
 }

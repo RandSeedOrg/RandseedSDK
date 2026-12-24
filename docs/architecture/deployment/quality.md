@@ -346,3 +346,46 @@ snapshot without executing that game. Compared with the previous report,
 the same snapshot added four action reviews, one settlement review and
 one history review. These are source observations. A real host, specific
 match, private Archive delivery and publication remain unverified.
+
+## Managed Shell origin in hosted game source
+
+This work starts from RandseedSDK main `3490ca0` without imports. The
+browser package in Gamecreator owns runtime compatibility. Its document
+channel supplies the Player Shell origin. The Shell and the Play iframe
+have different origins. The hosted preflight rule applies to authored
+browser integrations even when an override would match today. It does
+not change SDK connection semantics, host permissions, the wire protocol,
+server contracts or game state.
+
+| Source evidence | Outcome | Author action |
+| --- | --- | --- |
+| Non-default Shell override or direct access to the private channel origin | `SOURCE_SHELL_ORIGIN_OVERRIDE` fails | Omit the Runtime option. Keep the Agent second argument as `undefined`. |
+| Unresolved SDK options that may override the Shell | `SOURCE_SHELL_ORIGIN_UNVERIFIED` | Check the effective options and simplify the construction. |
+| Room or Archive base pointing to a known foreign origin | `SOURCE_PLAY_BASE_URL_MISMATCH` fails | Use the game document's relative root. |
+| Ambiguous Play base | `SOURCE_PLAY_BASE_URL_UNVERIFIED` | Verify the same origin and preserve any protected game path. |
+
+Use the existing bounded source snapshot, report indexes and exit codes.
+An unresolved source is not evidence of a runtime failure. A clean source
+scan cannot establish the deployed Shell handshake, first playable frame,
+Agent capability probe or session renewal. Verify those separately in
+authorized Preview. No new quality file or release automation is required.
+
+- [x] **B-CLI** — Verify the first failing and default fixtures, then check
+  official imports and aliases, variable and indirect options, undefined
+  defaults, Play roots and unrelated code. Package the source modules.
+- [x] **C-DOCS** — Update guidance reached by the existing copyable prompt,
+  preserve the prompt text, and cover the public CLI's text and JSON output
+  with positive and negative committed fixtures.
+- **B-CLI integration gate** — Run `npm test`, compare exact base and candidate
+  archives with `scripts/check-cli-version.mjs`, and exercise the packed CLI in
+  both inspection and build mode. Report the paired browser SDK revision.
+
+The CLI inspects hosted source independently of deployment. It does not
+authorize a release or run inside the existing deployment workflow.
+
+Focused verification covered 54 cases on Node 24, including the linked
+guides and committed v19 examples. The main prompt blocks stayed unchanged.
+The paired Browser SDK work starts from Gamecreator dev `511f8940` and
+targets version 0.19.0. Record the final candidate SHAs, registry check
+and archive comparison in the PR before handoff. Release and hosted
+acceptance require separate evidence.

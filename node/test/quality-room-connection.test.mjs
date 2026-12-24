@@ -12,6 +12,7 @@ const CODE = "SOURCE_ROOM_OBSERVATION_REVIEW";
 const REQUIRED = "ROOM_OBSERVATION_TARGET_UNVERIFIED";
 const MISMATCH = "ROOM_OBSERVATION_TARGET_MISMATCH";
 const MATCH = "ROOM_OBSERVATION_TARGET_MATCH";
+const PLAY_UNKNOWN = "SOURCE_PLAY_BASE_URL_UNVERIFIED";
 const FILE = "src/room.ts";
 const SDK = 'import { RoomClient } from "@randseed/game-sdk";';
 const CLI = fileURLToPath(new URL("../bin/randseed.mjs", import.meta.url));
@@ -173,13 +174,16 @@ function inspectTarget(t, target, source) {
 }
 
 test("reports a local match only when every recognized constructor matches the declared target", t => {
-  for (const [target, source] of [
-    [1, "new RoomClient();\nnew RoomClient({ ...{ matchOptions } });"],
-    [2, "new RoomClient({ ...opaque, observationProtocol: 2 });\nnew RoomClient({ observationProtocol: 2, ...(opts ? { diagnostics } : {}) });"],
+  for (const [target, source, unknownLines] of [
+    [1, "new RoomClient();\nnew RoomClient({ ...{ matchOptions } });", []],
+    [2, "new RoomClient({ ...opaque, observationProtocol: 2 });\nnew RoomClient({ observationProtocol: 2, ...(opts ? { diagnostics } : {}) });", [2, 3]],
   ]) {
     const { checks, fixes } = inspectTarget(t, target, source);
-    assert.deepEqual(checks.map(({ stage, status, code }) => [stage, status, code]), [["config", "PASS", MATCH]]);
-    assert.match(checks[0].message, /Verify the target host and served bundle separately/);
+    const [observation, ...bases] = checks;
+    assert.deepEqual([observation.stage, observation.status, observation.code], ["config", "PASS", MATCH]);
+    assert.deepEqual(bases.map(({ code, status, file, line, field }) => [code, status, file, line, field]),
+      unknownLines.map(line => [PLAY_UNKNOWN, "UNVERIFIED", FILE, line, "baseUrl"]));
+    assert.match(observation.message, /Verify the target host and served bundle separately/);
     assert.ok(!fixes.some(fix => fix.code === CODE));
     assert.ok(fixes.some(fix => fix.code === "SOURCE_ROOM_PROFILE_REVIEW"));
   }
@@ -203,15 +207,18 @@ test("does not accept numeric 1 as legacy omission and does not infer the host",
 });
 
 test("leaves indirect, opaque or incomplete source evidence unverified for a declared target", t => {
-  for (const [target, source] of [
-    [1, "export const client = createClient();"],
-    [2, "new RoomClient({ observationProtocol: 2, ...opaque });"],
-    [1, "new RoomClient({ __proto__: options });"],
-    [1, String.raw`new RoomClient({ observationProtoco\u006c: 2 });`],
-    [2, "new RoomClient({ observationProtocol: option });"],
+  for (const [target, source, playUnknown] of [
+    [1, "export const client = createClient();", false],
+    [2, "new RoomClient({ observationProtocol: 2, ...opaque });", true],
+    [1, "new RoomClient({ __proto__: options });", true],
+    [1, String.raw`new RoomClient({ observationProtoco\u006c: 2 });`, false],
+    [2, "new RoomClient({ observationProtocol: option });", false],
   ]) {
     const { checks, fixes } = inspectTarget(t, target, source);
-    assert.deepEqual(checks.map(({ stage, status, code }) => [stage, status, code]), [["config", "UNVERIFIED", REQUIRED]]);
+    const [observation, ...bases] = checks;
+    assert.deepEqual([observation.stage, observation.status, observation.code], ["config", "UNVERIFIED", REQUIRED]);
+    assert.deepEqual(bases.map(({ code, status, file, line, field }) => [code, status, file, line, field]),
+      playUnknown ? [[PLAY_UNKNOWN, "UNVERIFIED", FILE, 2, "baseUrl"]] : []);
     assert.equal(fixes[0].code, CODE);
     assert.equal(fixes[0].file, source.includes("new RoomClient") ? FILE : "randseed.quality.json");
   }

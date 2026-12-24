@@ -30,11 +30,11 @@ Node major.
 
 ## Check the deployment workflow profile
 
-The v19 profile uses the current full-stack Open Room rules. The recognized
-v18 profile uses legacy allocation and lower browser artifact size and count
+The v19 profile supports full-stack Open Room. The recognized v18 profile uses legacy
+allocation and lower browser artifact size and count
 limits. Common build, final browser and package checks can still run under
 v18, with deployment compatibility `UNVERIFIED`. Local preflight also scans
-`.cjs` and keeps the 16 MiB per-file scan ceiling for both profiles.
+`.cjs` and keeps the 16 MiB per-file scan ceiling for these profiles.
 
 Missing, unsupported or conflicting workflow evidence stays `UNVERIFIED`.
 Use the current template from Creator when you need the newer rules and
@@ -199,6 +199,17 @@ game-bound scenario, commit, and rerun the same preflight.
   and a fresh authoritative read verifies current state. Discard responses
   older than the known revision. Cover this in
   [`cold-start`](#verify-wallet-recovery-against-game-code).
+
+### Verify hosted browser origins
+
+- `SOURCE_SHELL_ORIGIN_OVERRIDE` fails confirmed game-owned Shell origin overrides. Use the [managed Shell setup](../game-integration/SKILL.md#use-the-managed-shell-origin).
+- `SOURCE_PLAY_BASE_URL_MISMATCH` fails a confirmed foreign Room or Archive origin. Use the default `./` or a same-origin base that preserves the game deployment path.
+- `SOURCE_SHELL_ORIGIN_UNVERIFIED` and `SOURCE_PLAY_BASE_URL_UNVERIFIED` identify source expressions that need review before the origin behavior can be verified.
+
+The CLI reports source findings separately from target-host evidence.
+
+Apply the fix at the reported source location and rerun preflight. Separately
+verify the Shell connection and Play requests in the authorized deployment.
 
 ### Verify Room actions, result participants, and history
 

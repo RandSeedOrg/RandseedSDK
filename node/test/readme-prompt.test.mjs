@@ -357,6 +357,35 @@ test("the browser interface inventory requires verifying Shell capabilities for 
   assert.match(inventory, /^\| `RuntimeClient\.getCapabilities\(\)` \| \*\*Recommended\*\*/m);
 });
 
+test("linked hosted game guidance uses managed Shell resolution and retains the Play deployment path", () => {
+  const read = (path) => readFileSync(new URL(path, repository), "utf8");
+  const skill = read("protocol/game-integration/SKILL.md");
+  const selfCheck = read("protocol/sdk-integration-self-check-prompt.md");
+  const quality = read("protocol/quality/README.md");
+  assert.match(read("README.md"), /game-integration\/SKILL\.md#use-the-managed-shell-origin/);
+  assert.match(skill, /omit `RuntimeClientOptions\.hostOrigin` and pass `undefined`/);
+  assert.match(skill, /0\.19\.0, TypeScript and the constructors reject every\s+non-`undefined` Shell origin argument/);
+  const example = skill.match(/^```js\n([\s\S]*?)^```$/m)?.[1];
+  assert.ok(example, "Missing the managed Shell example");
+  assert.deepEqual(example.trim().split("\n").filter(line => !line.startsWith("//")), [
+    'const runtime = new RuntimeClient({ readinessMode: "game" });',
+    "await runtime.connect();",
+    "const bridge = new AgentGameBridge(gameId, undefined, adapter);",
+    "bridge.start();",
+    "runtime.markReady();",
+  ]);
+  assert.match(skill, /`bridge\.stop\(\)` and `runtime\.disconnect\(\)` during teardown/);
+  assert.match(skill, /Room and Archive `baseUrl` at the default `\.\/`/);
+  assert.match(selfCheck, /managed Shell origin example[^\n]*#use-the-managed-shell-origin/);
+  assert.match(selfCheck, /Verify these browser paths in the authorized Sandbox or Preview deployment/);
+  assert.match(selfCheck, /test in signed-in authorized Preview/);
+  assert.match(read("cli/README.md"), /quality\/README\.md#verify-hosted-browser-origins/);
+  assert.match(quality, /SOURCE_SHELL_ORIGIN_OVERRIDE` fails/);
+  assert.match(quality, /SOURCE_PLAY_BASE_URL_MISMATCH` fails/);
+  assert.match(quality, /SOURCE_SHELL_ORIGIN_UNVERIFIED` and `SOURCE_PLAY_BASE_URL_UNVERIFIED`/);
+  assert.match(quality, /The CLI reports source findings separately from target-host evidence/);
+});
+
 test("the browser integration guide covers capability gating and failed requests", () => {
   const guide = readFileSync(new URL("protocol/sdk-integration-self-check-prompt.md", repository), "utf8");
   const browser = guide.split("### 2. Verify the browser Game SDK")[1].split("### 3.")[0].replace(/\s+/g, " ");

@@ -31,8 +31,7 @@ unavailable evidence `UNVERIFIED`.
 Follow the [browser upgrade guide](../../README.md#upgrade-the-browser-sdk-for-the-player-shell).
 Before pinning a browser SDK that uses the document channel, confirm the
 compatible version is published and the target Play Worker and Player Shell
-support it. Remove direct parent-window access. Use the platform Game ID and
-exact trusted host origin for configuration. Enable Runtime Shell features
+support it. Remove direct parent-window access. Enable Runtime Shell features
 after `RuntimeClient.connect()` succeeds and the required capabilities are
 present. Report `HOST_UNAVAILABLE` as a live connection failure and keep mocks
 behind an explicit local preview mode.
@@ -43,6 +42,35 @@ the advertised `room.refreshSession` capability. Use the release workflow's
 browser artifact scan on the production build, including dependencies and lazy
 chunks. Report build, scan, local Room and authorized Preview evidence
 separately. Source or local success leaves target-host support `UNVERIFIED`.
+
+## Use the managed Shell origin
+
+In hosted games, omit `RuntimeClientOptions.hostOrigin` and pass `undefined`
+as the second argument to `AgentGameBridge`. Let the SDK resolve the Shell
+origin through its managed channel. Keep origin lookup and environment
+mapping out of game code, including private channel access, application
+environment variables, and custom referrer parsing.
+
+With `@randseed/game-sdk` 0.19.0, TypeScript and the constructors reject every
+non-`undefined` Shell origin argument, including one that matches the Shell.
+Existing deployed bundles continue using the SDK version they were built with.
+
+For a game that controls readiness and uses the single-player Agent bridge,
+use the platform Game ID and the game's synchronous Agent adapter.
+
+```js
+const runtime = new RuntimeClient({ readinessMode: "game" });
+await runtime.connect();
+const bridge = new AgentGameBridge(gameId, undefined, adapter);
+bridge.start();
+// Once the first playable screen can accept input:
+runtime.markReady();
+```
+
+Call `bridge.stop()` and `runtime.disconnect()` during teardown. Keep the
+Room and Archive `baseUrl` at the default `./` where possible so Play requests
+retain the current game's Sandbox or Preview path. Any explicit base must stay
+on the same Play origin and preserve that game deployment path.
 
 ## Run the SDK adoption scan
 

@@ -164,6 +164,10 @@ it in the optional `randseed.gameplay.json` at the game root. See the
 
 ## What your game needs
 
+For a hosted browser game, use the SDK-managed Shell origin and keep Room and
+Archive requests scoped to the current game deployment. Follow the
+[managed Shell integration example](protocol/game-integration/SKILL.md#use-the-managed-shell-origin).
+
 <a id="where-to-find-the-concrete-interfaces"></a>
 
 Assign priority based on what **your game** promises, not on whether the SDK exposes a feature.

@@ -3,6 +3,8 @@ import { join, posix } from "node:path";
 import { callableBody, matchingEnd, scanRoom } from "./quality-room-source.mjs";
 import { createLinks } from "./quality-source-links.mjs";
 import { roomProfileReview, sdkConstructions } from "./quality-profile-source.mjs";
+import { recordOriginFindings, shellOriginReview } from "./quality-shell-origin.mjs";
+import { playBaseReview } from "./quality-play-base.mjs";
 import { roomObservationReview } from "./quality-room-connection.mjs";
 import { roomLifecycleReview } from "./quality-room-lifecycle.mjs";
 import { reviewRoomSource } from "./quality-review-source.mjs";
@@ -474,8 +476,8 @@ function coverageCandidates(inspect, snapshots, context) {
   }).sort((left, right) => Number(left.advisory) - Number(right.advisory)).slice(0, MAX_COVERAGE_PER_KIND);
 }
 
-function reserveCoverageSlot(report, fixes) {
-  if (fixes.length < MAX_FINDINGS) return true;
+function reserveCoverageSlot(report, fixes, limit) {
+  if (fixes.length < limit) return true;
   const required = report.checks?.find(check => check.code === GUARDED_ACTION_GATE);
   const advisory = fixes.findLastIndex(fix => fix.code === GUARDED_ACTION_REVIEW
     && (fix.file !== required?.file || fix.line !== required?.line));
@@ -495,7 +497,7 @@ function recordRoomCoverage(report, fixes, { advisory, ...item }) {
   });
 }
 
-function inspectRoomCoverage(snapshots, context, report, fixes) {
+function inspectRoomCoverage(snapshots, context, report, fixes, limit) {
   const batches = [actionCoverage, resultCoverage, historyCoverage, dataRecoveryCoverage, scenarioEvidenceCoverage]
     .map(inspect => coverageCandidates(inspect, snapshots, context));
   // Alternate among the categories so a single producer cannot use the available slots.
@@ -503,7 +505,7 @@ function inspectRoomCoverage(snapshots, context, report, fixes) {
     for (const batch of batches) {
       const item = batch[index];
       if (!item) continue;
-      if (!reserveCoverageSlot(report, fixes)) return;
+      if (!reserveCoverageSlot(report, fixes, limit)) return;
       recordRoomCoverage(report, fixes, item);
     }
   }
@@ -521,14 +523,17 @@ export function inspectSource(root, plan, report, targetObservationProtocol, { g
   }
   const follow = createLinks(snapshots);
   const fixes = [];
+  const origins = [...shellOriginReview(snapshots), ...playBaseReview(snapshots)];
+  const coverageLimit = MAX_FINDINGS - Number(origins.some(finding => finding.status === "FAIL"));
   inspectObservation(snapshots, targetObservationProtocol, report, fixes);
   if (plan?.backend) {
     inspectGuardedActionSource(snapshots, report, fixes);
     inspectWriteReadSource(snapshots, plan, report, fixes);
     const scenarioSnapshots = readScenarioSnapshots(root, quality, sourceSnapshot);
     inspectRoomCoverage(snapshots, { root, gameplay, quality, scenarioSnapshots, serverSource: file => serverSource(file, plan) },
-      report, fixes);
+      report, fixes, coverageLimit);
   }
+  recordOriginFindings(report, fixes, origins, lineAt, MAX_FINDINGS);
   for (const { snapshot, index, code, reason, action } of roomLifecycleReview(snapshots)) {
     if (fixes.length >= MAX_FINDINGS) break;
     fixes.push({ kind: "warning", code, file: snapshot.file, line: lineAt(snapshot.source, index), reason, action });
