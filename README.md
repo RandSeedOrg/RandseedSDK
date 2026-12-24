@@ -26,6 +26,13 @@ Select only needed capabilities.
   RuntimeClient.connect() and verify capabilities before enabling controls.
   Handle refusal or unavailability. Never access parent or top windows.
   Use mocks only in explicit local preview.
+  For hosted games, let the SDK resolve the authenticated Shell origin. Omit
+  RuntimeClientOptions.hostOrigin and use
+  new AgentGameBridge(gameId, undefined, adapter) if Agent is enabled.
+  Do not infer the Shell origin or read private host metadata. Starting with
+  @randseed/game-sdk 0.19.0, the constructors reject non-undefined origin values.
+  Keep Room and Archive baseUrl at the default ./ to preserve the current Play
+  deployment path.
 - Node. Before npm installs or updates @randseed/server-sdk, review the official
   Git commit, scripts, lockfile, and dependencies without executing them. Install
   the reviewed full SHA and verify the lock.

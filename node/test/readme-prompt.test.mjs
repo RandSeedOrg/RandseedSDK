@@ -345,6 +345,15 @@ test("the prompts carry the document channel prerequisites and artifact check", 
   assert.match(prompt, /Await RuntimeClient\.connect\(\) and verify capabilities before enabling controls/);
   assert.match(prompt, /Handle refusal or unavailability\. Never access parent or top windows/);
   assert.match(prompt, /Use mocks only in explicit local preview/);
+  for (const text of [prompt, guide]) {
+    const copied = text.replaceAll("`", "");
+    assert.match(copied, /let the SDK resolve the authenticated Shell origin/i);
+    assert.match(copied, /Omit RuntimeClientOptions\.hostOrigin/);
+    assert.match(copied, /new AgentGameBridge\(gameId, undefined, adapter\).*Agent is enabled/);
+    assert.match(copied, /Do not infer the Shell origin or read private host metadata/);
+    assert.match(copied, /Starting with @randseed\/game-sdk 0\.19\.0, the constructors reject non-undefined origin values/);
+    assert.match(copied, /Room and Archive baseUrl at the default \.\/ to preserve the current Play deployment path/);
+  }
 });
 
 test("the browser interface inventory requires verifying Shell capabilities for opted-in controls", () => {

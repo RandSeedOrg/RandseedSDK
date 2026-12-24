@@ -373,9 +373,12 @@ authorized Preview. No new quality file or release automation is required.
 - [x] **B-CLI** — Verify the first failing and default fixtures, then check
   official imports and aliases, variable and indirect options, undefined
   defaults, Play roots and unrelated code. Package the source modules.
-- [x] **C-DOCS** — Update guidance reached by the existing copyable prompt,
-  preserve the prompt text, and cover the public CLI's text and JSON output
+- [x] **C-DOCS** — Update guidance reached by the existing copyable prompt
+  and cover the public CLI's text and JSON output
   with positive and negative committed fixtures.
+- **PR61-REVIEW** — Keep the managed Shell and same-deployment Play rules
+  in both copyable prompts. Verify the copied text independently of the
+  linked guides and leave detailed migration examples in those guides.
 - **B-CLI integration gate** — Run `npm test`, compare exact base and candidate
   archives with `scripts/check-cli-version.mjs`, and exercise the packed CLI in
   both inspection and build mode. Report the paired browser SDK revision.
@@ -384,7 +387,7 @@ The CLI inspects hosted source independently of deployment. It does not
 authorize a release or run inside the existing deployment workflow.
 
 Focused verification covered 54 cases on Node 24, including the linked
-guides and committed v19 examples. The main prompt blocks stayed unchanged.
+guides and committed v19 examples. The prompt review extends that coverage.
 The paired Browser SDK work starts from Gamecreator dev `511f8940` and
 targets version 0.19.0. Record the final candidate SHAs, registry check
 and archive comparison in the PR before handoff. Release and hosted
