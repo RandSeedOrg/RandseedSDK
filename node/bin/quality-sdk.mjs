@@ -23,6 +23,24 @@ const NPM_RANGE_TERM = /^(?:[<>]=?|[~^=])?v?(?:[0-9]+|x|\*)(?:\.(?:[0-9]+|x|\*))
 const OWN_NPM_ALIAS = /^npm:@randseed\/server-sdk(?:@(.*))?$/i;
 const SERVER_TARBALL = /^\/@randseed\/server-sdk\/-\/server-sdk-[\da-z.+-]+\.tgz$/i;
 const REFRESH = "In a clean copy, match CI's Node.js and npm versions, run npm install --package-lock-only --ignore-scripts, review the changes, and verify with npm ci. Commit both files.";
+const SERVER_INSTALL = 'test -n "${sdk_dir:-}" && printf "%s\\n" "${sdk_sha:-}" | grep -Eq "^[0-9a-f]{40}$" '
+  + '&& test "$(git -C "$sdk_dir" rev-parse --verify \'HEAD^{commit}\')" = "$sdk_sha" '
+  + `&& npm install --save-exact "${SERVER_GIT_URL}#$sdk_sha" --no-audit --no-fund`;
+const LEGACY_SERVER_ACTION = [
+  `Use ${SERVER_GIT_URL}#<reviewed-full-sha> and keep the @randseed/server-sdk import.`,
+  `Follow ${SERVER_GUIDE} to review the exact commit, lockfile, dependencies and install scripts. The Git install can run those scripts.`,
+  "Set sdk_dir and sdk_sha from the reviewed SDK checkout. Then run the following command from the game root.",
+  SERVER_INSTALL,
+  "Confirm package.json and package-lock.json record the reviewed Git source and the same full SHA. Verify with npm ci, commit both files, and rerun full preflight on trusted committed HEAD.",
+].join("\n");
+
+export const legacyServerGuidance = [LEGACY_SERVER, {
+  repairSteps: [LEGACY_SERVER_ACTION],
+  acceptanceCriteria: [
+    "The Node Server SDK declaration points to the official Git repository and the lock resolves the reviewed full commit.",
+    "npm ci succeeds and full preflight no longer reports SERVER_SDK_NPM_DEPRECATED.",
+  ],
+}];
 
 function object(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -175,7 +193,6 @@ function legacyServerSites(manifest, lock) {
 }
 
 function emitLegacyServerSites(report, sites) {
-  const action = `Use ${SERVER_GIT_URL}#<reviewed-full-sha> with the existing @randseed/server-sdk import. Review the exact commit, dependencies and install scripts first. Follow ${SERVER_GUIDE}. Update package.json and package-lock.json as needed and confirm the lock resolves the reviewed Git commit. Verify with npm ci and rerun full preflight on trusted committed HEAD.`;
   for (const { document, file, field, key, reason } of new Set(sites.values())) {
     const line = lineFor(document, key);
     const location = { file, field, ...(line && { line }) };
@@ -183,7 +200,7 @@ function emitLegacyServerSites(report, sites) {
       stage: "config", status: "FAIL", code: LEGACY_SERVER, ...location,
       message: `${file}${line ? `:${line}` : ""} ${reason}`,
     });
-    report.fixes.push({ kind: "error", code: LEGACY_SERVER, ...location, reason, action });
+    report.fixes.push({ kind: "error", code: LEGACY_SERVER, ...location, reason, action: LEGACY_SERVER_ACTION });
   }
 }
 
