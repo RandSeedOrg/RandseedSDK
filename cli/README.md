@@ -23,6 +23,15 @@ run the common build, scan and package checks, leaving deployment compatibility
 `UNVERIFIED`. Missing or unsupported workflow evidence stays `UNVERIFIED`.
 Verify the actual workflow and host. See the [allocation and browser build guide](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/README.md#choose-a-room-allocation-policy).
 
+Both preflight modes report `SERVER_SDK_NPM_DEPRECATED` for confirmed direct
+use of the retired npm registry distribution of `@randseed/server-sdk`.
+This fails even without a quality plan. A selected npm lockfile can also
+show that a Git declaration still resolves to the retired registry archive.
+Follow the [Git installation guide](https://github.com/RandSeedOrg/RandseedSDK/blob/main/node/README.md#install-from-github)
+to review the exact commit and install scripts before installing.
+Keep the package name and imports, verify the updated lock with `npm ci`, and
+rerun preflight on trusted committed `HEAD`.
+
 When `room` is selected in `randseed.quality.json`, the staged Node.js Room
 probe needs a trusted local runtime matching `backend.runtime`. Bare `node`
 and `nodejs` select Node.js 22. Use an explicit supported runtime for 24.

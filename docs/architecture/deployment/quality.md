@@ -23,8 +23,8 @@ selected revision again. A result applies only to its inputs and scope.
 
 | Evidence | Condition | Outcome and recovery |
 | --- | --- | --- |
-| Source hints | JS, TS or direct npm dependency risk | Advisory fix with rule code and bounded location. Review the implementation and build separately. |
-| Unconfigured game | No quality plan | N/A for local game scenarios. The existing deployment exit status stands. |
+| Source hints | JS, TS or direct npm dependency risk | Advisory unless a required source check or the retired Server SDK distribution rule applies. |
+| Unconfigured game | No quality plan | N/A for local game scenarios. Required configuration checks still run. |
 | Invalid selection | Invalid schema or unsafe test path | FAIL before starting game programs. Fix the selection. |
 | Required evidence | Missing test, skipped execution, timeout, no counted assertion or unsupported prerequisite | UNVERIFIED. Supply the evidence and rerun. |
 | Required test | Failed assertion or scenario exception | FAIL. Reproduce against the game adapter and correct the defect. |
@@ -392,3 +392,28 @@ The paired Browser SDK work starts from Gamecreator dev `511f8940` and
 targets version 0.19.0. Record the final candidate SHAs, registry check
 and archive comparison in the PR before handoff. Release and hosted
 acceptance require separate evidence.
+
+## Retired npm distribution of the Node Server SDK
+
+Baseline `29f5b7e4`. Both published registry versions of `@randseed/server-sdk`
+are deprecated. The package name is still used for the supported
+[Git installation](../../../node/README.md#install-from-github). CLI 0.2.4
+reported an advisory on a direct registry dependency without an SDK plan.
+Both inspection and full preflight must reject confirmed direct registry
+use before dependency installation, including games with no quality plan.
+
+Reuse the existing manifest reader, optional lock evidence and report
+links. Emit `SERVER_SDK_NPM_DEPRECATED` once per affected declaration,
+with a package location and a migration to a reviewed full Git commit.
+Do not infer a registry install from the import name, a transitive package,
+a workspace link or an unrelated source. Preserve the existing SDK pin
+checks for other dependencies. The CLI reads local evidence only and
+does not rewrite the game, fetch a dependency or contact npm for this check.
+The Server SDK API, browser SDK, wire protocol and deployment remain unchanged.
+
+| Task | Scope and acceptance |
+| --- | --- |
+| SERVER-NPM-1 | Reproduce the earlier unconfigured case. Check manifest and lock evidence, independent errors, and supported Git forms. |
+| SERVER-NPM-2 | Verify a single blocking finding, guided repair and exit 1 from the real CLI. Check that unrelated projects retain their previous behavior. |
+| SERVER-NPM-3 | Keep the help, copyable prompt, interface inventory and guides consistent with the required check. |
+| SERVER-NPM-4 | Verify the clean package against the base, the published version list and isolated positive and negative fixtures in both scopes. Record exact evidence in the PR. |

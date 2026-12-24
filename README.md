@@ -35,7 +35,9 @@ Select only needed capabilities.
   deployment path.
 - Node. Before npm installs or updates @randseed/server-sdk, review the official
   Git commit, scripts, lockfile, and dependencies without executing them. Install
-  the reviewed full SHA and verify the lock.
+  the reviewed full SHA and verify the lock. Migrate retired npm registry
+  Server SDK dependencies to the official Git repository. Preflight fails
+  confirmed direct use of the retired registry distribution even without a quality plan.
 - Rust. Verify the official SDK source and revision in Cargo.lock, then run
   cargo build --locked.
 - Full-stack Room allocation. Where the deployment workflow supports

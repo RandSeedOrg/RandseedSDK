@@ -147,3 +147,10 @@ test("other invalid configuration cannot suppress the independent legacy check",
   const browser = report.findings.find(item => item.code === "SDK_PIN_MISMATCH");
   assert.deepEqual(browser.fixIndexes.map(index => report.fixes[index].field), ["dependencies.@randseed/game-sdk"]);
 });
+
+test("CLI help states the direct registry gate and links the migration guide", t => {
+  const game = fixture(t);
+  const help = game.preflight(0, "--help");
+  assert.match(help, /retired @randseed\/server-sdk registry\s+distribution before dependency installation, even without a quality plan/);
+  assert.match(help, /RandseedSDK\/blob\/main\/node\/README\.md#install-from-github/);
+});
