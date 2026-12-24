@@ -285,3 +285,25 @@ rejected `window.parent` in a generated chunk with `BROWSER_SHELL_ESCAPE`.
 Both runs exited 1 and skipped dependent stages. This supersedes the
 earlier packaging-only result for that integration. Browser SDK
 compatibility, actual Room startup and deployment require separate work.
+
+## Data-dependent Room recovery and scenario evidence
+
+The [quality plan](./quality.md)
+extends both CLI modes with bounded JS and TS source inspection. For the
+storage path, trace an official Game Data read through a callback deadline
+and into a dependent action's recovery path. A linked gap produces
+`UNVERIFIED`. A timeout pattern with less context produces advice.
+
+For selected cold-start, slow-io, and multi-room scenarios, inspect local
+imports under `test/randseed`. Source evidence can identify a missing receipt
+defaulted to a terminal outcome, a legacy Guard fallback for a declared
+action, a forced retry, or a driver supplying its own client options and
+send counts. A passing counted assertion remains reported as a local scenario
+result. The linked evidence gap keeps the overall report `UNVERIFIED`.
+
+Use the [recovery guide](../../../protocol/quality/README.md#verify-late-game-data-recovery)
+for repair and acceptance. A trusted fixture advances normal events while a
+successful read outlives its local wait budget. It observes retries, current
+scope and revision, unrelated work, the Guard, and an authoritative receipt
+for the freshly dispatched action. Deployments and target-host storage
+behavior require independent evidence.

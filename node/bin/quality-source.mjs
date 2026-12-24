@@ -10,8 +10,11 @@ import { createGuardSetReview } from "./quality-guarded-source.mjs";
 import { writeReadFinding } from "./quality-write-gate.mjs";
 
 import { actionCoverage } from "./quality-action-coverage.mjs";
+import { dataRecoveryCoverage } from "./quality-data-recovery.mjs";
 import { historyCoverage } from "./quality-history-source.mjs";
 import { resultCoverage } from "./quality-result-source.mjs";
+import { readScenarioSnapshots } from "./quality-scenario-files.mjs";
+import { scenarioEvidenceCoverage } from "./quality-scenario-source.mjs";
 
 const MAX_ENTRIES = 4_000;
 const MAX_DEPTH = 12;
@@ -461,14 +464,14 @@ function inspectWriteReadSource(snapshots, plan, report, fixes) {
 
 function coverageCandidates(inspect, snapshots, context) {
   const seen = new Set();
-  return inspect(snapshots, context).flatMap(({ snapshot, index, code, reason, action, field }) => {
+  return inspect(snapshots, context).flatMap(({ snapshot, index, code, reason, action, field, advisory = false }) => {
     const file = snapshot.file;
     const line = lineAt(snapshot.source, index);
     const key = JSON.stringify([code, file, line, field]);
     if (seen.has(key)) return [];
     seen.add(key);
-    return [{ code, file, line, reason, action, ...(field && { field }) }];
-  }).slice(0, MAX_COVERAGE_PER_KIND);
+    return [{ code, file, line, reason, action, advisory, ...(field && { field }) }];
+  }).sort((left, right) => Number(left.advisory) - Number(right.advisory)).slice(0, MAX_COVERAGE_PER_KIND);
 }
 
 function reserveCoverageSlot(report, fixes) {
@@ -481,8 +484,19 @@ function reserveCoverageSlot(report, fixes) {
   return true;
 }
 
+function recordRoomCoverage(report, fixes, { advisory, ...item }) {
+  fixes.push({ kind: "warning", ...item });
+  if (advisory) return;
+  const { code, file, line, field, reason } = item;
+  const intent = code === "SOURCE_ROOM_ACTION_COVERAGE" && field ? ` Action ${field}.` : "";
+  (report.checks ??= []).push({
+    stage: "config", status: "UNVERIFIED", code, file, line, ...(field && { field }),
+    message: `${file}:${line}${intent} ${reason}`,
+  });
+}
+
 function inspectRoomCoverage(snapshots, context, report, fixes) {
-  const batches = [actionCoverage, resultCoverage, historyCoverage]
+  const batches = [actionCoverage, resultCoverage, historyCoverage, dataRecoveryCoverage, scenarioEvidenceCoverage]
     .map(inspect => coverageCandidates(inspect, snapshots, context));
   // Alternate among the categories so a single producer cannot use the available slots.
   for (let index = 0; index < MAX_COVERAGE_PER_KIND; index++) {
@@ -490,13 +504,7 @@ function inspectRoomCoverage(snapshots, context, report, fixes) {
       const item = batch[index];
       if (!item) continue;
       if (!reserveCoverageSlot(report, fixes)) return;
-      const { code, file, line, field, reason } = item;
-      const intent = code === "SOURCE_ROOM_ACTION_COVERAGE" && field ? ` Action ${field}.` : "";
-      fixes.push({ kind: "warning", ...item });
-      (report.checks ??= []).push({
-        stage: "config", status: "UNVERIFIED", code, file, line, ...(field && { field }),
-        message: `${file}:${line}${intent} ${reason}`,
-      });
+      recordRoomCoverage(report, fixes, item);
     }
   }
 }
@@ -517,7 +525,9 @@ export function inspectSource(root, plan, report, targetObservationProtocol, { g
   if (plan?.backend) {
     inspectGuardedActionSource(snapshots, report, fixes);
     inspectWriteReadSource(snapshots, plan, report, fixes);
-    inspectRoomCoverage(snapshots, { gameplay, quality, serverSource: file => serverSource(file, plan) }, report, fixes);
+    const scenarioSnapshots = readScenarioSnapshots(root, quality, sourceSnapshot);
+    inspectRoomCoverage(snapshots, { root, gameplay, quality, scenarioSnapshots, serverSource: file => serverSource(file, plan) },
+      report, fixes);
   }
   for (const { snapshot, index, code, reason, action } of roomLifecycleReview(snapshots)) {
     if (fixes.length >= MAX_FINDINGS) break;

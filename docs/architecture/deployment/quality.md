@@ -143,6 +143,79 @@ Pack with `node scripts/pack-cli.mjs "$out"` where `out` is an empty
 absolute directory outside this checkout. Check the source commit,
 archive identity and digest before authorizing any later release.
 
+### P0-3 · Game Data recovery and quality evidence
+
+Approved follow-up to Q-04, Q-07 and Game Data readiness at
+`origin/main` `cb2ecdce53969f34d9e4c816e240670e84513fb3`. This changes
+local preflight evidence for data-dependent Room actions. A counted
+assertion can succeed after forcing a retry or treating an absent receipt
+as rejection. No host, storage, game or SDK transport changes.
+
+**Boundaries.** CLI → bounded source snapshots → pure evidence rules →
+existing checks, fixes and findings. Inspect selected cold-start, slow-io
+and multi-room scenarios and local imports under `test/randseed`. Reject
+symlinks, traversal and unbounded graphs. Keep source scan limits, assertion
+outcomes, exit codes and read-only safety. Use
+`{snapshot,index,code,reason,action,field?,advisory?}` candidates.
+The shared context includes `scenarioSnapshots`, masked source snapshots
+with per-file `scenarios` membership. Use UNVERIFIED for specifically
+evidenced gaps, otherwise advisory. No mandatory wallet, opt-in or
+self-declared pass. Include repairs and acceptance steps in text and JSON.
+
+**Optional helper.** `verifyDataDependencyRecovery` uses counted
+assertions, a game-bound driver, controlled time and local storage doubles.
+These transitions are observations, with no CLI state or new wire fields.
+
+| Current Status (From) | Event | Guard | Target Status (To) | Deterministic Side Effects / Idempotency |
+| --- | --- | --- | --- | --- |
+| Cold | Initialize | Action needs data | Pending | Start scoped read. |
+| Pending | Deadline | Request ongoing | Pending | Block dependent effects. Bound reads and allow unrelated progress. |
+| Pending | Late result | Old revision or scope | Pending | No authorization or replay. |
+| Pending | Automatic progress | Current result or fresh retry | Ready | Restore required Guards. No replay. |
+| Ready | New intent | Valid and matching receipt | Ready | One effect per action ID. |
+
+**Self-check.** [x] CLI boundaries. [x] Retry and identity above.
+[x] Integer elapsed time and revision checks. [x] No dependency, language
+or wire change. [x] Budgets below, methods ≤60 lines and three levels.
+Storage adapters are N/A because only disposable local scenarios execute.
+
+**Execution tracker.** At most 300 changed lines per item. C passes
+its local commits to B for integration. All new files start at zero.
+
+| ID | Dependency and owner | Files and line estimates | Outcome |
+| --- | --- | --- | --- |
+| C1 | C | `node/bin/quality-scenario-files.mjs` →105, `node/test/quality-scenario-files.test.mjs` →110 | Bounded `readScenarioSnapshots(root, quality, sourceSnapshot)`. |
+| C2 | C1, C | `node/bin/quality-scenario-source.mjs` →175, `node/test/quality-scenario-source.test.mjs` →120 | `scenarioEvidenceCoverage` and `scenarioEvidenceGuidance` entries. Check receipts, Guards, client and retry evidence. |
+| C3 | C2, C | `node/bin/quality-scenario-source.mjs` 169→265, `node/test/quality-scenario-source.test.mjs` 110→180 | Resolve bounded guard re-exports and direct scenarios. Preserve unrelated error paths. |
+| B1 | B | `protocol/quality/data-dependency-recovery.mjs` →145, `node/test/quality-data-dependency-recovery.test.mjs` →150 | Optional helper. Simulate 2300 ms beyond 900/1200 ms, faults and repairs. |
+| B2 | B | `node/bin/quality-data-recovery.mjs` →185, `node/test/quality-data-recovery.test.mjs` →110 | `dataRecoveryCoverage` and `dataRecoveryGuidance`. Trace bounded reads. |
+| B2a | B2, B | `node/bin/quality-data-recovery.mjs` 177→295, `node/test/quality-data-recovery.test.mjs` 94→175 | Index bounded callers. Cover alternative status and boolean gates, inline races and unrelated controls. |
+| B3 | B2a, C3, B | `node/bin/quality-source.mjs` 538→575, `node/bin/report-guidance.mjs` 207→235 | Integrate coverage and guidance. |
+| B4 | B3, B | `scripts/pack-cli.mjs` 85→95, `cli/package.json` 17→17 | Pack modules and check 0.2.3. |
+| B5 | B3, B | `node/test/quality-recovery-preflight.test.mjs` →210 | CLI bad/good fixtures, text/JSON and exits. |
+| B5a | B5, B | `node/test/quality-recovery-preflight.test.mjs` 193→265 | Bind the repaired fixture to its packaged entry point and client executor. Check the dispatched Guard and transport ID. |
+| B6 | B1, B | `docs/sdk-interface-levels.md` 246→276, `protocol/quality/README.md` 516→580 | Classify helper, driver fields, defaults and failure. |
+| B7 | B5a, B6, B | `README.md` 194→212, `docs/architecture/deployment/cli.md` 287→320 | Copyable prompt, limits and repair. |
+| B8 | B7, B | `cli/README.md` 101→119 | Align the published CLI instructions and link the game-bound recovery examples. |
+| P | Planner | `docs/architecture/deployment/quality.md` 275→390 | Tracker. |
+
+**Verification.** Run `npm run build` then `node --test node/test/quality-scenario-*.test.mjs`
+for C or `node --test node/test/quality-data-*.test.mjs` for B, and
+`git diff --cached --check`. B runs `npm test` on the integrated snapshot.
+Compare a pinned external game using `preflight --read-only --json` only.
+Verify clean base and candidate packs and CLI version per Copilot instructions.
+Review full diff, budgets and seven principles separately. Target-host
+behavior remains unverified.
+
+**Focused evidence.** C1–C3 passed eight source and import tests before
+integration at `e3d866c`. B1–B2a exercised the 2300 ms delayed result,
+checked the wire action ID independently of the game intent and reproduced
+an abandoned read without importing the optional helper. B3–B5 verified
+that a passing local scenario can still yield exit 2 for missing evidence.
+A repaired fixture returned 0 and a faulty receipt handler returned 1.
+The test driver now imports the fixture's packaged server and browser code.
+These synthetic cases establish local behavior only.
+
 ### Manual npm release
 
 RandseedSDK owns the workflow and its npm credentials. Only

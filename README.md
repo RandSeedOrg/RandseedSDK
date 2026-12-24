@@ -100,6 +100,14 @@ For Open Room, verify the final browser build includes the official RoomClient
 membership transport in a module linked from root index.html as an entry or modulepreload.
 Bind randseed.quality.json scenarios to game code with counted
 assertions and synthetic data.
+For data-dependent actions, exercise a successful read that arrives after
+the callback budget. Advance normal recovery and keep concurrent reads
+bounded. Accept only the current scope and revision. Confirm guard and
+effect behavior through the actual browser executor and server handler.
+Treat HTTP 202 as pending. Use the action ID observed on dispatch to
+correlate the terminal receipt, and require a new explicit intent after
+recovery. Put these checks in cold-start or slow-io, and check Room client
+options and transport in multi-room.
 Review warnings. A required source or Room observation check can stay
 UNVERIFIED even when selected tests pass. That blocks acceptance. Fix the
 reported source, add game-bound assertions, commit, and rerun the same preflight.

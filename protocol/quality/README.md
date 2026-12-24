@@ -393,6 +393,67 @@ Verify a net-zero batch releases the lane and the next nonzero batch applies
 once. Commit, run `randseed preflight`, and check a deliberate stale-read or
 stuck-write failure before restoring the passing fixture.
 
+### Verify late Game Data recovery
+
+Use these checks when a Room action depends on current Game Data, such as an
+authoritative balance for seating, rewards or spending. A short callback
+budget can expire while the storage operation is still active. Keep one
+owner for each in-flight read, scoped to game, environment, Room, subject
+and record key. Bound retries and retain the request until it completes or
+its cancellation is confirmed. Accept a completion only for its current
+scope and revision. While data is unverified, keep dependent effects gated
+and let unrelated work continue. Recovery restores the current Guard for
+a new explicit intent.
+
+Both CLI modes can locate recovery and test-evidence gaps. A counted pass
+can coexist with a required source finding. Locate the source or scenario in
+the reported file and exercise the repaired path with synthetic data.
+
+| Finding | Evidence to add |
+| --- | --- |
+| `SOURCE_ROOM_DATA_RECOVERY_UNVERIFIED` or `SOURCE_ROOM_DATA_RECOVERY_REVIEW` | Trace a late read across the callback deadline and normal retry. Verify current scope and revision, bounded concurrent reads and preserved unrelated progress. The review code is advisory. |
+| `SOURCE_ROOM_SCENARIO_RECEIPT_UNVERIFIED` | Observe the dispatched action ID. An HTTP 202, missing receipt, or unrelated ID leaves confirmation pending. Observe a matching applied or rejected receipt and the resulting effects. |
+| `SOURCE_ROOM_SCENARIO_GUARD_UNVERIFIED` | Send the current authoritative Guard through the real browser executor. Verify missing and stale Guards produce no effects. |
+| `SOURCE_ROOM_SCENARIO_RECOVERY_UNVERIFIED` | Delay a successful read and let recovery run through normal events with production retry timing intact. |
+| `SOURCE_ROOM_SCENARIO_CLIENT_UNVERIFIED` | Bind the actual Room client and capture its effective options and commands at the local transport boundary. |
+
+For the optional [data recovery helper](./data-dependency-recovery.mjs),
+select `cold-start` or `slow-io` as applicable and copy the helper into
+`test/randseed/support/`. Create a fresh game-bound driver for each helper
+case.
+
+```js
+import { verifyDataDependencyRecovery } from "./support/data-dependency-recovery.mjs";
+import { createGameDriver } from "./bind-data-driver.mjs";
+
+export default context => verifyDataDependencyRecovery(context, createGameDriver);
+```
+
+Bind `run(step)` to the real game and its client. Use synthetic records
+and substitute only the external transport and time in the fixture.
+
+| `step.type` | Driver action |
+| --- | --- |
+| `open` | Open or replace `scope`, provide the known minimum `minRevision`, and arrange a successful reply with `revision` after `delayMs`. Retain any earlier callback so the test can deliver it against the new Room. |
+| `advance` | Advance the controlled clock by `ms` and deliver ordinary lifecycle, tick and transport events. Preserve the production retry state. |
+| `submit` | Exercise a dependent user intent keyed by synthetic `id`. Observe the actual sent action ID and leave it pending after HTTP 202. |
+| `unrelated` | Exercise a real action independent of the read and observe its effect. |
+| `receipt` | Deliver `status` (`applied` or `rejected`) with optional action `id` through the normal client transport. Exercise missing, unrelated, matching and repeated IDs. |
+
+`observe()` synchronously returns the active `scope`, authoritative
+`verified` and `revision` (`null` while unverified), and live
+`guardReady`. Report `maxReadFlights` as the measured peak concurrent
+reads for the same scope and key. Return `dispatchedIds` captured at the
+transport boundary, `pendingId` (`null` when settled), and the cumulative
+`effects` and `unrelatedEffects` measured from the exercised paths.
+
+The helper uses an eventual 2,300 ms success after local 900 ms and 1,200 ms
+checkpoints and a retry opportunity at 1,500 ms. The fixture expects one
+in-flight read per scope and key. Other safe bounded retry policies can supply
+equivalent game-bound assertions. Exercise older revisions and replaced
+Rooms with separate cases. Record authorized Preview evidence for actual
+host reads, guarded actions and receipts independently of the local results.
+
 ### Test Room entry against game code
 
 Select `multi-room` in your plan using

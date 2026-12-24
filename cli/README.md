@@ -54,6 +54,16 @@ authoritative read of the same record. Existing scenarios can still pass.
 Follow the reported file and line, reproduce the outcome against the game
 with synthetic data, commit a fix, and rerun the same preflight command.
 
+For data-dependent Room actions, preflight also looks for reads that can
+outlive the caller's timeout without an observable recovery path. It reviews
+selected scenarios for receipt, Guard, retry, and client evidence. A source
+finding can keep the overall report `UNVERIFIED` while the scenario itself
+passes. Exercise a late successful read with real game logic and a local
+transport double. Verify bounded retries, current scope and revision, and a
+matching terminal receipt for the actual action ID. Verify live service
+behavior in an authorized Preview.
+See the [Game Data recovery guide](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/README.md#verify-late-game-data-recovery).
+
 With `--json`, use `findings` to review each issue and its priority and blocking
 status. The zero-based `checkIndexes` and `fixIndexes` link to the original
 `checks` and `fixes`. Use `repairSteps` and `verification` to plan the fix and
