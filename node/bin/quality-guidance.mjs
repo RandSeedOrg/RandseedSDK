@@ -3,7 +3,7 @@ const SCENARIO_REVIEW = {
   "multi-room": "For rooms with reconnect, deliver connection readiness and a validated snapshot in both orders. Ignore old connection events and display an authoritative terminal snapshot after close while input stays locked.",
   "slow-io": "For room callbacks with storage or network work, hold an I/O response pending while tick and join advance. Prevent late data for a prior room or member from changing the active view.",
   clock: "For timed gameplay, simulate a missing and recovered clock sample and assert elapsed time is counted once. Verify ordinary ticks refresh the player view. If using Guard v2, test expiry before validation and rejection without extra effects.",
-  assets: "For cross-room statistics, merge overlapping histories by stable identity and preserve authoritative fields when an Archive record is sparse.",
+  assets: "For cross-room statistics, merge overlapping history pages by stable identity and preserve authoritative fields when an Archive record is sparse.",
   payments: "Bind production payment handlers and durable inventory to the offline descriptor. Verify POSTED without an item grant, stable retry identity, and authoritative fulfillment once across recovery and restart.",
   "version-build": "For hosted rooms, preserve the pinned runtime and complete allocated URL across reconnect. On an explicit scope change, test bounded recovery without replaying a potentially accepted action.",
 };
