@@ -21,14 +21,17 @@ function fixture(t, game, runtime = `nodejs-${major}`) {
   mkdirSync(join(root, "build"), { recursive: true });
   writeFileSync(join(root, "build", "game.mjs"), game);
   const plan = { backend: { runtime, entrypoint: "game.mjs", port: 8080 } };
+  const quality = { room };
   let lastReport;
   return {
     root, plan,
     get lastReport() { return lastReport; },
+    get guardV2Actions() { return quality.guardV2Actions; },
     run(scope = "build", capabilities = ["room"], packaged = true, gameplay) {
       const report = lastReport = { scope, checks: [], fixes: [] };
       if (packaged) assert.equal(checkPackage(root, plan, report.checks), true);
-      inspectRoom(root, plan, { capabilities, room, gameplay }, report);
+      Object.assign(quality, { capabilities, gameplay });
+      inspectRoom(root, plan, quality, report);
       assert.deepEqual(readdirSync(temporary), ["source"]);
       assert.deepEqual(readdirSync(root), ["build"]);
       assert.doesNotMatch(JSON.stringify(report), /private-marker|synthetic-seat|randseed-room-fixture-/);
@@ -156,6 +159,35 @@ test("Guard v2 evidence and gameplay profile validation are independent", { skip
   const [mismatch] = game.run("build", ["room", "guardV2"], true, { gameplayMode: "real-time" });
   assert.equal(mismatch.code, "QUALITY_ROOM_GAMEPLAY_MANIFEST_MISMATCH");
   checkGuard(game, "PASS", "PASSED");
+  assert.deepEqual(game.guardV2Actions, ["move"]);
+});
+
+test("the staged Guard v2 list is bounded, private and scoped to the current probe", { skip: !locallySupported }, t => {
+  const actions = Array.from({ length: 64 }, (_, index) => `private_action_${index}`.padEnd(64, "_"));
+  const manifest = { guardedHumanActionsVersion: 2, guardedHumanActions: actions };
+  const game = fixture(t, server(1, manifest));
+  const selected = ["room", "guardV2"];
+  const build = () => {
+    assert.equal(game.run("build", selected)[0].status, "PASS");
+    checkGuard(game, "PASS", "PASSED");
+    assert.deepEqual(game.guardV2Actions, actions);
+    assert.doesNotMatch(JSON.stringify(game.lastReport), /private_action_/);
+  };
+
+  build();
+  game.run("inspect", selected);
+  checkGuard(game, "UNVERIFIED", "UNVERIFIED");
+  assert.equal(game.guardV2Actions, undefined);
+
+  build();
+  assert.equal(game.run()[0].status, "PASS");
+  assert.equal(game.guardV2Actions, undefined);
+
+  build();
+  writeFileSync(join(game.root, "build", "game.mjs"), server(1));
+  game.run("build", selected);
+  checkGuard(game, "FAIL", "MISMATCH");
+  assert.equal(game.guardV2Actions, undefined);
 });
 
 test("legacy manifests remain valid and receive a migration finding", { skip: !locallySupported }, t => {

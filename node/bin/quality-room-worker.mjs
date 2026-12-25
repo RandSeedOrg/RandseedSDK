@@ -8,7 +8,9 @@ const WORKER = fileURLToPath(import.meta.url);
 const CHECKER = fileURLToPath(new URL("./room-check.mjs", import.meta.url));
 const STARTUP_TIMEOUT_MS = 5_000;
 const CHECKER_TIMEOUT_MS = 17_000;
-const CHECKER_OUTPUT_LIMIT = 4096;
+// Up to 64 validated action names (64 ASCII bytes each), plus JSON and status lines.
+const CHECKER_OUTPUT_LIMIT = 8_192;
+const GUARD_MARKER = /^GUARD MANIFEST (v2|legacy|mismatch)(?: (\[.*\]))?\r?\n/;
 const ROUTE_FAILURE = /^FAIL LOCAL (\/(?:health|manifest|init|tick|isGameOver|onPlayerJoin|onPlayerLeave)) \((?!request failed, timed out, or returned invalid JSON)/;
 const MALFORMED_JSON = /^FAIL LOCAL (\/(?:health|manifest|init|tick|isGameOver|onPlayerJoin|onPlayerLeave)) \(request failed, timed out, or returned invalid JSON\)/;
 
@@ -46,16 +48,20 @@ function waitForListener(child) {
   });
 }
 
-function checkRoom(port, fixtures, gameplay) {
+function checkRoom(port, fixtures, preflight) {
   const result = spawnSync(process.execPath, [CHECKER, "integration", "--preflight-stdin"], {
     env: { ...process.env, ...fixtures, PORT: String(port) },
-    input: JSON.stringify({ gameplay }),
+    input: JSON.stringify(preflight),
     encoding: "utf8", timeout: CHECKER_TIMEOUT_MS, maxBuffer: CHECKER_OUTPUT_LIMIT,
     killSignal: "SIGKILL", stdio: ["pipe", "pipe", "pipe"],
   });
-  const guard = /^GUARD MANIFEST (v2|legacy|mismatch)\r?\n/.exec(result.stdout ?? "");
-  const stdout = guard ? result.stdout.slice(guard[0].length) : result.stdout;
-  return { result: roomResult(result, stdout), guard: guard?.[1] };
+  if (result.error || ![0, 1].includes(result.status)) return { result: "unavailable" };
+  const marker = GUARD_MARKER.exec(result.stdout);
+  const stdout = marker ? result.stdout.slice(marker[0].length) : result.stdout;
+  const guard = marker?.[1];
+  // The checker serializes this list only after validating the served manifest.
+  const guardActions = guard === "v2" && marker[2] ? JSON.parse(marker[2]) : undefined;
+  return { result: roomResult(result, stdout), guard, guardActions };
 }
 
 function roomResult(result, stdout) {
@@ -75,7 +81,7 @@ function roomResult(result, stdout) {
   return "unavailable";
 }
 
-async function probe(entrypoint, { fixtures, gameplay }) {
+async function probe(entrypoint, { fixtures, preflight }) {
   const child = spawn(process.execPath, ["--import", import.meta.url, entrypoint], {
     env: process.env, stdio: ["ignore", "ignore", "ignore", "ipc"],
   });
@@ -85,7 +91,7 @@ async function probe(entrypoint, { fixtures, gameplay }) {
   });
   try {
     const port = await waitForListener(child);
-    return port ? checkRoom(port, fixtures, gameplay) : { result: "startup" };
+    return port ? checkRoom(port, fixtures, preflight) : { result: "startup" };
   } finally {
     child.kill("SIGKILL");
     await exited;

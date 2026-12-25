@@ -112,7 +112,10 @@ function checkManifest(manifest, preflight) {
   const evidence = preflight && guardManifestEvidence(manifest);
   if (evidence && evidence !== "v2") console.log(`GUARD MANIFEST ${evidence}`);
   validateGameManifest(manifest);
-  if (evidence === "v2") console.log("GUARD MANIFEST v2");
+  if (evidence === "v2") {
+    const actions = preflight.guardV2 ? ` ${JSON.stringify(manifest.guardedHumanActions)}` : "";
+    console.log(`GUARD MANIFEST v2${actions}`);
+  }
   requireCheck(!preflight?.gameplay || gameplayManifestMatches(preflight.gameplay, manifest), "gameplay profile mismatch");
   const isPrivate = manifest.playerViewMode === "private";
   requireCheck(!isPrivate || manifest.activeRosterVersion === 1, "private readiness requires activeRosterVersion: 1");
