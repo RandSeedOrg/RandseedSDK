@@ -328,7 +328,7 @@ scenarios for a game with persistence.
 | `room` | Run the existing Room integration checker against the verified standard package's staged Node entrypoint on an ephemeral loopback port. Use compiled validators. The generic Node runtime uses the active Node version. An explicit runtime needs the matching Node major for the probe. A mismatch leaves this evidence `UNVERIFIED`. Start Rust servers separately for local Room checks. |
 | `sdk` | Verify each declared browser and Node SDK with the selected npm v2 or v3 lockfile, and verify supported Rust SDK declarations against Cargo.lock. Missing or unsupported evidence stays `UNVERIFIED`. |
 | `persistence` | Select `cold-start` or `multi-room` and assert the promised game behavior. |
-| `guardV2` | Select `clock` and verify the game's guard and timeout ordering. |
+| `guardV2` | Select `room` and `clock`. Check numeric version `2` and a valid guarded action list on the staged server. Submit the game-bound case matrix from `clock`. |
 | `purchases`, `statistics` | Select `assets` and verify each selected behavior. |
 
 Missing selections report `QUALITY_COVERAGE_MISSING`. A passing scenario
@@ -357,6 +357,91 @@ services. The [test kit](./kit.mjs) provides a deferred result, a revisioned
 record, and paginated data with a synthetic cursor. The kit helpers can
 support tests of actual game logic. Prefer separate frontend output so the
 static export does not copy test inputs and modules into the browser bundle.
+
+### Verify Guard v2 in `clock`
+
+When upgrading a plan that selects `guardV2`, select `room` and keep `clock`
+in `scenarios`. Build on trusted committed code with a supported Node Room
+runtime. The CLI reads `GET /manifest` from the staged server and requires
+`guardedHumanActionsVersion: 2` and 1–64 unique action names. Use 1–64
+lowercase ASCII letters, digits, or underscores per name. This check also
+runs without `randseed.gameplay.json`. Games using legacy tick admission can
+omit `guardV2` and retain their versionless action lists. The CLI can report
+an advisory review when it observes a legacy list.
+
+The runner supplies `guardV2.checkCase(kind, evidence)` to the selected
+`clock` scenario. Submit every case below for one action from the served
+list. Each observation contains the actual sent JSON `data`, including
+`data.action` and `data.actionGuard`. Include the `originalGuard` captured
+with the player's intent, the dispatched `actionId`, and a matching terminal
+`receipt` with `actionId` and `status`. The sent guard must equal the original
+guard. Use nonempty, independent JSON object snapshots in `before` and `after` to
+compare authoritative business effects, such as balances and items granted.
+Exclude ambient tick counters and unrelated updates from these snapshots.
+
+| Case | Required observation |
+| --- | --- |
+| `delayed` | Give `delayMs` for each of 100, 500, 1000, and 1500. Keep the game state and deadline valid at delivery. Each matching receipt is `applied` and its business effects change. |
+| `stale` | Set `currentGuard` to the changed authoritative guard observed before processing. Deliver the original intent. Its receipt is `rejected` and its business effects stay unchanged. |
+| `expired` | Deliver on the tick when the game expires the intent. Give the same nonnegative integer clock value in `deadlineMs` and `processedAtMs`. Compare the projection after expiry without input against the projection after expiry with input, starting both runs from the same state. Require a `rejected` receipt and no additional effects. |
+| `duplicate` | Redeliver one of the applied delayed submissions with the same action ID and original guard. The projection before replay equals the original projection after application. Require a terminal receipt and no additional effects. |
+
+Give each delayed, stale, and expired submission a distinct action ID.
+Keep the same action name across all observations. Drive delays and expiry
+with a controlled clock. Capture inputs through your real dispatch path and
+receipts and effects from your authoritative handler. Also exercise missing
+and incorrect guards separately. Assert rejection by the same action ID and
+verify no side effects. Keep those additional negative tests in the scenario
+alongside the matrix.
+
+Copy this example into `test/randseed/clock.test.mjs`. Implement
+`runGuardCase(kind, options)` in `./bind-guard-driver.mjs` using your actual
+game and synthetic inputs on a local transport. Return the observation fields
+above. For `duplicate`, use `options.replay` to resend the previously
+observed input unchanged in the fixture that applied it. For each delayed
+case, derive `expectedAfter`
+independently from your game rules and fixture, then compare it with the
+actual projection.
+
+<!-- guard-v2-clock-example -->
+```js
+import { runGuardCase } from "./bind-guard-driver.mjs";
+
+export default async function clock({ assert, guardV2 }) {
+  let firstApplied;
+  for (const delayMs of [100, 500, 1000, 1500]) {
+    const observed = await runGuardCase("delayed", { delayMs });
+    if (guardV2.checkCase("delayed", observed)) {
+      assert.deepEqual(observed.after, observed.expectedAfter);
+      firstApplied ??= observed;
+    }
+  }
+  for (const kind of ["stale", "expired"]) {
+    const observed = await runGuardCase(kind, {});
+    if (guardV2.checkCase(kind, observed)) {
+      assert.equal(observed.receipt.status, "rejected");
+    }
+  }
+  if (firstApplied) {
+    const observed = await runGuardCase("duplicate", { replay: firstApplied });
+    if (guardV2.checkCase("duplicate", observed)) {
+      assert.deepEqual(observed.after, firstApplied.after);
+    }
+  }
+}
+```
+
+The callback returns `true` when it records the observation and `false`
+when evidence is incomplete or inconsistent. Use counted assertions on
+the game behavior, as shown above.
+
+Preflight reports manifest and clock evidence separately. Missing or
+unavailable evidence yields `UNVERIFIED`, including in read-only mode. An
+observed mismatch yields `FAIL`. A generic counted pass or the supplied
+sample adapter leaves the Guard v2 evidence incomplete. The CLI checks the
+staged manifest directly and validates consistency of the observations that
+the game-bound scenario supplies. Verify business rules on your game and
+host behavior in authorized Preview.
 
 ### Verify wallet recovery against game code
 
