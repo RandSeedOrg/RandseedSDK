@@ -64,6 +64,23 @@ Full preflight checks the declaration and can verify the
 manifest and captured input with game-bound assertions. Missing gameplay
 evidence stays unverified.
 
+For a `guardV2` claim in `randseed.quality.json`, select the `room` capability
+and the `clock` scenario. Full preflight uses the staged server's
+`GET /manifest` to check numeric `guardedHumanActionsVersion: 2` and a valid
+`guardedHumanActions` list. This check also applies without a gameplay
+profile. Games using legacy tick admission can omit `guardV2`.
+
+Update existing `guardV2` clock scenarios to call `guardV2.checkCase` for a
+listed action. Submit the original guard, action ID, matching terminal
+receipt, and business state before and after each delivery. Cover 100, 500,
+1000, and 1500 ms of controlled delay, a changed authoritative guard, expiry
+on the delivery tick, and duplicate delivery. Keep game-bound counted
+assertions. An earlier counted pass without the required case observations
+now leaves the capability `UNVERIFIED`. Read-only mode leaves both kinds of
+evidence `UNVERIFIED`. Confirmed discrepancies fail preflight. Use the
+[Guard v2 migration example](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/README.md#verify-guard-v2-in-clock)
+and verify the target host separately.
+
 Preflight reports `UNVERIFIED` when source links a declared guarded intent to
 a payload missing `data.action`, or a bounded pending-write wait to an
 authoritative read of the same record. Existing scenarios can still pass.
