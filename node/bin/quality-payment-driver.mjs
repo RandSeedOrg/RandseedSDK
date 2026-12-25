@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { createPaymentGrantStore } from "./quality-payment-grant.mjs";
 
 const SCOPE = Object.freeze({
   gameId: "game-payments-smoke",
@@ -46,6 +47,7 @@ function expectedRequest(product, request) {
 function transportFixture(product) {
   const requests = [];
   const responses = [];
+  const posted = new Set();
   let invalid = false;
   const platform = Object.freeze({
     async purchase(request) {
@@ -58,14 +60,17 @@ function transportFixture(product) {
       if (response === "transport-error") throw new Error("Synthetic payment transport timeout.");
       const receipt = { requestId: request.requestId, status: response, userMessage: "Synthetic purchase response." };
       if (response === "DECLINED_NO_DEBIT") receipt.code = "INSUFFICIENT_BALANCE";
-      if (response === "POSTED") Object.assign(receipt, {
-        gameId: SCOPE.gameId, transactionId: "synthetic-transaction", currency: product.currency,
-        grossAtomic: product.amountAtomic, feeAtomic: "0", netAtomic: product.amountAtomic, createdAtMs: TIME,
-      });
+      if (response === "POSTED") {
+        posted.add(request.requestId);
+        Object.assign(receipt, {
+          gameId: SCOPE.gameId, transactionId: "synthetic-transaction", currency: product.currency,
+          grossAtomic: product.amountAtomic, feeAtomic: "0", netAtomic: product.amountAtomic, createdAtMs: TIME,
+        });
+      }
       return receipt;
     },
   });
-  return { requests, responses, platform, invalid: () => invalid };
+  return { requests, responses, posted, platform, invalid: () => invalid };
 }
 
 function projectionPart(part, product) {
@@ -73,8 +78,7 @@ function projectionPart(part, product) {
   return part === "$itemId" ? product.itemId : part;
 }
 
-async function projectedQuantity(storage, inventory, product) {
-  let value = await storage.read(projectionPart(inventory.key, product));
+function projectedQuantity(value, inventory, product) {
   for (const part of inventory.path) {
     const key = projectionPart(part, product);
     value = value != null && Object.hasOwn(value, key) ? value[key] : undefined;
@@ -101,7 +105,9 @@ export async function createPaymentDriver(binding) {
   const { product, inventory, grantUnits } = binding;
   const storage = storageFixture();
   const transport = transportFixture(product);
-  const context = Object.freeze({ platform: transport.platform, storage: storage.operations, scope: SCOPE });
+  const grants = inventory.collection ? createPaymentGrantStore(SCOPE) : undefined;
+  const platform = grants ? Object.freeze({ ...transport.platform, data: grants.api }) : transport.platform;
+  const context = Object.freeze({ platform, storage: storage.operations, scope: SCOPE });
   let game;
 
   async function restart() {
@@ -117,6 +123,13 @@ export async function createPaymentDriver(binding) {
     game = next;
   }
 
+  async function quantity() {
+    const value = grants
+      ? (await grants.get(inventory.collection, projectionPart(inventory.id, product)))?.value
+      : await storage.operations.read(projectionPart(inventory.key, product));
+    return projectedQuantity(value, inventory, product);
+  }
+
   await restart();
   return {
     intent: Object.freeze({ intentId: "fixture-purchase-1", playerId: SCOPE.playerId, itemId: product.itemId }),
@@ -128,16 +141,20 @@ export async function createPaymentDriver(binding) {
     pendingResponses: transport.responses,
     invalidRequest: transport.invalid,
     respond: status => { transport.responses.push(status); },
-    quantity: () => projectedQuantity(storage.operations, inventory, product),
+    quantity,
+    durable: grants !== undefined,
+    proof: () => grants?.receipt(transport.requests.at(-1)?.requestId),
     submit: intent => game.submit(intent),
     retry: intent => game.retry(intent),
     cancel: intent => game.cancel(intent),
     fulfill(override) {
       const request = transport.requests.at(-1);
       if (!expectedRequest(product, request)) throw new MissingPaymentEvidence();
+      if (grants && transport.posted.has(request.requestId)) grants.authorize(fulfillment(product, request.requestId).data);
       return game.onCommand(fulfillment(product, request.requestId, override));
     },
-    failNextWrite: storage.failNextWrite,
+    failNextWrite: grants?.failNextWrite ?? storage.failNextWrite,
+    loseNextReply: grants?.loseNextReply,
     restart,
   };
 }

@@ -373,14 +373,18 @@ purchase intent, including recipient, SKU, currency and amount. The host
 validates the original Room. Only compare `event.room_id` to a trusted host ID
 in the same Durable Object namespace. SDK `MatchConfig` does not supply it.
 Games with match-specific entitlements also check the saved match binding.
-Commit the exact event ID and entitlement atomically, then return committed
-state. On restart, use the saved event to keep replay from adding another item.
-Use the installed SDK and target Room host to confirm feature availability.
+On a compatible host, pass the immutable event and recipient-owned puts in
+`GameDataPaymentGrantRequest` to `platform.data().commit_payment_grant(&request).await?`.
+Use declared flat scalar fields and current expected revisions. The
+[durable grant proof](../../protocol/payment-grant-v1.md) commits with the
+inventory and returns the original receipt on replay. Read the inventory for
+current game state. An unavailable or uncertain commit leaves the original
+order for recovery. Player presence does not decide which orders complete.
 
 From the SDK checkout, run the synthetic fulfillment and purchase tests with
-`cargo test --locked -p randseed-game-sdk --test payment_fulfillment --test platform_payment`.
-Adapt `tests/payment_fulfillment.rs` to construct your actual `GameServer` with
-isolated storage and a fake purchase transport. Deliver the fixture via
+`cargo test --locked -p randseed-game-sdk --test payment_grant_contract --test payment_fulfillment --test platform_payment`.
+Adapt the tests to construct your actual `GameServer` with isolated storage
+and fake purchase and grant transports. Deliver the fixture via
 `/onCommand`, reconstruct the game against the same storage, and deliver the
 same command again. Assert that the saved event and inventory change appear
 once and that wrong player, Room, or product bindings cannot change inventory.

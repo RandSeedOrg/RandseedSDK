@@ -81,7 +81,7 @@ test("the extracted CLI has separate public metadata and source provenance", t =
     "node/bin/deploy-room-membership.mjs", "node/bin/deploy-room-modules.mjs",
     "node/bin/report-findings.mjs", "node/bin/report-guidance.mjs",
     "node/bin/quality-payment-source.mjs", "node/bin/quality-payment-binding.mjs",
-    "node/bin/quality-payment-driver.mjs", "node/bin/quality-payment-evidence.mjs",
+    "node/bin/quality-payment-driver.mjs", "node/bin/quality-payment-evidence.mjs", "node/bin/quality-payment-grant.mjs",
     "node/bin/quality-shell-bindings.mjs", "node/bin/quality-shell-origin.mjs", "node/bin/quality-play-base.mjs",
     "node/dist/contract-validation.js", "README.md", "LICENSE"]) {
     assert.ok(paths.includes(path), path);
@@ -160,7 +160,7 @@ test("the packed CLI distinguishes production fulfillment from a POSTED grant", 
   for (const [behavior, exit, status, paymentCase] of [
     ["correct", 0, "PASS", undefined], ["wrong-posted", 1, "FAIL", "fulfillment"],
   ]) {
-    const game = paymentFixture(t, { cli, behavior });
+    const game = paymentFixture(t, { cli, behavior, durable: behavior === "correct" });
     game.commit();
     const report = game.preflight(exit);
     const check = report.checks.find(row => row.group === "payments");

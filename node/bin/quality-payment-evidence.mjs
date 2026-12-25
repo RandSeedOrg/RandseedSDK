@@ -17,11 +17,11 @@ function comparisons(state) {
   };
 }
 
-async function send(driver, check, method, response) {
+async function send(driver, check, method, response, intent = driver.intent) {
   const before = driver.requests.length;
   driver.respond(response);
   try {
-    await driver[method](driver.intent);
+    await driver[method](intent);
   } catch (error) {
     if (response !== "transport-error") throw error;
   }
@@ -29,6 +29,11 @@ async function send(driver, check, method, response) {
   check.equal(driver.requests.length, before + 1);
   check.equal(driver.pendingResponses.length, 0);
   check.equal(driver.invalidRequest(), false);
+}
+
+async function granted(driver, check, previous) {
+  if (driver.durable && !driver.proof()) throw new MissingPaymentEvidence();
+  await check.inventory(driver, previous + driver.grantUnits);
 }
 
 async function mayReject(action) {
@@ -61,7 +66,7 @@ async function postedThenFulfillment(driver, check, initial) {
   await check.inventory(driver, initial);
   await rejectMismatchedFulfillments(driver, check, initial);
   await driver.fulfill();
-  await check.inventory(driver, initial + driver.grantUnits);
+  await granted(driver, check, initial);
 }
 
 async function cancelAndDecline(driver, check, initial) {
@@ -81,7 +86,7 @@ async function retryIdentity(driver, check, initial) {
   check.equal(driver.requests[1], driver.requests[0]);
   await check.inventory(driver, initial);
   await driver.fulfill();
-  await check.inventory(driver, initial + driver.grantUnits);
+  await granted(driver, check, initial);
 }
 
 async function pendingOutcomes(driver, check, initial) {
@@ -98,9 +103,9 @@ async function pendingOutcomes(driver, check, initial) {
 async function duplicateFulfillment(driver, check, initial) {
   await send(driver, check, "submit", "POSTED");
   await driver.fulfill();
-  await check.inventory(driver, initial + driver.grantUnits);
+  await granted(driver, check, initial);
   await driver.fulfill();
-  await check.inventory(driver, initial + driver.grantUnits);
+  await granted(driver, check, initial);
   check.equal(driver.requests.length, 1);
 }
 
@@ -112,20 +117,36 @@ async function failedWriteRecovery(driver, check, initial) {
   await driver.restart();
   await check.inventory(driver, initial);
   await driver.fulfill();
-  await check.inventory(driver, initial + driver.grantUnits);
+  await granted(driver, check, initial);
   await driver.fulfill();
-  await check.inventory(driver, initial + driver.grantUnits);
+  await granted(driver, check, initial);
 }
 
 async function persistenceAcrossInstance(driver, check, initial) {
   await send(driver, check, "submit", "POSTED");
   await driver.fulfill();
-  await check.inventory(driver, initial + driver.grantUnits);
+  await granted(driver, check, initial);
   await driver.restart();
-  await check.inventory(driver, initial + driver.grantUnits);
+  await granted(driver, check, initial);
   await driver.fulfill();
-  await check.inventory(driver, initial + driver.grantUnits);
+  await granted(driver, check, initial);
   check.equal(driver.requests.length, 1);
+  if (driver.durable) await recoverLostReplyForSecondOrder(driver, check, initial + driver.grantUnits);
+}
+
+async function recoverLostReplyForSecondOrder(driver, check, previous) {
+  await send(driver, check, "submit", "POSTED", { ...driver.intent, intentId: "fixture-purchase-2" });
+  check.equal(driver.requests[0].requestId !== driver.requests[1].requestId, true);
+  await check.inventory(driver, previous);
+  driver.loseNextReply();
+  await mayReject(() => driver.fulfill());
+  await granted(driver, check, previous);
+  const original = driver.proof();
+  await driver.restart();
+  await driver.fulfill();
+  await granted(driver, check, previous);
+  check.equal(driver.proof(), original);
+  check.equal(driver.requests.length, 2);
 }
 
 const CASES = [
@@ -148,6 +169,7 @@ export async function verifyPaymentEvidence(root, selected, paymentModules) {
       await exercise(driver, check, initial);
       check.equal(driver.invalidRequest(), false);
     }
+    if (!binding.inventory.collection) return { outcome: "unbound", assertions: state.assertions, phase: "binding" };
     return { outcome: "pass", assertions: state.assertions };
   } catch (error) {
     return {

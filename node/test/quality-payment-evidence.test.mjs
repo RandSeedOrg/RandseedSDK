@@ -51,6 +51,6 @@ test("authorized fulfillment comparison binds the actual generated order and dur
   const product = { itemId: "synthetic-other-item", name: "Fixture", currency: "gcoin", amountAtomic: "1" };
   const game = fixture(t, { grantUnits: 4, product });
   const result = await verifyPaymentEvidence(game.root, { ...PAYMENT_DESCRIPTOR, grantUnits: 4, product }, [PRODUCTION]);
-  assert.equal(result.outcome, "pass");
+  assert.equal(result.outcome, "unbound");
   assert.ok(result.assertions > 30);
 });

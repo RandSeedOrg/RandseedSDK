@@ -45,10 +45,11 @@ command is delivered later than the payment completed.
    record. If the same event has already been applied, return the committed
    state and leave inventory at the recorded quantity. Conflicting reuse of the
    ID requires reconciliation.
-4. Acknowledge completion through the existing command response after the game
-   state commits. On restart or an uncertain commit, reread durable state and
-   resume using the original identity. Verify this by replaying the trusted
-   command against the recovered state.
+4. On a compatible host, use the [durable grant](./payment-grant-v1.md) method
+   to commit the inventory and platform proof together. A command response
+   reports game state. Platform completion requires the committed grant proof
+   and can proceed after Room closure without a connected player. On restart
+   or an uncertain commit, read durable state and resume the original order.
 
 Some games bind an item purchase to a particular match or hand. Save that
 binding with the original intent and enforce it when applying the command.

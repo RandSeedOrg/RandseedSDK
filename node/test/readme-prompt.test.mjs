@@ -13,6 +13,7 @@ const docPaths = [
   "protocol/room-preflight.md",
   "protocol/quality/README.md",
   "protocol/quality/payments.md",
+  "protocol/payment-grant-v1.md",
   "protocol/gameplay.md",
 ];
 const browserDocs = "https://registry.npmjs.org/@randseed%2fgame-sdk";
@@ -45,6 +46,8 @@ test("the README prompt requires dedicated offline evidence for purchases", () =
   const prompt = readReadmePrompt();
   assert.match(prompt, /purchases capability and payments scenario/);
   assert.match(prompt, /production purchase and\s+fulfillment handlers/);
+  assert.match(prompt, /platform\.data\.commitPaymentGrant in Node or\s+commit_payment_grant/);
+  assert.match(prompt, /inventory projection\. A local\s+pass covers the supplied emulator/);
   assert.match(prompt, /committed/);
   const qualityGuide = readFileSync(new URL("protocol/quality/README.md", repository), "utf8");
   assert.match(qualityGuide, /For ordinary script scenarios, the SDK runner calls/);

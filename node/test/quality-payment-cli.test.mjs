@@ -10,12 +10,26 @@ const evidence = report => report.checks.find(check => check.group === PAYMENT);
 
 test("full preflight drives the real production handlers for the configured catalog and bundle", BUILD, t => {
   const product = { itemId: "cave-potion", name: "Cave Potion", currency: "bonus", amountAtomic: "90000" };
-  const game = fixture(t, { product, grantUnits: 3 });
+  const game = fixture(t, { product, grantUnits: 3, durable: true });
   game.commit();
   assert.equal(evidence(game.preflight(2, "--read-only")).code, "QUALITY_SCENARIO_NOT_RUN");
   const result = evidence(game.preflight(0));
   assert.equal(result.code, "QUALITY_SCENARIO_PASSED");
   assert.ok(result.assertions > 30);
+});
+
+test("a generic inventory change or a game-authored receipt cannot prove the grant", BUILD, t => {
+  const legacy = fixture(t);
+  legacy.commit();
+  assert.equal(evidence(legacy.preflight(2)).code, UNBOUND);
+
+  const forged = fixture(t, { durable: true, behavior: "forged-grant" });
+  forged.commit();
+  assert.equal(evidence(forged.preflight(2)).code, UNBOUND);
+
+  const falseEffect = fixture(t, { durable: true, behavior: "wrong-product-grant" });
+  falseEffect.commit();
+  assert.equal(evidence(falseEffect.preflight(1)).code, "QUALITY_SCENARIO_FAILED");
 });
 
 test("an incorrect POSTED grant fails despite an unrelated passing assets assertion", BUILD, t => {
@@ -61,9 +75,9 @@ test("test-only factories and unreachable production purchase modules cannot pas
 });
 
 test("production handlers may be re-exported from a bounded linked module", BUILD, t => {
-  const game = fixture(t);
+  const game = fixture(t, { durable: true });
   game.save(PRODUCTION, 'export { createPaymentHandlers } from "./real-purchases.mjs";\n');
-  game.save("server/real-purchases.mjs", paymentProduction());
+  game.save("server/real-purchases.mjs", paymentProduction("correct", undefined, 1, true));
   game.commit();
   assert.equal(evidence(game.preflight(0)).code, "QUALITY_SCENARIO_PASSED");
 });
@@ -71,11 +85,11 @@ test("production handlers may be re-exported from a bounded linked module", BUIL
 test("the documented adapter binds the real handler and the six-field transport", BUILD, t => {
   const guide = readFileSync(new URL("../../protocol/quality/payments.md", import.meta.url), "utf8");
   const [descriptor, adapter] = [...guide.matchAll(/^```js\n([\s\S]*?)^```$/gm)].map(match => match[1]);
-  const service = paymentProduction()
-    .replace("createPaymentHandlers({ platform, storage, scope })", "openPaymentService({ purchase, inventory: storage, actor })")
+  const service = paymentProduction("correct", undefined, 1, true)
+    .replace("createPaymentHandlers({ platform, storage, scope })", "openPaymentService({ purchase, intents: storage, actor, grantData })")
     .replaceAll("platform.purchase(", "purchase(")
-    .replaceAll("scope.", "actor.")
-    .replaceAll('"game"', '"game-state"');
+    .replaceAll("platform.data.", "grantData.")
+    .replaceAll("scope.", "actor.");
   const game = fixture(t);
   game.save(PRODUCTION, adapter);
   game.save("server/payment-service.mjs", service);

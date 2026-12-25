@@ -473,3 +473,38 @@ test fixture cannot substitute for that game code.
 - [x] The shared command fixture, native router tests and host payload
   comparison cover the wire boundary. Production delivery requires a
   separate rollout and game acceptance.
+
+### P0-4 — persistent game grants
+
+This extends P0-A and P0-B2/B3 in PR #63 (`3e7d5c4` over main
+`29f5b7e4`). Paired Gamecreator work starts at dev `562cc06f` and imports
+the Room changes at tree `a57e6d83`. The game owns the inventory model.
+The platform owns payment confirmation and the durable commit receipt. A
+browser connection, generic write receipt, ordinary command return or test
+counter cannot establish that an order changed an owner's inventory.
+
+The SDK does not own the financial state machine or storage schema. The
+Archive records an authenticated frozen order as REGISTERED. A successful
+transaction stores player-bound game assets and transitions the order to
+COMMITTED. A failed batch leaves it REGISTERED. Only a verified terminal
+fault can seal an outstanding order for reconciliation. A late write cannot
+change SEALED. Replaying a COMMITTED order returns its first receipt even
+when current inventory has a different revision. The platform can confirm
+a committed order while its player is offline.
+
+| TODO and dependency | Implementation and source budget | Acceptance |
+| --- | --- | --- |
+| A4-S1 after Archive contract | Shared grant protocol and fixture, new files under 125 and 40 lines | Match the exact v1 event, scoped puts, original receipt and unsupported-host behavior. |
+| A4-S2 after S1 | Node Game Data client 141→165, payment decoder 73→82, dedicated adapter and test under 105 and 120 | Reject malformed receipts and generic responses. Never fall back to a generic write. |
+| A4-S3 after S1 | Rust Game Data 391→399, crate entry point 78→83, dedicated adapter and test under 145 and 132 | Verify the same fixture, wire fields and replay behavior in Rust. |
+| A4-S4 after S2 | New local grant emulator under 150, binding 105→127, CLI pack 87→88 and pack test 181→190 | Verify scope, CAS, actual inventory writes, proof and installed verifier. |
+| A4-S5 after S4 | Existing driver, evidence and runner under 170, 193 and 126. Keep fixtures and tests under 175 per file. | Observe failed writes, missing proof, dropped replies, retries and restarts. A successful legacy-only simulation leaves durable application unverified. |
+| A4-S6 after S2, S3 and S5 | Update root prompt, API inventory, payment and Game Data guides, examples and assertions. | Compare IDE declarations and rustdoc with interface levels and inspect both CLI report formats. |
+
+Run the Node build and payment, Game Data, CLI package and README tests,
+`node scripts/check-fixtures.mjs`, the Rust payment and data suites, the
+full SDK suites and the standalone CLI archive gate. Each atomic adapter,
+paired fixture and directly related test group stays within 300 changed
+lines. Game-specific SKU meaning still needs an independent inventory
+projection. An offline pass cannot establish production retention,
+host availability, or recovery of ambiguous historical grants.

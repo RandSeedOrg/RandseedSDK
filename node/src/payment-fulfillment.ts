@@ -42,23 +42,8 @@ function isPayload(data: unknown): data is Record<string, unknown> {
   return keys.length === FIELDS.size && keys.every(key => FIELDS.has(key));
 }
 
-function invalidCommand(): SdkProtocolError {
-  return new SdkProtocolError("INVALID_REQUEST", "Payment fulfillment command is invalid.");
-}
-
-/**
- * Optional helper for a game's authenticated host command handler.
- * An unrelated command returns undefined. A malformed payment command throws
- * INVALID_REQUEST. The issuer field does not authenticate the command.
- * Games that parse manually still need to validate the scope and apply the
- * entitlement and event ID atomically. Decoding does not grant an item.
- */
-export function decodePaymentFulfilledCommand(command: GameCommand): PaymentFulfilledEvent | undefined {
-  if (command.type !== "PAYMENT_FULFILLED") return undefined;
-  const data = command.data;
-  if (command.issuer !== "PLATFORM_PAYMENT_OUTBOX" || !positiveTimestamp(command.timestamp) || !isPayload(data)) {
-    throw invalidCommand();
-  }
+export function readPaymentFulfilledEvent(data: unknown): PaymentFulfilledEvent | undefined {
+  if (!isPayload(data)) return undefined;
   const { eventId, orderId, gameId, roomId, userId, sku, itemName, currency, amount, timestamp } = data;
   if (
     !isPaymentEventUuid(eventId) || eventId !== orderId
@@ -67,7 +52,22 @@ export function decodePaymentFulfilledCommand(command: GameCommand): PaymentFulf
     || (currency !== "gcoin" && currency !== "bonus") || !isPositiveAtomicAmount(amount)
     || !positiveTimestamp(timestamp)
   ) {
-    throw invalidCommand();
+    return undefined;
   }
   return { eventId, orderId, gameId, roomId, userId, sku, itemName, currency, amount, timestamp };
+}
+
+/**
+ * Optional helper for a game's authenticated host command handler.
+ * An unrelated command returns undefined. A malformed payment command throws
+ * INVALID_REQUEST. The issuer field does not authenticate the command.
+ * The game must verify the scope and authorized intent before an atomic grant.
+ */
+export function decodePaymentFulfilledCommand(command: GameCommand): PaymentFulfilledEvent | undefined {
+  if (command.type !== "PAYMENT_FULFILLED") return undefined;
+  const event = readPaymentFulfilledEvent(command.data);
+  if (!event || command.issuer !== "PLATFORM_PAYMENT_OUTBOX" || !positiveTimestamp(command.timestamp)) {
+    throw new SdkProtocolError("INVALID_REQUEST", "Payment fulfillment command is invalid.");
+  }
+  return event;
 }

@@ -38,9 +38,10 @@ pub use errors::{SdkError, SdkErrorCode};
 pub use game_data::{
     GameDataAggregate, GameDataAggregateMetric, GameDataAggregateOperator, GameDataAggregateResult,
     GameDataClient, GameDataFieldType, GameDataFilter, GameDataFilterOperator, GameDataMutation,
-    GameDataQuery, GameDataQueryResult, GameDataRecord, GameDataSchema, GameDataSort,
-    GameDataSortDirection, GameDataWriteReceipt, GameDataWriteReceiptItem, GameDataWriteRequest,
-    GAME_DATA_PROTOCOL_VERSION,
+    GameDataPaymentGrantItem, GameDataPaymentGrantPut, GameDataPaymentGrantReceipt,
+    GameDataPaymentGrantRequest, GameDataQuery, GameDataQueryResult, GameDataRecord,
+    GameDataSchema, GameDataSort, GameDataSortDirection, GameDataWriteReceipt,
+    GameDataWriteReceiptItem, GameDataWriteRequest, GAME_DATA_PROTOCOL_VERSION,
 };
 pub use gameplay_mode::GameplayProfile;
 pub use platform::{

@@ -118,10 +118,16 @@ options and transport in multi-room.
 For real purchases, select the purchases capability and payments scenario.
 Use a static payments descriptor bound to the production purchase and
 fulfillment handlers. Verify a stable requestId, zero grant on POSTED,
-and one durable grant after trusted PAYMENT_FULFILLED. Use local doubles
-and keep game-owned inventory durable. The assets scenario covers statistics
-and cannot establish payment evidence.
+and an actual durable inventory update after trusted PAYMENT_FULFILLED.
+On a compatible host, use platform.data.commitPaymentGrant in Node or
+commit_payment_grant on the Rust Game Data client. Preserve the original
+order, use recipient-owned puts, and verify the persisted asset effect and
+matching receipt independently of player presence or browser notices.
+Use a collection, id and path in the preflight inventory projection. A local
+pass covers the supplied emulator. Verify deployed host support and durable
+readback separately. The assets scenario covers statistics.
 Payment evidence guide — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/quality/payments.md
+Durable grant protocol — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/payment-grant-v1.md
 Review warnings. A required source or Room observation check can stay
 UNVERIFIED even when selected tests pass. That blocks acceptance. Fix the
 reported source, add game-bound assertions, commit, and rerun the same preflight.

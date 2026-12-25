@@ -13,7 +13,7 @@ const RESULT = /^(pass|sample|failed|skip|empty|unloadable|unbound):(0|[1-9]\d{0
 
 const OUTCOMES = {
   unbound: ["UNVERIFIED", "PAYMENT_EVIDENCE_UNAVAILABLE", "The offline payment scenario could not bind or exercise the production payment handlers and observable inventory.",
-    "In test/randseed/payments.test.mjs, export a default JSON object with the production module, factory, and inventory projection. Use a supported local module and the supplied offline collaborators."],
+    "Bind production payment handlers in test/randseed/payments.test.mjs with an inventory collection, id and path. Exercise the supplied platform.data.commitPaymentGrant adapter; legacy key/path evidence alone remains unverified."],
   sample: ["UNVERIFIED", "QUALITY_SCENARIO_SAMPLE_ONLY", "The assertions used the supplied synthetic game model.",
     "Bind this scenario to your game's implementation, use local doubles for external services, and rerun preflight."],
   failed: ["FAIL", "QUALITY_SCENARIO_FAILED", "The local scenario threw or failed an assertion.",

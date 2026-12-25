@@ -54,6 +54,13 @@ operations and request shapes are:
 - `POST /query`: `GameDataQuery`
 - `POST /aggregate`: `GameDataAggregate`
 
+Compatible payment hosts also recognize the [durable grant v1](./payment-grant-v1.md)
+form of `POST /mutate`. Its request contains the authenticated fulfillment
+event as `payment` and the recipient-owned inventory puts as `mutations`.
+Use the dedicated SDK method and omit the generic `idempotencyKey`.
+Ordinary Game Data receipts describe scoped document writes. A grant receipt
+proves the matching paid order and inventory mutation committed together.
+
 A successful response is an HTTP 2xx API envelope with `success: true` and a
 `data` member. Errors use a non-2xx status and a sanitized stable `code`; clients
 must branch on that code, not message text. Common codes include

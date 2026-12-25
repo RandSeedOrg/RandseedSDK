@@ -6,6 +6,8 @@ const MODULE = /^(?:[a-z0-9_][a-z0-9_.-]*\/)*[a-z0-9_][a-z0-9_.-]*\.(?:[cm]?[jt]
 const TEST_FILE = /(?:^|\/)(?:test|tests|__tests__|fixtures|__fixtures__|mock|mocks|__mocks__|examples?|samples?|node_modules|vendor|third_party|build|dist|out|target|public|static)(?:\/|\.)|\.(?:test|spec|generated|d)\.[^.]+$/i;
 const IMPORTS = /(?:^|\n)[ \t]*(?:import\s+(?:(?:[^;'"\r\n]{0,300}\s+from\s*)?)|export\s*\{[^}]{0,300}\}\s*from\s*)(['"])([^'"\r\n]{1,240})\1/g;
 const SAFE_KEY = /^(?:\$playerId|\$itemId|[A-Za-z0-9_.:-]{1,128})$/;
+const DATA_COLLECTION = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+const DATA_ID = /^(?:\$playerId|\$itemId|[A-Za-z0-9._:-]{1,256})$/;
 const FACTORY_NAME = /^[A-Za-z_$][\w$]{0,127}$/;
 const MAX_SOURCE_BYTES = 128 * 1024;
 const MAX_MODULES = 32;
@@ -43,11 +45,20 @@ function productionModule(file) {
 }
 
 function inventoryProjection(value) {
-  if (!dataRecord(value, ["key", "path"]) || !validText(value.key, 128) || !SAFE_KEY.test(value.key)) return;
+  if (!dataRecord(value, ["key", "collection", "id", "path"])) return;
   if (!Array.isArray(value.path) || value.path.length > 8) return;
   if (!value.path.every(part => typeof part === "string" && SAFE_KEY.test(part)
     && ![".", "..", "__proto__", "constructor", "prototype"].includes(part))) return;
-  return { key: value.key, path: [...value.path] };
+  const path = [...value.path];
+  if (Object.hasOwn(value, "key")) {
+    if (Object.hasOwn(value, "collection") || Object.hasOwn(value, "id")) return;
+    if (validText(value.key, 128) && SAFE_KEY.test(value.key)) return { key: value.key, path };
+    return;
+  }
+  if (typeof value.collection === "string" && DATA_COLLECTION.test(value.collection)
+    && !value.collection.startsWith("platform_") && typeof value.id === "string" && DATA_ID.test(value.id)) {
+    return { collection: value.collection, id: value.id, path };
+  }
 }
 
 function parseBinding(selected) {

@@ -15,8 +15,9 @@ export default {
   "module": "server/payments.mjs",
   "factory": "createPaymentHandlers",
   "inventory": {
-    "key": "game-state",
-    "path": ["players", "$playerId", "items", "$itemId"]
+    "collection": "inventory",
+    "id": "$playerId",
+    "path": ["quantity"]
   },
   "product": {
     "itemId": "health-potion",
@@ -41,12 +42,12 @@ export default {
   The example product is the default if the field is omitted. Set
   `grantUnits` to the positive integer increase expected for the chosen
   SKU, including bundles. The default is one.
-- `inventory.key` and `inventory.path` locate the actual stored
-  nonnegative integer quantity in the game's inventory representation.
-  Use `$playerId` and `$itemId` where the game stores records under
-  those exact keys. A missing quantity starts at zero. The CLI reads
-  the state through its injected store and does not use a game-reported
-  test tally.
+- `inventory.collection`, `inventory.id`, and `inventory.path` locate
+  the actual stored nonnegative integer quantity. The `id` and path
+  members can use `$playerId` or `$itemId` for the exact keys. Define a
+  projection for the selected product in your flat Game Data record.
+  A missing quantity starts at zero. The CLI reads the record and grant
+  proof independently.
 
 ## Bind the production handlers
 
@@ -61,7 +62,8 @@ export function createPaymentHandlers({ platform, storage, scope }) {
   const service = openPaymentService({
     purchase: ({ requestId, playerId, itemId, name, currency, amountAtomic }) =>
       platform.purchase({ requestId, playerId, itemId, name, currency, amountAtomic }),
-    inventory: storage,
+    intents: storage,
+    grantData: platform.data,
     actor: { gameId: scope.gameId, playerId: scope.playerId, userId: scope.userId },
   });
 
@@ -84,12 +86,14 @@ catalog and storage behavior. `onCommand` receives the actual public
 [fulfillment command shape](../payment-fulfillment-v1.md). Its order and
 event IDs derive from the request UUID observed by the synthetic transport.
 
-The injected store exposes async `read(key)` and `update(key, apply)`.
-The write applies a transformation of a cloned record atomically or
-rejects it. Use the game's real inventory and idempotency logic to save
-the quantity and processed event ID together. Preflight opens a new
-instance of the production handlers over the same store to exercise
-rehydration, exact replay and recovery after an injected failed write.
+The injected `storage.read(key)` and `storage.update(key, apply)` support
+test-local purchase intents. Use your production service's normal intent
+storage contract. Bind `grantData.get` and `grantData.commitPaymentGrant`
+to Game Data for the actual inventory. The CLI emulator preregisters the
+synthetic paid event, enforces matching recipient-owned flat records, and
+commits the inventory and its proof together. Let the game use its actual
+grant logic. Preflight independently observes proof and quantity. It opens
+a fresh handler instance over the same records to exercise recovery.
 
 The injected scope is synthetic. In production, the host authenticates
 and routes the command to its original Room. Keep the frozen intent
@@ -108,8 +112,8 @@ or the command's issuer text alone cannot establish that trust.
 | Retry | A retry after ambiguous transport failure reuses the original request UUID after handler restart. |
 | Pending | A processing or in-progress order leaves inventory intact before fulfillment. |
 | Duplicate | Replaying a matching event in the same game instance grants once. |
-| Recovery | A failed inventory write leaves no partial grant. Recreating the handlers and replaying can apply the valid command exactly once. |
-| Persistence | Recreating the handlers over the original records preserves the quantity and prevents another grant. |
+| Recovery | A failed inventory write leaves no partial grant. Recreating the handlers and replaying can apply the valid command exactly once. A committed grant with a lost response returns the original proof on replay. |
+| Persistence | Recreating the handlers over the original records preserves the quantity and prevents another grant. A separate paid order can still apply its own grant. |
 
 Run full preflight from your game checkout after reviewing the game and
 committing the fixture and any supporting changes.
@@ -121,12 +125,15 @@ npx --yes @randseed/cli@latest preflight --json
 Use a CLI release with payment evidence support. A read-only invocation
 does not run the verifier. A missing payment scenario, unresolved
 production binding, unsupported runtime or unobserved transport remains
-`UNVERIFIED`. When an executable probe observes a broken expectation, its
+`UNVERIFIED`. A legacy `inventory.key` / `path` binding can expose broken
+purchase behavior. It stays `UNVERIFIED` without the independently observed
+grant path. When an executable probe observes a broken expectation, its
 failure includes a bounded `paymentCase` and specific next steps.
 
-The runner uses synthetic receipts, commands and local storage. It does
-not verify or execute a real payment, verify deployed delivery, or
-establish the durability of a production storage service. For inventory
+The runner uses synthetic receipts, commands and a local emulator. A
+local pass covers the tested handler and inventory effect. Verify compatible
+host support, a durable committed receipt and inventory readback separately.
+For inventory
 that must survive game releases, use and verify a trusted game-owned data
 store such as the configured [Game Data service](../game-data-v1.md).
 Room state and Room-local storage do not establish cross-release inventory
@@ -145,9 +152,10 @@ Add native Rust tests against the actual production service and
 [`PlatformClient::with_vhost_map` test pattern](../../rust/randseed-game-sdk/tests/platform_payment.rs)
 to route `platform.payments` to a local stub on an ephemeral loopback port.
 Save the original generated request UUID in the intended test store.
-Replay the matching typed command and a mismatching order through the
-existing router, restart the handlers over the same records, and inspect
-the persisted inventory. Include the failure, cancellation, pending and
+Bind the gate through `GameDataClient::commit_payment_grant` on the production
+handler. Replay the matching command and a mismatching order through the
+existing router, restart the handlers over the same records, and inspect the
+durable grant receipt and inventory. Include the failure, cancellation, pending and
 retry fixtures in the table. Run the new test with your project's Rust
 test command, for example `cargo test --locked --test payment_fulfillment`
 if that is your test target. Report the native evidence separately from

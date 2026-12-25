@@ -11,6 +11,9 @@ export const PAYMENT_DESCRIPTOR = {
   module: PRODUCTION, factory: "createPaymentHandlers",
   inventory: { key: "game", path: ["players", "$playerId", "items", "$itemId"] },
 };
+export const GRANT_DESCRIPTOR = {
+  ...PAYMENT_DESCRIPTOR, inventory: { collection: "inventory", id: "$playerId", path: ["quantity"] },
+};
 
 const CLI = fileURLToPath(new URL("../bin/randseed.mjs", import.meta.url));
 export const BUILD = { skip: !(process.platform === "linux" && /^(?:22|24)\./.test(process.versions.node)) };
@@ -50,6 +53,13 @@ export function createPaymentHandlers({ platform, storage, scope }) {
     if (event.userId !== scope.userId || event.gameId !== scope.gameId) return;
     if (event.sku !== product.itemId || event.itemName !== product.name
       || event.currency !== product.currency || event.amount !== product.amountAtomic) return;
+    __APPLY_PAYMENT__
+  }
+  return { submit, retry: submit, cancel, onCommand };
+}
+`;
+
+const LEGACY_GRANT = `
     await storage.update("game", prior => {
       const value = prior ?? empty();
       __RECOVERY_GUARD__
@@ -59,15 +69,28 @@ export function createPaymentHandlers({ platform, storage, scope }) {
       return grant(value);
     })__WRITE_ERROR__;
     __AFTER_WRITE__
-  }
-  return { submit, retry: submit, cancel, onCommand };
-}
 `;
 
-export function paymentProduction(behavior = "correct", product = CATALOG, grantUnits = 1) {
+const DURABLE_GRANT = `
+    const state = await storage.read("game");
+    if (!Object.values(state?.requests ?? {}).includes(event.orderId) || event.eventId !== event.orderId) return;
+    const id = scope.playerId;
+    const prior = await platform.data.get("inventory", id);
+    const quantity = (prior?.value?.quantity ?? 0) + __UNITS__;
+    const mutation = { op: "put", collection: "inventory", id, expectedRevision: prior?.revision ?? 0,
+      value: { __QUANTITY_FIELD__: quantity } };
+    return __GRANT_RESULT__;
+`;
+
+export function paymentProduction(behavior = "correct", product = CATALOG, grantUnits = 1, durable = false) {
   return SOURCE
+    .replace("__APPLY_PAYMENT__", durable ? DURABLE_GRANT : LEGACY_GRANT)
     .replace("__PRODUCT__", JSON.stringify(product))
-    .replace("__UNITS__", String(grantUnits))
+    .replaceAll("__UNITS__", String(grantUnits))
+    .replace("__QUANTITY_FIELD__", behavior === "wrong-product-grant" ? "otherQuantity" : "quantity")
+    .replace("__GRANT_RESULT__", behavior === "forged-grant"
+      ? '{ eventId: event.eventId, orderId: event.orderId, items: [{ collection: "inventory", id, revision: 1, deleted: false }] }'
+      : "platform.data.commitPaymentGrant({ payment: event, mutations: [mutation] })")
     .replace("__REQUEST_ID__", behavior === "wrong-retry" ? "candidate" : "state.requests[intent.intentId]")
     .replace("__EARLY_GRANT__", earlyGrant(behavior))
     .replace("__CANCEL__", behavior === "wrong-cancel" ? "function cancel(intent) { return submit(intent); }" : "function cancel() {}")
@@ -93,7 +116,7 @@ function earlyGrant(behavior) {
   return status ? `if (result.status === "${status}") await storage.update("game", prior => grant(prior ?? empty()));` : "";
 }
 
-export function fixture(t, { cli = CLI, behavior, product, grantUnits,
+export function fixture(t, { cli = CLI, behavior, product, grantUnits, durable = false,
   quality = { capabilities: ["purchases"], scenarios: ["payments"] } } = {}) {
   const root = mkdtempSync(join(tmpdir(), "randseed-payment-evidence-"));
   t.after(() => rmSync(root, { force: true, recursive: true }));
@@ -108,11 +131,11 @@ export function fixture(t, { cli = CLI, behavior, product, grantUnits,
     assert.ifError(result.error);
     assert.equal(result.status, 0, result.stderr);
   }
-  const declared = { ...PAYMENT_DESCRIPTOR, ...(product && { product }), ...(grantUnits && { grantUnits }) };
+  const declared = { ...(durable ? GRANT_DESCRIPTOR : PAYMENT_DESCRIPTOR), ...(product && { product }), ...(grantUnits && { grantUnits }) };
   if (quality) save("randseed.quality.json", { version: 1, ...quality });
   save(".github/workflows/randseed-deploy.yml", "# randseed-workflow-version: 19\n");
   save("dist/index.html", "<!doctype html><html><head><title>Fixture</title></head><body></body></html>");
-  save(PRODUCTION, paymentProduction(behavior, product, grantUnits));
+  save(PRODUCTION, paymentProduction(behavior, product, grantUnits, durable));
   save("test/randseed/payments.test.mjs", `export default ${JSON.stringify(declared, null, 2)};\n`);
   save("test/randseed/assets.test.mjs", "export default ({ assert }) => assert.ok(true);\n");
   return { root, save, commit() {

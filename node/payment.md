@@ -52,18 +52,24 @@ async function onCommand(command, state) {
   const event = decodePaymentFulfilledCommand(command);
   if (!event) return handleOtherCommand(command, state);
 
-  const updatedState = await inventory.transaction(async tx => {
-    const intent = await tx.readPurchaseIntent(event.orderId);
-    verifyOriginalIntent(intent, event, trustedContext);
-    return tx.applyEntitlementOnce(event.eventId, intent);
+  const intent = await readPurchaseIntent(event.orderId);
+  verifyOriginalIntent(intent, event, trustedContext);
+  const id = intent.inventoryId;
+  const previous = await platform.data.get("inventory", id);
+  const quantity = (previous?.value?.quantity ?? 0) + intent.grantUnits;
+  await platform.data.commitPaymentGrant({
+    payment: event,
+    mutations: [{ op: "put", collection: "inventory", id,
+      expectedRevision: previous?.revision ?? 0,
+      value: { userId: intent.playerId, itemId: intent.itemId, quantity } }],
   });
-  return { state: updatedState };
+  return { state: projectInventory(state, await platform.data.get("inventory", id)) };
 }
 ```
 
-`inventory`, `trustedContext`, `verifyOriginalIntent`, and
-`handleOtherCommand` stand for your game's existing storage, authenticated
-callback context, and logic. Persist the Room-scoped authorized intent before
+Use your game's existing durable intent storage, authenticated callback
+context, and inventory projection. Register the `inventory` schema with its
+flat scalar fields. Persist the Room-scoped authorized intent before
 calling `purchase`. Verify the active game, intended player, SKU, item name,
 currency, and exact atomic amount against that frozen record. The host
 validates the original Room. `MatchConfig` does not expose the host's
@@ -72,12 +78,12 @@ supplies an ID in that same namespace. If your item is tied to a match or
 hand, also check the saved match binding. Withhold the grant and reconcile
 missing or conflicting records.
 
-`applyEntitlementOnce` updates the item and records the original `eventId`
-and order binding atomically. It returns the same committed state for an exact
-replay, including after a restart. If a write's outcome is uncertain, confirm
-the durable state before any retry. Keep the original event ID and intent.
-Use the resulting game inventory for authoritative UI state. A browser
-notification can show feedback while that state is being refreshed.
+`commitPaymentGrant` requires a compatible enabled host. It commits the
+game-owned asset update and platform proof together and returns the original
+receipt on authorized replay. If the outcome is uncertain or the host rejects
+the protocol, keep the original event and intent for reconciliation. There is
+no automatic retry. Use game inventory for authoritative UI state. Player
+presence and UI delivery are independent of [durable grant completion](../protocol/payment-grant-v1.md).
 
 ## Purchase errors and player feedback
 
