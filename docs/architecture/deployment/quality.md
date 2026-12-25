@@ -403,7 +403,7 @@ keeps versionless action lists valid for legacy games. An explicit
 profile. This changes the CLI report only. Host protocols, SDK exports,
 and game state stay unchanged.
 
-- [ ] **B1** Reuse the local Room integration request and SDK validators.
+- [x] **B1** Reuse the local Room integration request and SDK validators.
   Check the served version and action list separately from optional profile
   matching. Keep the checker and child result contract bounded. Cover
   versionless, wrong, invalid, valid and unobserved manifests. Never run
@@ -416,3 +416,17 @@ and game state stay unchanged.
 - [ ] **B4** Exercise the standalone archive, compare exact source commits,
   verify the version against npm and run the Q-09 integration checks.
   Record release evidence on the PR. No npm publication is included.
+
+The B1 tracer at `436bdfd` passed 60 focused tests. The approved second
+gate requires original-Guard, receipt and state observations for a
+representative guarded action when the plan opts into `guardV2`.
+
+- [ ] **G1** Verify the game-provided observations across four controlled
+  delivery delays, changed state, same-tick expiry and a duplicate.
+- [ ] **G2** Bind the evidence to a served action and a passing counted
+  clock scenario. Preserve the independent gameplay profile check and
+  leave missing evidence unverified.
+- [ ] **G3** Extend B2 with a packed regression for both gates and check
+  failure precedence and privacy in both report formats.
+- [ ] **G4** Extend B3 with a tested migration example and document the
+  opt-in's required observations, local scope and upgrade behavior.
