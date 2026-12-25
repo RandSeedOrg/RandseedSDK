@@ -198,19 +198,21 @@ test("the packed CLI completes an opted-in local Room check using its bundled va
   assert.ok(actual.checks.some(check => check.status === "PASS" && check.code === "QUALITY_ROOM_PASSED"));
 });
 
-const guardDriver = fault => `
+const GUARD_DRIVER_BODY = `
 const rooms = new Map();
 const projection = room => ({ private_units: room.units, open: room.open });
-const fault = ${JSON.stringify(fault)};
 
 function processInput(room, data, actionId, atMs) {
   if (atMs >= room.deadlineMs) room.open = false;
+  if (!data) return;
   if (room.receipts.has(actionId)) return room.receipts.get(actionId);
   let status = "rejected";
-  if (data && room.open && data.action === "private_move" && data.actionGuard === room.currentGuard) {
-    room.units -= 1;
+  const eligible = data.action === "private_move" && data.actionGuard === room.currentGuard;
+  const late = atMs > room.deadlineMs;
+  if (eligible && (room.open || late && fault === "late-apply")) {
+    if (!noEffect) room.units -= 1;
     status = "applied";
-  } else if (data && !room.open && fault === "effects") {
+  } else if (!room.open && (fault === "effects" || late && fault === "late-effects")) {
     room.units -= 1;
   }
   const receipt = { actionId: fault === "receipt" ? "private_id_wrong" : actionId, status };
@@ -223,28 +225,46 @@ function observe(room, { data, actionId, originalGuard }, atMs, before = project
   return { data, actionId, originalGuard, receipt, before, after: projection(room) };
 }
 
+function observeAtExpiry(room, intent, atMs) {
+  const control = { ...room, receipts: new Map(room.receipts) };
+  processInput(control, undefined, undefined, atMs);
+  return observe(room, intent, atMs, projection(control));
+}
+
 export function runGuardCase(kind, { delayMs, replay }) {
+  if (kind === omitCase && (kind !== "delayed" || delayMs === 1500)) return;
   if (replay) {
     return observe(rooms.get(replay.actionId), replay, replay.delayMs);
   }
   const actionId = "private_id_" + kind + (delayMs ?? "");
-  const room = { units: 2, open: true, currentGuard: "private_guard_original", deadlineMs: 2000, receipts: new Map() };
+  const deadlineMs = policy?.validForMs === null ? Infinity : policy?.validForMs ?? 2000;
+  const room = { units: 2, open: true, currentGuard: "private_guard_original", deadlineMs, receipts: new Map() };
   rooms.set(actionId, room);
   const originalGuard = room.currentGuard;
   const intent = { data: { action: "private_move", actionGuard: originalGuard }, actionId, originalGuard };
   if (kind === "stale") {
     room.currentGuard = "private_guard_changed";
-    return { ...observe(room, intent, 100), currentGuard: room.currentGuard };
+    return { ...observe(room, intent, 0), currentGuard: room.currentGuard };
   }
   if (kind === "expired") {
-    const deadlineMs = room.deadlineMs;
-    const control = { ...room, receipts: new Map() };
-    processInput(control, undefined, actionId, deadlineMs);
-    return { ...observe(room, intent, deadlineMs, projection(control)), deadlineMs, processedAtMs: deadlineMs };
+    return { ...observeAtExpiry(room, intent, deadlineMs), deadlineMs, processedAtMs: deadlineMs };
   }
-  return { ...observe(room, intent, delayMs), delayMs, expectedAfter: { private_units: 1, open: true } };
+  if (delayMs >= deadlineMs) {
+    const evidence = observeAtExpiry(room, intent, delayMs);
+    return { ...evidence, delayMs, expectedAfter: evidence.before };
+  }
+  const expectedAfter = { private_units: noEffect ? 2 : 1, open: true };
+  return { ...observe(room, intent, delayMs), delayMs, expectedAfter };
 }
 `;
+
+function guardDriver({ fault, policy, noEffect = false, omitCase }) {
+  return `const fault = ${JSON.stringify(fault)};
+const noEffect = ${JSON.stringify(noEffect)};
+const omitCase = ${JSON.stringify(omitCase)};
+export const policy = ${JSON.stringify(policy)};
+${GUARD_DRIVER_BODY}`;
+}
 
 function clockExample() {
   const guide = readFileSync(join(ROOT, "protocol/quality/README.md"), "utf8");
@@ -253,14 +273,20 @@ function clockExample() {
   return sample[1];
 }
 
-function saveGuardCase(game, { manifest, fault, clock = clockExample(), capabilities = ["room", "guardV2"] }) {
+function saveGuardCase(game, { manifest, clock = clockExample(), capabilities = ["room", "guardV2"], ...driverOptions }) {
   saveGame(game, "build/server.mjs", ROOM(manifest));
   saveGame(game, "randseed.quality.json", JSON.stringify({
     version: 1, capabilities, scenarios: ["clock"],
     ...(capabilities.includes("room") && { room: { players: ["seat-test"] } }),
   }));
   saveGame(game, "test/randseed/clock.test.mjs", clock);
-  saveGame(game, "test/randseed/bind-guard-driver.mjs", guardDriver(fault));
+  saveGame(game, "test/randseed/bind-guard-driver.mjs", guardDriver(driverOptions));
+}
+
+function assertClockPassed(report, assertions) {
+  const clock = report.checks.find(check => check.group === "clock" && check.code === "QUALITY_SCENARIO_PASSED");
+  assert.equal(clock?.status, "PASS");
+  assert.equal(clock.assertions, assertions);
 }
 
 function guardCheck(report, suffix, status) {
@@ -295,7 +321,7 @@ test("packed Guard v2 preflight binds the documented clock to staged manifest ac
   const passed = preflight(0, "--json");
   guardCheck(passed, "MANIFEST_PASSED", "PASS");
   guardCheck(passed, "CASES_PASSED", "PASS");
-  assert.ok(passed.checks.some(check => check.group === "clock" && check.assertions === 7 && check.status === "PASS"));
+  assertClockPassed(passed, 7);
 
   const failures = [
     { manifest: V2_MANIFEST, fault: "receipt" },
@@ -339,6 +365,53 @@ test("packed Guard v2 preflight distinguishes missing evidence, a legacy manifes
   const review = legacy.findings.find(item => item.code === "QUALITY_GUARD_LEGACY_REVIEW");
   assert.equal(review.blocking, false);
   assert.match(preflight(0), /WARNING .*QUALITY_GUARD_LEGACY_REVIEW/);
+});
+
+test("packed Guard v2 preflight accepts game-specific deadlines and idempotent effects", BUILD, t => {
+  const { game, commit, preflight } = packedRoom(t);
+  const cases = [
+    [{ policy: { validForMs: 800 } }, 7],
+    [{ policy: { validForMs: 100 } }, 8],
+    [{ policy: { validForMs: null } }, 6],
+    [{ policy: { idempotent: true }, noEffect: true }, 7],
+  ];
+  for (const [options, assertions] of cases) {
+    saveGuardCase(game, { manifest: V2_MANIFEST, ...options });
+    commit();
+    const report = preflight(0, "--json");
+    guardCheck(report, "MANIFEST_PASSED", "PASS");
+    guardCheck(report, "CASES_PASSED", "PASS");
+    assertClockPassed(report, assertions);
+  }
+});
+
+test("packed Guard v2 preflight fails contradictory timing, effects and receipt evidence", BUILD, t => {
+  const { game, commit, preflight } = packedRoom(t);
+  const cases = [
+    { policy: { validForMs: 800 }, fault: "late-apply" },
+    { policy: { validForMs: 800 }, fault: "late-effects" },
+    { noEffect: true },
+    { policy: { idempotent: true }, noEffect: true, fault: "receipt" },
+  ];
+  for (const options of cases) {
+    saveGuardCase(game, { manifest: V2_MANIFEST, ...options });
+    commit();
+    const report = preflight(1, "--json");
+    guardCheck(report, "MANIFEST_PASSED", "PASS");
+    guardCheck(report, "CASES_MISMATCH", "FAIL");
+  }
+});
+
+test("packed untimed Guard v2 preflight requires delayed, stale and duplicate evidence", BUILD, t => {
+  const { game, commit, preflight } = packedRoom(t);
+  for (const omitCase of ["delayed", "stale", "duplicate"]) {
+    saveGuardCase(game, { manifest: V2_MANIFEST, policy: { validForMs: null }, omitCase });
+    commit();
+    const report = preflight(2, "--json");
+    guardCheck(report, "MANIFEST_PASSED", "PASS");
+    guardCheck(report, "CASES_UNVERIFIED", "UNVERIFIED");
+    assertClockPassed(report, 5);
+  }
 });
 
 test("pack rejects missing, relative, and nonempty output directories", t => {
