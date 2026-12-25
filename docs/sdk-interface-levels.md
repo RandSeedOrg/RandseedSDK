@@ -135,7 +135,7 @@ their existing settings.
 | Room storage and messaging | **Optional**, or **Required** where a core feature depends on them. `PlatformClient` provides SQL, KV get/put/delete, broadcast, directed sends and online roster reads. Rust also exposes `get_players_with_profiles`. Keep the Room storage scope explicit. | The dependent feature loses messages, roster details or scoped persistence. |
 | Result Units | **Recommended** for secondary match reports; **Required** where the result is a promised feature. Declare `resultDefinition` and emit validated `resultUnits`. | Match play can complete without optional reporting, but downstream consumers get no result events. |
 | Agent contracts and views | **Optional** for assistance; **Required** for advertised Agent modes. Use capability and player-contract callbacks, recipient projection helpers and the typed lease/action/receipt contracts. | Agent features become unavailable. Incorrect projections can disclose another seat's state or admit unsupported operations. |
-| Server purchases | **Optional** unless purchase or fulfillment is core. Use `PlatformClient.purchase` on an enabled trusted host, the documented request/receipt types, and the separate idempotent fulfillment flow. | Purchases become unavailable, or a posted payment can be mistaken for completed item delivery. |
+| Server purchases | **Optional** as a feature. Games that offer purchases are **required** to preserve server-authorized intent and handle the [trusted v1 fulfillment command](../protocol/payment-fulfillment-v1.md) atomically and idempotently. `PlatformClient.purchase` requires an enabled host. `decodePaymentFulfilledCommand` (Node) and `decode_payment_fulfilled_command` (Rust) are **optional** typed wire validators. | Ignoring fulfillment leaves orders without an applied entitlement. Applying a replay twice can change inventory again. |
 | Validators and structured errors | **Recommended** at custom integration boundaries. Use the exported manifest, roster, tick, JSON, result, replay and Agent validators appropriate to the call. Preserve SDK machine-readable error codes and distinguish an uncertain outcome from a definitive rejection. | Schema errors surface later, diagnostics lose detail, or a caller makes an unsafe retry. |
 | Diagnostics and low-level transport | **Optional**. Node `runSerialBenchmark` and Rust `run_serial_benchmark` help measure game callbacks. Use public Stream message types and helpers such as Node `attachStreamUpgradeHandler` or Rust `create_game_router_with_stream` only for a custom transport. | Benchmark and transport diagnostics are unavailable. A custom protocol path needs its own compatibility verification. |
 
@@ -143,6 +143,15 @@ The exact source inventory is in the [Node package exports](../node/src/index.ts
 and the [Rust crate exports](../rust/randseed-game-sdk/src/lib.rs). The
 [server interface reference](../protocol/server-sdk-reference.md) links to
 the relevant service contracts.
+
+For purchases, enable the `purchases` profile and its `payments` scenario in
+`randseed.quality.json`. Trusted full preflight uses the declarative
+`test/randseed/payments.test.mjs` binding to exercise the real submit, retry,
+cancel, and command handlers with synthetic payments. It independently checks
+durable game inventory for separate payment and fulfillment, duplicate
+delivery, and recovery. Unavailable bindings remain `UNVERIFIED`. The
+`assets` scenario covers game statistics. Confirm the actual Room host,
+deployment, and authorized player flow separately.
 
 ## Timing and safe recovery
 

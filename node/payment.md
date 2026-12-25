@@ -37,6 +37,45 @@ fulfillment event from the durable room outbox/acknowledgment flow. Apply the
 item only when handling that fulfillment event, and deduplicate its stable
 event ID as required by the room protocol.
 
+## Apply trusted fulfillment to durable inventory
+
+Register your handler on the authenticated host command path. The optional
+`decodePaymentFulfilledCommand` helper checks the
+[v1 envelope and payload](../protocol/payment-fulfillment-v1.md). A malformed
+fulfillment throws `INVALID_REQUEST`. Other commands continue through your
+game's existing command handler.
+
+```js
+import { decodePaymentFulfilledCommand } from "@randseed/server-sdk";
+
+async function onCommand(command, state) {
+  const event = decodePaymentFulfilledCommand(command);
+  if (!event) return handleOtherCommand(command, state);
+
+  const updatedState = await inventory.transaction(async tx => {
+    const intent = await tx.readPurchaseIntent(event.orderId);
+    verifyOriginalIntent(intent, event, activeRoom);
+    return tx.applyEntitlementOnce(event.eventId, intent);
+  });
+  return { state: updatedState };
+}
+```
+
+`inventory`, `activeRoom`, `verifyOriginalIntent`, and `handleOtherCommand`
+stand for your game's existing storage, trusted Room context, and logic.
+Persist the authorized intent before calling `purchase`. Verify the active
+game and Room, intended player, SKU, item name, currency, and exact atomic amount against
+that frozen record. If your item is tied to a match or hand, also check the
+saved match binding. Withhold the grant and reconcile missing or conflicting
+records.
+
+`applyEntitlementOnce` updates the item and records the original `eventId`
+and order binding atomically. It returns the same committed state for an exact
+replay, including after a restart. If a write's outcome is uncertain, confirm
+the durable state before any retry. Keep the original event ID and intent.
+Use the resulting game inventory for authoritative UI state. A browser
+notification can show feedback while that state is being refreshed.
+
 ## Purchase errors and player feedback
 
 The platform owns purchase error codes. Codes are stable, open-ended strings;

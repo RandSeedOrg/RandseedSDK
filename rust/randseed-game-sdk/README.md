@@ -365,6 +365,26 @@ the response. A `PROCESSING` response acknowledges submission; an immediate
 separate durable fulfillment event and acknowledgment flow is the grant
 boundary.
 
+Handle [`PAYMENT_FULFILLED`](../../protocol/payment-fulfillment-v1.md) in
+your authenticated `on_command` or `on_command_ext` callback. Call
+`decode_payment_fulfilled_command(&command)?` to obtain the optional typed
+`PaymentFulfilledEvent`. Validate the active game and Room and compare the event
+to the saved purchase intent, including recipient, SKU, currency and amount.
+Games with match-specific entitlements also check the saved match binding.
+Commit the exact event ID and entitlement atomically, then return committed
+state. On restart, use the saved event to keep replay from adding another item.
+Use the installed SDK and target Room host to confirm feature availability.
+
+From the SDK checkout, run the synthetic fulfillment and purchase tests with
+`cargo test --locked -p randseed-game-sdk --test payment_fulfillment --test platform_payment`.
+Adapt `tests/payment_fulfillment.rs` to construct your actual `GameServer` with
+isolated storage and a fake purchase transport. Deliver the fixture via
+`/onCommand`, reconstruct the game against the same storage, and deliver the
+same command again. Assert that the saved event and inventory change appear
+once and that wrong player, Room, or product bindings cannot change inventory.
+This Rust test supplies separate offline evidence when the CLI's Node payment
+driver cannot load the Rust handler.
+
 Purchase responses may carry a stable platform `code` and a platform-authored
 `user_message`. Failed HTTP requests return `SdkError::PlatformPurchase` with
 the HTTP status and any safe code/message; raw platform `error` text is not
