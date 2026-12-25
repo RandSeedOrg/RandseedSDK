@@ -71,13 +71,18 @@ and the `clock` scenario. Full preflight uses the staged server's
 profile. Games using legacy tick admission can omit `guardV2`.
 
 Update existing `guardV2` clock scenarios to call `guardV2.checkCase` for a
-listed action. Submit the original guard, action ID, matching terminal
+listed state-based action. Submit the original guard, action ID, matching terminal
 receipt, and business state before and after each delivery. Cover 100, 500,
-1000, and 1500 ms of controlled delay, a changed authoritative guard, expiry
-on the delivery tick, and duplicate delivery. Keep game-bound counted
-assertions. An earlier counted pass without the required case observations
-now leaves the capability `UNVERIFIED`. Read-only mode leaves both kinds of
-evidence `UNVERIFIED`. Confirmed discrepancies fail preflight. Use the
+1000, and 1500 ms of controlled delay, a changed authoritative guard, and
+duplicate delivery. Verify expiry on the delivery tick for a timed action.
+Use one consistent optional `evidence.policy` to declare the action's
+remaining validity in `validForMs` or allow valid no-effect application
+with `idempotent: true`. A validity window of 100 ms or less also requires
+immediate delivery. Explicit `validForMs: null` omits the expiry case.
+Keep game-bound counted assertions. An earlier counted pass without the
+required case observations now leaves the capability `UNVERIFIED`.
+Read-only mode leaves both kinds of evidence `UNVERIFIED`. Confirmed
+discrepancies fail preflight. Use the
 [Guard v2 migration example](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/README.md#verify-guard-v2-in-clock)
 and verify the target host separately.
 

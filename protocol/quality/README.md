@@ -385,8 +385,12 @@ omit `guardV2` and retain their versionless action lists. The CLI can report
 an advisory review when it observes a legacy list.
 
 The runner supplies `guardV2.checkCase(kind, evidence)` to the selected
-`clock` scenario. Submit every case below for one action from the served
-list. Each observation contains the actual sent JSON `data`, including
+`clock` scenario. Submit the applicable cases below for one representative
+state-based action from the served list. For a hybrid game, use a state-based
+action for this matrix. Pure real-time games can omit `guardV2`. A selected
+gameplay profile still has its own action coverage checks.
+
+Each observation contains the actual sent JSON `data`, including
 `data.action` and `data.actionGuard`. Include the `originalGuard` captured
 with the player's intent, the dispatched `actionId`, and a matching terminal
 `receipt` with `actionId` and `status`. The sent guard must equal the original
@@ -394,16 +398,32 @@ guard. Use nonempty, independent JSON object snapshots in `before` and `after` t
 compare authoritative business effects, such as balances and items granted.
 Exclude ambient tick counters and unrelated updates from these snapshots.
 
+Use the same optional `evidence.policy` on every observation for the
+selected action. The CLI checks this game-supplied declaration for
+consistency.
+
+| Policy field | Values and defaults |
+| --- | --- |
+| `validForMs` | A positive safe integer gives remaining validity at capture. Delivery before that many milliseconds must apply when the state still matches. Delivery at or after that many milliseconds must reject without additional effects. A window of at most `100` ms also requires a `0` ms applied case. Omission expects all four standard delays to apply and a separate expiry case. Explicit `null` means no deadline. All four delays must apply and an expiry case is inapplicable. |
+| `idempotent` | Use `true` for actions that may apply successfully without changing the observed business state. It still requires a matching `applied` receipt. Omission defaults to `false` and requires a change when the action applies. Either value requires rejections and duplicate deliveries to add no effects. |
+
+An unknown policy field, invalid field value, or conflicting policy fails the
+evidence check. An expiry observation with `validForMs: null` also fails.
+For a window of `800` ms, report applied receipts at `100` and `500` ms and
+rejected receipts at `1000` and `1500` ms. Also verify rejection on the
+exact expiry tick. An idempotent action such as selecting the already active
+setting may apply with identical projections and its own matching receipt.
+
 | Case | Required observation |
 | --- | --- |
-| `delayed` | Give `delayMs` for each of 100, 500, 1000, and 1500. Keep the game state and deadline valid at delivery. Each matching receipt is `applied` and its business effects change. |
+| `delayed` | Give `delayMs` for each of 100, 500, 1000, and 1500, plus 0 for a window of at most 100 ms. Inject only the timing change. Match the receipt and business effects to the applicable policy. For a timed rejection, use a no-input control at the same simulated time to establish the baseline for `before`. |
 | `stale` | Set `currentGuard` to the changed authoritative guard observed before processing. Deliver the original intent. Its receipt is `rejected` and its business effects stay unchanged. |
-| `expired` | Deliver on the tick when the game expires the intent. Give the same nonnegative integer clock value in `deadlineMs` and `processedAtMs`. Compare the projection after expiry without input against the projection after expiry with input, starting both runs from the same state. Require a `rejected` receipt and no additional effects. |
-| `duplicate` | Redeliver one of the applied delayed submissions with the same action ID and original guard. The projection before replay equals the original projection after application. Require a terminal receipt and no additional effects. |
+| `expired` | When the action has a deadline, deliver on the tick when it expires. Give the same nonnegative safe integer clock value in `deadlineMs` and `processedAtMs`. Compare the projection after expiry without input against the projection after expiry with input, starting both runs from the same state. Require a `rejected` receipt and no additional effects. |
+| `duplicate` | Redeliver one of the applied delayed submissions with the same action ID, original guard, and complete JSON input. The projection before replay equals the original projection after application. Require a terminal receipt and no additional effects. |
 
 Give each delayed, stale, and expired submission a distinct action ID.
 Keep the same action name across all observations. Drive delays and expiry
-with a controlled clock. Capture inputs through your real dispatch path and
+by advancing a controlled clock. Capture inputs through your real dispatch path and
 receipts and effects from your authoritative handler. Also exercise missing
 and incorrect guards separately. Assert rejection by the same action ID and
 verify no side effects. Keep those additional negative tests in the scenario
@@ -412,34 +432,41 @@ alongside the matrix.
 Copy this example into `test/randseed/clock.test.mjs`. Implement
 `runGuardCase(kind, options)` in `./bind-guard-driver.mjs` using your actual
 game and synthetic inputs on a local transport. Return the observation fields
-above. For `duplicate`, use `options.replay` to resend the previously
-observed input unchanged in the fixture that applied it. For each delayed
-case, derive `expectedAfter`
-independently from your game rules and fixture, then compare it with the
-actual projection.
+above. Export `policy` from the driver when the action needs a validity or
+idempotence declaration. For `duplicate`, use `options.replay` to resend
+the previously applied input unchanged in the fixture that applied it.
+For each delayed case, derive `expectedAfter` independently from your game
+rules and fixture. For a timed rejection, advance the no-input control from
+the same state and use its projection as `expectedAfter`.
 
 <!-- guard-v2-clock-example -->
 ```js
-import { runGuardCase } from "./bind-guard-driver.mjs";
+import * as driver from "./bind-guard-driver.mjs";
 
 export default async function clock({ assert, guardV2 }) {
+  const { policy, runGuardCase } = driver;
+  const windowMs = policy?.validForMs;
+  const delays = [100, 500, 1000, 1500];
+  if (typeof windowMs === "number" && windowMs <= 100) delays.unshift(0);
+
   let firstApplied;
-  for (const delayMs of [100, 500, 1000, 1500]) {
+  for (const delayMs of delays) {
     const observed = await runGuardCase("delayed", { delayMs });
-    if (guardV2.checkCase("delayed", observed)) {
+    if (guardV2.checkCase("delayed", { ...observed, policy })) {
       assert.deepEqual(observed.after, observed.expectedAfter);
-      firstApplied ??= observed;
+      if (observed.receipt.status === "applied") firstApplied ??= observed;
     }
   }
-  for (const kind of ["stale", "expired"]) {
+  const rejectionCases = windowMs === null ? ["stale"] : ["stale", "expired"];
+  for (const kind of rejectionCases) {
     const observed = await runGuardCase(kind, {});
-    if (guardV2.checkCase(kind, observed)) {
+    if (guardV2.checkCase(kind, { ...observed, policy })) {
       assert.equal(observed.receipt.status, "rejected");
     }
   }
   if (firstApplied) {
     const observed = await runGuardCase("duplicate", { replay: firstApplied });
-    if (guardV2.checkCase("duplicate", observed)) {
+    if (guardV2.checkCase("duplicate", { ...observed, policy })) {
       assert.deepEqual(observed.after, firstApplied.after);
     }
   }
@@ -455,8 +482,9 @@ unavailable evidence yields `UNVERIFIED`, including in read-only mode. An
 observed mismatch yields `FAIL`. A generic counted pass or the supplied
 sample adapter leaves the Guard v2 evidence incomplete. The CLI checks the
 staged manifest directly and validates consistency of the observations that
-the game-bound scenario supplies. Verify business rules on your game and
-host behavior in authorized Preview.
+the game-bound scenario supplies. These observations cover the selected
+action under controlled conditions. Verify the rest of your game and host
+behavior in authorized Preview separately.
 
 ### Verify wallet recovery against game code
 
@@ -603,7 +631,7 @@ and reconnect separately in authorized Preview.
 | `cold-start` | Load an authoritative baseline without duplicate credit, reconcile a 409, and release the lock after an empty batch. Fail a terminal settlement write and restart without another tick. Verify durable recovery and idempotence by match identity. |
 | `multi-room` | Verify locked state preservation and stale connection rejection. Test readiness and snapshot events in both orders. Display the final snapshot after close while input stays locked. |
 | `slow-io` | Tick and join progress with a pending read and no stale private projection after membership changes. |
-| `clock` | Verify missing and recovered samples deduct time once and ordinary ticks refresh the projection. For Guard v2, verify expiry precedes validation, rejection adds no effects, and ambiguous requests reconcile before retry. |
+| `clock` | Verify missing and recovered samples deduct time once and ordinary ticks refresh the projection. For Guard v2, verify delays against the action's policy, expiry ordering when applicable, and no added effects from rejection or duplicate delivery. Reconcile ambiguous requests before retry. |
 | `assets` | Conserve integer units and keep purchase retry identity separate from `item_granted` deduplication. Read more than 100 records across pages, merge by stable ID, and preserve authoritative fields when an archive entry is sparse. |
 | `version-build` | Reconnect keeps the assigned Room version and full session URL. Test one retry on explicit scope change in the sample. Preflight checks build artifacts separately. |
 
