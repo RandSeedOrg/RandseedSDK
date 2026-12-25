@@ -44,7 +44,7 @@ function copyJson(value, ancestors = new Set()) {
   return array ? entries.map(([, entry]) => entry) : Object.fromEntries(entries);
 }
 
-function projection(value) {
+export function projection(value) {
   if (value === undefined) return;
   requireEvidence(plainRecord(value));
   const copy = copyJson(value);
