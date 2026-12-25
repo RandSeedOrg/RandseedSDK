@@ -3,7 +3,8 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { createGuardV2Evidence } from "../bin/quality-guard-v2.mjs";
 import { inspectQuality } from "../bin/quality-plan.mjs";
 import { runScenario } from "../bin/quality-run.mjs";
 
@@ -66,6 +67,30 @@ test("clock and projection assertions run without the Guard v2 capability", t =>
   const check = report.checks.at(-1);
   assert.equal(check.code, "QUALITY_SCENARIO_SAMPLE_ONLY");
   assert.equal(check.assertions, 7);
+});
+
+test("the clock demonstration captures valid and expired Guard v2 deliveries as local sample evidence", async t => {
+  const { root, report, quality } = fixture(t);
+  const { default: clock } = await import(pathToFileURL(join(root, "test/randseed/clock.test.mjs")).href);
+  const collector = createGuardV2Evidence();
+  const delays = [];
+  await clock({
+    assert, capabilities: quality.capabilities,
+    guardV2: {
+      checkCase(kind, sample) {
+        if (kind === "delayed") delays.push([sample.delayMs, sample.receipt.status]);
+        return collector.api.checkCase(kind, sample);
+      },
+    },
+  });
+  assert.deepEqual(delays, [[100, "applied"], [500, "applied"], [1000, "rejected"], [1500, "rejected"]]);
+  assert.deepEqual(collector.result(), { status: "passed", action: "confirm_move" });
+  quality.guardV2Actions = ["confirm_move"];
+  runScenario(root, quality, "clock", report);
+  assert.equal(report.checks.at(-1).code, "QUALITY_SCENARIO_SAMPLE_ONLY");
+  assert.equal(report.checks.at(-1).assertions, 33);
+  const guard = report.checks.find(check => check.code.startsWith("QUALITY_GUARD_V2_CASES_"));
+  assert.equal(guard?.code, "QUALITY_GUARD_V2_CASES_UNVERIFIED");
 });
 
 for (const [id, before, after, variant] of mutations) {

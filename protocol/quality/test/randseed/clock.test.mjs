@@ -23,7 +23,8 @@ function captureIntent(game, actionId) {
 }
 
 function businessState(game) {
-  return { accepted: game.state().accepted };
+  const { accepted, phase } = game.state();
+  return { accepted, phase };
 }
 
 function observeDelivery(game, intent, serverTimeMs, before = businessState(game)) {
@@ -31,36 +32,47 @@ function observeDelivery(game, intent, serverTimeMs, before = businessState(game
   return { ...intent, receipt, before, after: businessState(game) };
 }
 
-function checkGuardEvidence(assert, guardV2) {
-  const scheduledAtMs = 1000;
-  const deadlineMs = 3000;
+function observeControl(deadlineMs, serverTimeMs) {
+  const control = createGuardedPhase(deadlineMs);
+  control.apply(undefined, { serverTimeMs });
+  return businessState(control);
+}
+
+function checkDelayedEvidence(assert, guardV2, scheduledAtMs, policy) {
+  const deadlineMs = scheduledAtMs + policy.validForMs;
   for (const delayMs of [100, 500, 1000, 1500]) {
     const game = createGuardedPhase(deadlineMs);
     const intent = captureIntent(game, `delayed-${delayMs}`);
     const deliveredAtMs = scheduledAtMs + delayMs;
-    const first = observeDelivery(game, intent, deliveredAtMs);
-    assert.ok(guardV2.checkCase("delayed", { ...first, delayMs }));
-    assert.equal(first.after.accepted, first.before.accepted + 1);
+    const first = observeDelivery(game, intent, deliveredAtMs, observeControl(deadlineMs, deliveredAtMs));
+    const stillValid = deliveredAtMs < deadlineMs;
+    assert.ok(guardV2.checkCase("delayed", { ...first, delayMs, policy }));
+    assert.equal(first.receipt.status, stillValid ? "applied" : "rejected");
+    assert.deepEqual(first.after, { ...first.before, accepted: first.before.accepted + Number(stillValid) });
     if (delayMs === 100) {
       const replay = observeDelivery(game, intent, deliveredAtMs + 1);
-      assert.ok(guardV2.checkCase("duplicate", replay));
+      assert.ok(guardV2.checkCase("duplicate", { ...replay, policy }));
       assert.deepEqual(replay.after, first.after);
     }
   }
+}
 
+function checkGuardEvidence(assert, guardV2) {
+  const scheduledAtMs = 1000;
+  const policy = { validForMs: 800 };
+  const deadlineMs = scheduledAtMs + policy.validForMs;
+  checkDelayedEvidence(assert, guardV2, scheduledAtMs, policy);
   const staleGame = createGuardedPhase(deadlineMs);
   const staleIntent = captureIntent(staleGame, "stale-case");
   staleGame.advanceTurn();
   const stale = observeDelivery(staleGame, staleIntent, scheduledAtMs);
-  assert.ok(guardV2.checkCase("stale", { ...stale, currentGuard: staleGame.guard() }));
+  assert.ok(guardV2.checkCase("stale", { ...stale, currentGuard: staleGame.guard(), policy }));
   assert.deepEqual(stale.before, stale.after);
 
   const expiringGame = createGuardedPhase(deadlineMs);
   const expiringIntent = captureIntent(expiringGame, "expired-case");
-  const control = createGuardedPhase(deadlineMs);
-  control.apply(undefined, { serverTimeMs: deadlineMs });
-  const expired = observeDelivery(expiringGame, expiringIntent, deadlineMs, businessState(control));
-  assert.ok(guardV2.checkCase("expired", { ...expired, deadlineMs, processedAtMs: deadlineMs }));
+  const expired = observeDelivery(expiringGame, expiringIntent, deadlineMs, observeControl(deadlineMs, deadlineMs));
+  assert.ok(guardV2.checkCase("expired", { ...expired, deadlineMs, processedAtMs: deadlineMs, policy }));
   assert.equal(expiringGame.state().phase, "expired");
   assert.deepEqual(expired.before, expired.after);
 }
