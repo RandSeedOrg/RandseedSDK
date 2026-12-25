@@ -220,12 +220,18 @@ function reportGuardManifest(report, required, guard, selected) {
 }
 
 export function inspectRoom(root, plan, quality, report) {
-  if (quality) delete quality.guardV2Actions;
+  if (quality) {
+    delete quality.guardV2Actions;
+    delete quality.roomClockSupported;
+  }
   const selected = quality?.capabilities.includes("room");
   const guardV2 = quality?.capabilities.includes("guardV2");
   const evidence = selected ? inspectSelectedRoom(root, plan, quality, report, guardV2) : undefined;
   if (guardV2 && evidence?.guard === "v2" && evidence.guardActions) {
     quality.guardV2Actions = evidence.guardActions;
+  }
+  if (quality?.capabilities.includes("authoritativeClock") && evidence?.guard === "v2") {
+    quality.roomClockSupported = true;
   }
   reportGuardManifest(report, guardV2, evidence?.guard, selected);
 }

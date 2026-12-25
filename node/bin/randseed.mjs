@@ -9,7 +9,7 @@ import { inspectGameplay, reportGameplay } from "./quality-gameplay.mjs";
 import { adviseUnverifiedRoom } from "./quality-guidance.mjs";
 import { inspectQuality, qualityCheck, scenarioReady } from "./quality-plan.mjs";
 import { inspectRoom } from "./quality-room.mjs";
-import { reportGuardCases, runScenario } from "./quality-run.mjs";
+import { reportAuthoritativeClock, reportGuardCases, runScenario } from "./quality-run.mjs";
 import { inspectSdk } from "./quality-sdk.mjs";
 import { inspectSource } from "./quality-source.mjs";
 import { buildFindings } from "./report-findings.mjs";
@@ -47,6 +47,10 @@ assertions and guardV2.checkCase for one representative state-based action.
 Cover delays, stale state, and replay of an applied delivery. Use evidence.policy
 to declare the action's validity window or idempotent effects. Cover same-tick
 expiry for actions with a deadline. Verify target behavior separately.
+Select authoritativeClock with the clock scenario for calendar or cooldown
+actions. Use authoritativeClock.checkAction with controlled Room time, matching
+receipts and state assertions. Select room to verify staged Room clock support,
+or supply a verified replayable fallback in the local scenario.
 Both modes require evidence when source links a declared guarded action to a
 payload missing data.action, or a pending write wait to an authoritative read.
 Verify the target host separately.
@@ -60,6 +64,7 @@ const DEFAULT_FRONTEND_DIR = "dist";
 const SCENARIO_COVERAGE = {
   persistence: ["cold-start", "multi-room"],
   guardV2: ["clock"],
+  authoritativeClock: ["clock"],
   purchases: ["assets"],
   statistics: ["assets"],
 };
@@ -284,6 +289,10 @@ function finishQuality(root, quality, report) {
   if (quality.capabilities.includes("guardV2")
       && !report.checks.some(check => check.code.startsWith("QUALITY_GUARD_V2_CASES_"))) {
     reportGuardCases(report);
+  }
+  if (quality.capabilities.includes("authoritativeClock")
+      && !report.checks.some(check => check.code.startsWith("QUALITY_AUTHORITATIVE_CLOCK_"))) {
+    reportAuthoritativeClock(report);
   }
 }
 

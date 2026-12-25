@@ -2,6 +2,7 @@ import strict from "node:assert/strict";
 import { readFileSync, writeSync } from "node:fs";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
+import { createAuthoritativeClockEvidence } from "./quality-authoritative-clock.mjs";
 import { createGameplayEvidence } from "./quality-gameplay.mjs";
 import { createGuardV2Evidence } from "./quality-guard-v2.mjs";
 
@@ -34,7 +35,7 @@ async function loadScenario(path) {
   }
 }
 
-async function exercise(scenario, capabilities, gameplay, guardV2) {
+async function exercise(scenario, capabilities, { gameplay, guardV2, authoritativeClock }) {
   const state = { count: 0, failed: false, skipped: false };
   await test("RandSeed quality scenario", async () => {
     try {
@@ -43,26 +44,37 @@ async function exercise(scenario, capabilities, gameplay, guardV2) {
         capabilities: Object.freeze(capabilities),
         ...(gameplay ? { gameplay: gameplay.api } : {}),
         ...(guardV2 ? { guardV2: guardV2.api } : {}),
+        ...(authoritativeClock ? { authoritativeClock: authoritativeClock.api } : {}),
         skip: () => { state.skipped = true; },
       });
     } catch {
       state.failed = true;
+    } finally {
+      state.clock = authoritativeClock?.result();
     }
   });
-  if (state.failed) return ["failed", state.count];
-  if (state.skipped) return ["skip", state.count];
-  if (!state.count) return ["empty", 0];
-  return [globalThis[sampleAdapter] === true ? "sample" : "pass", state.count];
+  return [scenarioOutcome(state), state.count, state.clock];
 }
 
-const [, , path, capabilities, hasGameplay, hasGuard] = process.argv;
+function scenarioOutcome(state) {
+  if (state.failed) return "failed";
+  if (state.skipped) return "skip";
+  if (!state.count) return "empty";
+  return globalThis[sampleAdapter] === true ? "sample" : "pass";
+}
+
+const [, , path, capabilities, hasGameplay, hasGuard, hasClock] = process.argv;
 globalThis[sampleAdapter] = false;
 const gameplay = hasGameplay === "gameplay" ? createGameplayEvidence(JSON.parse(readFileSync(0, "utf8"))) : null;
 const guardV2 = hasGuard === "guardV2" ? createGuardV2Evidence() : null;
+const authoritativeClock = hasClock === "authoritativeClock" ? createAuthoritativeClockEvidence() : null;
 const scenario = await loadScenario(path);
-const [outcome, count] = scenario ? await exercise(scenario, JSON.parse(capabilities), gameplay, guardV2) : ["unloadable", 0];
+const [outcome, count, clock] = scenario
+  ? await exercise(scenario, JSON.parse(capabilities), { gameplay, guardV2, authoritativeClock })
+  : ["unloadable", 0, authoritativeClock?.result()];
 const evidence = gameplay?.result();
 const result = evidence === "passed" && outcome !== "pass" ? "missing" : evidence;
 const guard = guardV2?.result();
 const guardResult = guard?.status === "passed" ? `passed:${guard.action}` : guard?.status;
-writeSync(RESULT_FD, `${outcome}:${count}${result ? `:${result}` : ""}${guardResult ? `:guard=${guardResult}` : ""}\n`);
+const fields = [outcome, count, result, guardResult && `guard=${guardResult}`, clock && `clock=${clock}`];
+writeSync(RESULT_FD, fields.filter(value => value !== undefined).join(":") + "\n");

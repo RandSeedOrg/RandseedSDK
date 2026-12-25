@@ -11,7 +11,8 @@ const ROOT = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
 const ARCHIVE = "randseed-cli.tgz";
 const BIN = [
   "deploy-artifacts", "deploy-fixes", "deploy-peer", "deploy-plan", "deploy-room-membership", "deploy-room-modules", "deploy-run",
-  "quality-cargo", "quality-gameplay", "quality-guard-v2", "quality-guidance", "quality-plan", "quality-profile-source", "quality-review-source", "quality-room-source",
+  "quality-authoritative-clock", "quality-cargo", "quality-gameplay", "quality-guard-v2", "quality-guidance",
+  "quality-plan", "quality-profile-source", "quality-review-source", "quality-room-source",
   "quality-action-coverage", "quality-data-recovery", "quality-play-base", "quality-guarded-source", "quality-history-source", "quality-result-source",
   "quality-write-gate",
   "quality-room-connection", "quality-room-lifecycle", "quality-room-worker", "quality-room", "quality-run", "quality-sdk",
