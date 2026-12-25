@@ -447,7 +447,7 @@ gate requires original-Guard, receipt and state observations for a
 representative guarded action when the plan opts into `guardV2`.
 
 - [x] **G1** Verify the game-provided observations across four controlled
-  delivery delays, changed state, same-tick expiry and a duplicate.
+  delivery delays, changed state, applicable same-tick expiry and a duplicate.
 - [x] **G2** Bind the evidence to a served action and a passing counted
   clock scenario. Preserve the independent gameplay profile check and
   leave missing evidence unverified.
@@ -465,3 +465,25 @@ evidence. The CLI observes the manifest and checks consistency of the
 game-supplied local observations. Hosted behavior requires separate
 verification. See [PR #64](https://github.com/RandSeedOrg/RandseedSDK/pull/64)
 for the final source commits, integration checks and package comparison.
+
+### Adapt the evidence to the action
+
+The initial implementation at `76d420f` assumed every delayed action
+could still apply, had a deadline and would always change business state.
+The revised CLI uses one representative state-based action from the
+served list. Real-time controls are outside that claim. The game supplies
+one consistent `evidence.policy` with its local samples. Omission preserves
+the original seven-case contract.
+
+- [ ] **F1** Test all four delays against the declared `validForMs`.
+  Delivery at or after a positive window must be rejected without added
+  effects. Check same-tick expiry for timed actions. An explicit `null`
+  means there is no deadline. A window of 100 ms or less also needs a
+  successful immediate delivery so the test can replay an applied action.
+  Only `idempotent: true` allows an applied action with unchanged state.
+  Always check original guards, stale-state rejection and duplicate safety.
+- [ ] **F2** Align status guidance and consumer documentation with the
+  opt-in behavior and use the revised contract in the clock example.
+- [ ] **F3** Run the documented scenario from the packed CLI with timed,
+  untimed and idempotent game fixtures. Verify mixed and real-time games.
+- [ ] **F4** Repeat Q-09 and the package comparison for the updated PR.
