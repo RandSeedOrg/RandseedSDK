@@ -475,15 +475,22 @@ served list. Real-time controls are outside that claim. The game supplies
 one consistent `evidence.policy` with its local samples. Omission preserves
 the original seven-case contract.
 
-- [ ] **F1** Test all four delays against the declared `validForMs`.
+- [x] **F1** Test all four delays against the declared `validForMs`.
   Delivery at or after a positive window must be rejected without added
   effects. Check same-tick expiry for timed actions. An explicit `null`
   means there is no deadline. A window of 100 ms or less also needs a
   successful immediate delivery so the test can replay an applied action.
   Only `idempotent: true` allows an applied action with unchanged state.
   Always check original guards, stale-state rejection and duplicate safety.
-- [ ] **F2** Align status guidance and consumer documentation with the
+- [x] **F2** Align status guidance and consumer documentation with the
   opt-in behavior and use the revised contract in the clock example.
-- [ ] **F3** Run the documented scenario from the packed CLI with timed,
+- [x] **F3** Run the documented scenario from the packed CLI with timed,
   untimed and idempotent game fixtures. Verify mixed and real-time games.
-- [ ] **F4** Repeat Q-09 and the package comparison for the updated PR.
+- [x] **F4** Repeat Q-09 and the package comparison for the updated PR.
+
+The integrated runner at `ad65b3c` passed 113 checks, including hybrid
+and pure real-time regression tests. The packed tests exercise the guide
+with the original driver, 800 ms and 100 ms windows, an untimed action
+and an idempotent success. They also reject late application and extra
+effects after expiry. The CLI checks consistency with the supplied policy.
+Game authors still need to verify the policy against the game rules.
