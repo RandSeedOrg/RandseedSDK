@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { BUILD, fixture, PAYMENT_DESCRIPTOR, paymentProduction, PRODUCTION } from "./quality-payment-fixture.mjs";
 
@@ -65,4 +66,22 @@ test("production handlers may be re-exported from a bounded linked module", BUIL
   game.save("server/real-purchases.mjs", paymentProduction());
   game.commit();
   assert.equal(evidence(game.preflight(0)).code, "QUALITY_SCENARIO_PASSED");
+});
+
+test("the documented adapter binds the real handler and the six-field transport", BUILD, t => {
+  const guide = readFileSync(new URL("../../protocol/quality/payments.md", import.meta.url), "utf8");
+  const [descriptor, adapter] = [...guide.matchAll(/^```js\n([\s\S]*?)^```$/gm)].map(match => match[1]);
+  const service = paymentProduction()
+    .replace("createPaymentHandlers({ platform, storage, scope })", "openPaymentService({ purchase, inventory: storage, actor })")
+    .replaceAll("platform.purchase(", "purchase(")
+    .replaceAll("scope.", "actor.")
+    .replaceAll('"game"', '"game-state"');
+  const game = fixture(t);
+  game.save(PRODUCTION, adapter);
+  game.save("server/payment-service.mjs", service);
+  game.save("test/randseed/payments.test.mjs", descriptor);
+  game.commit();
+  const result = evidence(game.preflight(0));
+  assert.equal(result.code, "QUALITY_SCENARIO_PASSED");
+  assert.ok(result.assertions > 30);
 });

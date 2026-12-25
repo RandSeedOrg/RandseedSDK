@@ -12,6 +12,7 @@ const docPaths = [
   "docs/sdk-interface-levels.md",
   "protocol/room-preflight.md",
   "protocol/quality/README.md",
+  "protocol/quality/payments.md",
   "protocol/gameplay.md",
 ];
 const browserDocs = "https://registry.npmjs.org/@randseed%2fgame-sdk";
@@ -38,6 +39,13 @@ test("the README prompt carries its instructions and docs when copied", () => {
   assert.match(prompt, /\b(?:implement|integrate)\b/i);
   assert.match(prompt, /\brestart\b/i);
   assert.match(prompt, /\brelease\b/i);
+});
+
+test("the README prompt requires dedicated offline evidence for purchases", () => {
+  const prompt = readReadmePrompt();
+  assert.match(prompt, /purchases capability and payments scenario/);
+  assert.match(prompt, /production purchase and\s+fulfillment handlers/);
+  assert.match(prompt, /committed/);
 });
 
 test("the README prompt selects gameplay profiles with verified prerequisites", () => {

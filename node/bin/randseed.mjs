@@ -38,6 +38,9 @@ with built SDK validators. Select sdk to require pins matching the selected
 npm v2 or v3 lock. Use trusted tests, synthetic data, and offline fixtures.
 If randseed.gameplay.json is present, bind the clock scenario to the actual
 manifest and action data. Read-only checks leave this local evidence unverified.
+Purchases require payments evidence when declared or discovered in production
+source. The full payments scenario verifies real handlers with local doubles.
+Review https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/payments.md.
 Both modes require evidence when source links a declared guarded action to a
 payload missing data.action, or a pending write wait to an authoritative read.
 Verify the target host separately.

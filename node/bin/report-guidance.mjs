@@ -3,7 +3,7 @@ import { dataRecoveryGuidance } from "./quality-data-recovery.mjs";
 import { scenarioEvidenceGuidance } from "./quality-scenario-source.mjs";
 
 const PREFLIGHT = "randseed preflight --json";
-const SCENARIOS = new Set(["cold-start", "multi-room", "slow-io", "clock", "assets", "version-build"]);
+const SCENARIOS = new Set(["cold-start", "multi-room", "slow-io", "clock", "assets", "payments", "version-build"]);
 const GAME_ASSERTIONS = "Exercise the game's actual code with synthetic inputs, local doubles for external services, and counted assertions.";
 const COMMITTED_RUN = "Run full preflight from a trusted game checkout on committed HEAD.";
 const ORIGIN_ACCEPTANCE = new Map([
@@ -189,6 +189,15 @@ export function guidanceFor(finding, report) {
   const scenarios = scenarioIds(finding);
   if (category === "READ_ONLY_SKIPPED") return skippedGuidance(finding, scenarios);
   const actions = linkedActions(finding, report);
+  if (code === "PAYMENT_EVIDENCE_REQUIRED" || code === "PAYMENT_EVIDENCE_UNAVAILABLE"
+    || code === "QUALITY_COVERAGE_MISSING" && finding.group === "purchases") {
+    return guidance({
+      repairSteps: actions,
+      scenarios: ["payments"],
+      acceptanceCriteria: ["Full preflight invokes the production purchase and fulfillment handlers with local doubles and verifies independently read inventory."],
+      command: PREFLIGHT,
+    });
+  }
   if (category === "ENVIRONMENT_BLOCKED") {
     const repairSteps = actions.length ? actions : [
       environmentSteps.get(code) ?? "Resolve the reported prerequisite in the trusted build environment.",

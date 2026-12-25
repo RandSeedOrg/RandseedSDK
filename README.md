@@ -115,6 +115,13 @@ Treat HTTP 202 as pending. Use the action ID observed on dispatch to
 correlate the terminal receipt, and require a new explicit intent after
 recovery. Put these checks in cold-start or slow-io, and check Room client
 options and transport in multi-room.
+For real purchases, select the purchases capability and payments scenario.
+Use a static payments descriptor bound to the production purchase and
+fulfillment handlers. Verify a stable requestId, zero grant on POSTED,
+and one durable grant after trusted PAYMENT_FULFILLED. Use local doubles
+and keep game-owned inventory durable. The assets scenario covers statistics
+and cannot establish payment evidence.
+Payment evidence guide — https://raw.githubusercontent.com/RandSeedOrg/RandseedSDK/main/protocol/quality/payments.md
 Review warnings. A required source or Room observation check can stay
 UNVERIFIED even when selected tests pass. That blocks acceptance. Fix the
 reported source, add game-bound assertions, commit, and rerun the same preflight.

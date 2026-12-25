@@ -28,6 +28,15 @@ Run full preflight once those requirements are available in a trusted
 checkout of the committed game. Use a CLI release that supports the selected
 Node major.
 
+## Verify purchase fulfillment
+
+Select the `payments` scenario for the `purchases` capability.
+A recognized production SDK purchase call also requires evidence when
+there is no quality plan. A plan that still selects `assets` for purchases
+is readable, and its payment coverage remains `UNVERIFIED`. `assets` still
+covers statistics. Follow the [payment evidence guide](./payments.md) to bind
+the actual handlers and run seven offline checks in full preflight.
+
 ## Check the deployment workflow profile
 
 The v19 profile supports full-stack Open Room. The recognized v18 profile uses legacy
@@ -329,7 +338,8 @@ scenarios for a game with persistence.
 | `sdk` | Verify each declared browser and Node SDK with the selected npm v2 or v3 lockfile, and verify supported Rust SDK declarations against Cargo.lock. Missing or unsupported evidence stays `UNVERIFIED`. |
 | `persistence` | Select `cold-start` or `multi-room` and assert the promised game behavior. |
 | `guardV2` | Select `clock` and verify the game's guard and timeout ordering. |
-| `purchases`, `statistics` | Select `assets` and verify each selected behavior. |
+| `purchases` | Select `payments` and bind the [production payment evidence](./payments.md). |
+| `statistics` | Select `assets` and verify the game-owned statistics behavior. |
 
 Missing selections report `QUALITY_COVERAGE_MISSING`. A passing scenario
 covers only what its assertions exercise. Capability labels do not establish
@@ -504,7 +514,8 @@ and reconnect separately in authorized Preview.
 | `multi-room` | Verify locked state preservation and stale connection rejection. Test readiness and snapshot events in both orders. Display the final snapshot after close while input stays locked. |
 | `slow-io` | Tick and join progress with a pending read and no stale private projection after membership changes. |
 | `clock` | Verify missing and recovered samples deduct time once and ordinary ticks refresh the projection. For Guard v2, verify expiry precedes validation, rejection adds no effects, and ambiguous requests reconcile before retry. |
-| `assets` | Conserve integer units and keep purchase retry identity separate from `item_granted` deduplication. Read more than 100 records across pages, merge by stable ID, and preserve authoritative fields when an archive entry is sparse. |
+| `assets` | Read more than 100 records across pages, merge by stable ID, and preserve authoritative fields when an Archive entry is sparse. |
+| `payments` | Run the [independent payment checks](./payments.md) against the live game handler code with offline doubles. |
 | `version-build` | Reconnect keeps the assigned Room version and full session URL. Test one retry on explicit scope change in the sample. Preflight checks build artifacts separately. |
 
 The SDK runner calls the default export of each selected ECMAScript module

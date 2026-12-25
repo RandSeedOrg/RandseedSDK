@@ -43,9 +43,11 @@ async function mayReject(action) {
 async function rejectMismatchedFulfillments(driver, check, initial) {
   const requestId = driver.requests[0].requestId;
   const wrongOrder = requestId.slice(0, -1) + (requestId.endsWith("0") ? "1" : "0");
+  const wrongItem = driver.itemId === "synthetic-other-item" ? "synthetic-different-item" : "synthetic-other-item";
   const overrides = [
-    { userId: "synthetic-other-player" }, { roomId: "b".repeat(64) }, { gameId: "synthetic-other-game" },
-    { sku: "synthetic-other-item" }, { amount: driver.amountAtomic === "1" ? "2" : "1" },
+    { userId: "synthetic-other-player" }, { gameId: "synthetic-other-game" },
+    { sku: wrongItem }, { amount: driver.amountAtomic === "1" ? "2" : "1" },
+    { currency: driver.currency === "gcoin" ? "bonus" : "gcoin" },
     { orderId: wrongOrder, eventId: wrongOrder }, { eventId: wrongOrder },
   ];
   for (const override of overrides) {

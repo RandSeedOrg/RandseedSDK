@@ -70,6 +70,7 @@ function finding(scope, checkIndexes, fixIndexes, check, fix) {
   const field = /^(?:SOURCE_SHELL_ORIGIN|SOURCE_PLAY_BASE_URL)_/.test(code) ? check?.field ?? fix?.field : undefined;
   return {
     code, category, priority, blocking: isBlocking, checkIndexes, fixIndexes,
+    ...(check?.paymentCase && { paymentCase: check.paymentCase }),
     ...(file && { file }), ...(line && { line }), ...(field && { field }), ...((check?.group ?? fix?.group) && { group: check?.group ?? fix.group }),
   };
 }

@@ -9,7 +9,7 @@ import { fixture, PAYMENT_DESCRIPTOR, paymentProduction, PRODUCTION } from "./qu
 test("the verifier distinguishes retry, duplicate, pending and persistence regressions", async t => {
   for (const [behavior, phase] of [
     ["wrong-retry", "retry"], ["duplicate", "duplicate"], ["nonpersistent", "persistence"], ["wrong-pending", "pending"],
-    ["wrong-order", "fulfillment"],
+    ["wrong-order", "fulfillment"], ["wrong-cancel", "rejection"], ["wrong-recovery", "recovery"],
   ]) {
     const game = fixture(t, { behavior });
     const result = await verifyPaymentEvidence(game.root, PAYMENT_DESCRIPTOR, [PRODUCTION]);
@@ -48,8 +48,9 @@ test("unsafe paths and invalid catalog values are rejected as missing binding ev
 });
 
 test("authorized fulfillment comparison binds the actual generated order and durable quantity", async t => {
-  const game = fixture(t, { grantUnits: 4 });
-  const result = await verifyPaymentEvidence(game.root, { ...PAYMENT_DESCRIPTOR, grantUnits: 4 }, [PRODUCTION]);
+  const product = { itemId: "synthetic-other-item", name: "Fixture", currency: "gcoin", amountAtomic: "1" };
+  const game = fixture(t, { grantUnits: 4, product });
+  const result = await verifyPaymentEvidence(game.root, { ...PAYMENT_DESCRIPTOR, grantUnits: 4, product }, [PRODUCTION]);
   assert.equal(result.outcome, "pass");
   assert.ok(result.assertions > 30);
 });

@@ -121,7 +121,9 @@ export async function createPaymentDriver(binding) {
   return {
     intent: Object.freeze({ intentId: "fixture-purchase-1", playerId: SCOPE.playerId, itemId: product.itemId }),
     grantUnits,
+    itemId: product.itemId,
     amountAtomic: product.amountAtomic,
+    currency: product.currency,
     requests: transport.requests,
     pendingResponses: transport.responses,
     invalidRequest: transport.invalid,

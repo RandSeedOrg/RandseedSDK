@@ -42,21 +42,22 @@ export function createPaymentHandlers({ platform, storage, scope }) {
     return value;
   }
 
-  function cancel() {}
+  __CANCEL__
   __EPHEMERAL__
   async function onCommand(command) {
     const event = command.data;
     if (command.type !== "PAYMENT_FULFILLED" || command.issuer !== "PLATFORM_PAYMENT_OUTBOX") return;
-    if (event.userId !== scope.userId || event.roomId !== scope.roomId || event.gameId !== scope.gameId) return;
+    if (event.userId !== scope.userId || event.gameId !== scope.gameId) return;
     if (event.sku !== product.itemId || event.itemName !== product.name
       || event.currency !== product.currency || event.amount !== product.amountAtomic) return;
     await storage.update("game", prior => {
       const value = prior ?? empty();
+      __RECOVERY_GUARD__
       __ORDER_GUARD__
       __DUPLICATE__
       __PERSIST_ID__
       return grant(value);
-    });
+    })__WRITE_ERROR__;
     __AFTER_WRITE__
   }
   return { submit, retry: submit, cancel, onCommand };
@@ -69,18 +70,22 @@ export function paymentProduction(behavior = "correct", product = CATALOG, grant
     .replace("__UNITS__", String(grantUnits))
     .replace("__REQUEST_ID__", behavior === "wrong-retry" ? "candidate" : "state.requests[intent.intentId]")
     .replace("__EARLY_GRANT__", earlyGrant(behavior))
-    .replace("__EPHEMERAL__", ["nonpersistent", "broken-recovery"].includes(behavior) ? "const applied = [];" : "")
+    .replace("__CANCEL__", behavior === "wrong-cancel" ? "function cancel(intent) { return submit(intent); }" : "function cancel() {}")
+    .replace("__EPHEMERAL__", behavior === "nonpersistent" ? "const applied = [];" : "")
+    .replace("__RECOVERY_GUARD__", behavior === "wrong-recovery" ? "if (value.blocked) return value;" : "")
+    .replace("__WRITE_ERROR__", behavior === "wrong-recovery"
+      ? '.catch(async error => { await storage.update("game", prior => ({ ...prior, blocked: true })); throw error; })' : "")
     .replace("__ORDER_GUARD__", behavior === "wrong-order" ? "if (event.eventId !== event.orderId) return value;"
       : "if (!Object.values(value.requests).includes(event.orderId) || event.eventId !== event.orderId) return value;")
     .replace("__DUPLICATE__", behavior === "duplicate" ? ""
-      : `if (${["nonpersistent", "broken-recovery"].includes(behavior) ? "applied" : "value.applied"}.includes(event.eventId)) return value;`)
+      : `if (${behavior === "nonpersistent" ? "applied" : "value.applied"}.includes(event.eventId)) return value;`)
     .replace("__PERSIST_ID__", inWriteRecord(behavior))
     .replace("__AFTER_WRITE__", behavior === "nonpersistent" ? "applied.push(event.eventId);" : "");
 }
 
 function inWriteRecord(behavior) {
   if (behavior === "nonpersistent") return "";
-  return behavior === "broken-recovery" ? "applied.push(event.eventId);" : "value.applied.push(event.eventId);";
+  return "value.applied.push(event.eventId);";
 }
 
 function earlyGrant(behavior) {
@@ -88,7 +93,8 @@ function earlyGrant(behavior) {
   return status ? `if (result.status === "${status}") await storage.update("game", prior => grant(prior ?? empty()));` : "";
 }
 
-export function fixture(t, { behavior, product, grantUnits, quality = { capabilities: ["purchases"], scenarios: ["payments"] } } = {}) {
+export function fixture(t, { cli = CLI, behavior, product, grantUnits,
+  quality = { capabilities: ["purchases"], scenarios: ["payments"] } } = {}) {
   const root = mkdtempSync(join(tmpdir(), "randseed-payment-evidence-"));
   t.after(() => rmSync(root, { force: true, recursive: true }));
   function save(file, value) {
@@ -114,7 +120,7 @@ export function fixture(t, { behavior, product, grantUnits, quality = { capabili
     git("add", "--all");
     git("commit", "--quiet", "-m", "Trusted offline payment fixture");
   }, preflight(exit, ...flags) {
-    const result = spawnSync(process.execPath, [CLI, "preflight", "--json", ...flags], {
+    const result = spawnSync(process.execPath, [cli, "preflight", "--json", ...flags], {
       cwd: root, encoding: "utf8", timeout: 30_000,
     });
     assert.ifError(result.error);
