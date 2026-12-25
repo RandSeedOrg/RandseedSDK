@@ -422,23 +422,23 @@ The Server SDK API, browser SDK, wire protocol and deployment remain unchanged.
 
 This correction extends Q-04, Q-05, Q-06, Q-08 and Q-09 at
 `29f5b7e4c96a9dbfe769103cbed6f5764a17caa5`. A selected `clock` can pass
-without exercising the deployed manifest. The [Room contract](../../../protocol/room-host-v1.md)
+without exercising the staged manifest. The [Room contract](../../../protocol/room-host-v1.md)
 keeps versionless action lists valid for legacy games. An explicit
 `guardV2` claim requires stronger local evidence even without a gameplay
-profile. This changes the CLI report only. Host protocols, SDK exports,
-and game state stay unchanged.
+profile. This changes the CLI report and the local scenario contract for
+that capability. Host protocols, SDK exports and game state stay unchanged.
 
 - [x] **B1** Reuse the local Room integration request and SDK validators.
   Check the served version and action list separately from optional profile
   matching. Keep the checker and child result contract bounded. Cover
   versionless, wrong, invalid, valid and unobserved manifests. Never run
   unselected servers or run game code in read-only mode.
-- [ ] **B2** Verify committed fixtures, findings, guidance and exit codes
+- [x] **B2** Verify committed fixtures, findings, guidance and exit codes
   across build and inspection. Preserve legacy compatibility.
-- [ ] **B3** Explain the evidence in CLI help, the quality guide, the
+- [x] **B3** Explain the evidence in CLI help, the quality guide, the
   consumer inventory and the copyable prompt. Keep local checks scoped
   to the observations they actually verify.
-- [ ] **B4** Exercise the standalone archive, compare exact source commits,
+- [x] **B4** Exercise the standalone archive, compare exact source commits,
   verify the version against npm and run the Q-09 integration checks.
   Record release evidence on the PR. No npm publication is included.
 
@@ -446,12 +446,22 @@ The B1 tracer at `436bdfd` passed 60 focused tests. The approved second
 gate requires original-Guard, receipt and state observations for a
 representative guarded action when the plan opts into `guardV2`.
 
-- [ ] **G1** Verify the game-provided observations across four controlled
+- [x] **G1** Verify the game-provided observations across four controlled
   delivery delays, changed state, same-tick expiry and a duplicate.
-- [ ] **G2** Bind the evidence to a served action and a passing counted
+- [x] **G2** Bind the evidence to a served action and a passing counted
   clock scenario. Preserve the independent gameplay profile check and
   leave missing evidence unverified.
-- [ ] **G3** Extend B2 with a packed regression for both gates and check
+- [x] **G3** Extend B2 with a packed regression for both gates and check
   failure precedence and privacy in both report formats.
-- [ ] **G4** Extend B3 with a tested migration example and document the
+- [x] **G4** Extend B3 with a tested migration example and document the
   opt-in's required observations, local scope and upgrade behavior.
+
+The integration at `96e3a7f` passed 108 focused checks and 34 package
+and documentation checks after incorporating upstream `5a691af`. The
+packed regression exercised the [migration example](../../../protocol/quality/README.md#verify-guard-v2-in-clock)
+on committed local fixtures. It checked exit 0 for a matching matrix,
+exit 1 for a false claim or a contradiction, and exit 2 for missing
+evidence. The CLI observes the manifest and checks consistency of the
+game-supplied local observations. Hosted behavior requires separate
+verification. See [PR #64](https://github.com/RandSeedOrg/RandseedSDK/pull/64)
+for the final source commits, integration checks and package comparison.
