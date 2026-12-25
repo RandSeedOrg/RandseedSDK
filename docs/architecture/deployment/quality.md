@@ -503,15 +503,23 @@ real-time controls and display-only dates need no grant scenario. The CLI
 drives one local game adapter with synthetic timestamps. It checks supplied
 observations without calling a hosted service or reading player data.
 
-- [ ] **A1** Compare one grant with its matching receipt and business state.
+- [x] **A1** Compare one grant with its matching receipt and business state.
   Check calendar boundaries supplied by the fixture or compute a rolling
   cooldown from the successful grant. Prefer the Room sample to conflicting
   inputs. Exercise missing samples, changed client dates, restore and replay.
-- [ ] **A2** Wire the opt-in into clock execution and standalone packaging.
+- [x] **A2** Wire the opt-in into clock execution and standalone packaging.
   Check Room clock prerequisites for the default source. Preserve other
   scenarios, including logical timers and independent Guard checks.
-- [ ] **A3** Review identifiable client calendar decisions conservatively.
+- [x] **A3** Review identifiable client calendar decisions conservatively.
   Keep uncertain source findings advisory and exclude display-only uses.
-- [ ] **A4** Explain the contract and test its runnable example with
+- [x] **A4** Explain the contract and test its runnable example with
   calendar and cooldown fixtures, unavailable evidence and contradictions.
-- [ ] **A5** Verify Q-09, packaging and CI for the exact integrated change.
+- [x] **A5** Run Q-09 and the package comparison on the integrated change.
+  Record the source, archive and CI results on PR #64 before review.
+
+The integration at `8f4cacb` passed 88 focused checks. The packed
+[clock example](../../../protocol/quality/README.md#verify-authoritative-clocks)
+also exercises a midnight reset in Japan and a rolling 24-hour cooldown.
+Treating the cooldown as a midnight reset fails. The driver supplies the
+game observations and independent assertions on grant amounts. Verify
+the installed host's time source, replay and storage separately.

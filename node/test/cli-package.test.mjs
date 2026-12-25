@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { saveClockFixture } from "./support/clock-fixture.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const PACK = fileURLToPath(new URL("../../scripts/pack-cli.mjs", import.meta.url));
@@ -12,7 +13,7 @@ const NAME = "@randseed/cli";
 const BIN = "node/bin/randseed.mjs";
 const LIMIT_MS = 30_000;
 const GUARD_PREFIX = "QUALITY_GUARD_V2_";
-const PRIVATE_GUARD_DATA = /private_move|private_id_|private_guard_|private_units/;
+const PRIVATE_FIXTURE_DATA = /private_move|private_id_|private_guard_|private_units|private_daily_claim|private_grants|private_eligibility/;
 const BUILD = { skip: !(process.platform === "linux" && /^(?:22|24)\./.test(process.versions.node)) };
 const ROOM = (manifestFields = "") => `
 import { createServer } from "node:http";
@@ -185,7 +186,7 @@ function packedRoom(t) {
   function preflight(status, ...args) {
     const result = run(game, join(root, BIN), ["preflight", ...args], status);
     assert.equal(result.stderr, "");
-    assert.doesNotMatch(result.stdout, PRIVATE_GUARD_DATA);
+    assert.doesNotMatch(result.stdout, PRIVATE_FIXTURE_DATA);
     return args.includes("--json") ? JSON.parse(result.stdout) : result.stdout;
   }
   return { game, commit, preflight };
@@ -266,11 +267,12 @@ export const policy = ${JSON.stringify(policy)};
 ${GUARD_DRIVER_BODY}`;
 }
 
-function clockExample() {
+function clockExample(marker = "guard-v2-clock-example") {
   const guide = readFileSync(join(ROOT, "protocol/quality/README.md"), "utf8");
-  const sample = /<!-- guard-v2-clock-example -->\r?\n```js\r?\n([\s\S]+?)\r?\n```/.exec(guide);
+  const fence = "<!-- " + marker + " -->\n```js\n";
+  const sample = guide.replaceAll("\r\n", "\n").split(fence)[1]?.split("\n```")[0];
   assert.ok(sample, "The migration guide marks its runnable clock example.");
-  return sample[1];
+  return sample;
 }
 
 function saveGuardCase(game, { manifest, clock = clockExample(), capabilities = ["room", "guardV2"], ...driverOptions }) {
@@ -412,6 +414,75 @@ test("packed untimed Guard v2 preflight requires delayed, stale and duplicate ev
     guardCheck(report, "CASES_UNVERIFIED", "UNVERIFIED");
     assertClockPassed(report, 5);
   }
+});
+
+function saveAuthorityCase(game, { manifest = V2_MANIFEST, guard = false, ...settings } = {}) {
+  saveClockFixture(game, saveGame, {
+    roomSource: ROOM(manifest),
+    scenario: clockExample("authoritative-clock-example"),
+    guard: guard ? { scenario: clockExample(), driver: guardDriver({}) } : undefined,
+    settings,
+  });
+}
+
+function assertAuthority(report, suffix, status) {
+  const code = "QUALITY_AUTHORITATIVE_CLOCK_" + suffix;
+  const checks = report.checks.filter(check => check.group === "authoritativeClock");
+  assert.deepEqual(checks.map(check => [check.code, check.status]), [[code, status]]);
+}
+
+test("the packed guide observes non-UTC resets, cooldowns and replayable time fallback", BUILD, t => {
+  const { game, commit, preflight } = packedRoom(t);
+  for (const settings of [{}, { mode: "cooldown" }, { fallback: "host", manifest: LEGACY_MANIFEST }]) {
+    saveAuthorityCase(game, settings);
+    commit();
+    const report = preflight(0, "--json");
+    assertAuthority(report, "PASSED", "PASS");
+    assertClockPassed(report, settings.fallback ? 9 : 8);
+    assert.ok(!report.checks.some(check => check.group === "guardV2"));
+  }
+});
+
+test("the packed guide rejects wrong time authority, state recovery and effects", BUILD, t => {
+  const { game, commit, preflight } = packedRoom(t);
+  const faults = ["input-first", "client-clock", "client-day", "early", "lost-wallet", "countdown"];
+  for (const fault of [...faults, "calendar-cooldown"]) {
+    const mode = fault === "calendar-cooldown" ? "cooldown" : "calendar";
+    saveAuthorityCase(game, { fault, mode });
+    commit();
+    assertAuthority(preflight(1, "--json"), "MISMATCH", "FAIL");
+  }
+  assert.match(preflight(1), /CODE_RISK P0 \(blocking\) QUALITY_AUTHORITATIVE_CLOCK_MISMATCH/);
+  saveAuthorityCase(game, { fault: "double-grant" });
+  commit();
+  const excessive = preflight(1, "--json");
+  assert.ok(excessive.checks.some(check => check.group === "clock" && check.code === "QUALITY_SCENARIO_FAILED"));
+});
+
+test("the packed clock keeps unsupported, unread and incomplete evidence unverified", BUILD, t => {
+  const { game, commit, preflight } = packedRoom(t);
+  saveAuthorityCase(game, { manifest: LEGACY_MANIFEST, markRun: true });
+  commit();
+  assertAuthority(preflight(2, "--read-only", "--json"), "UNVERIFIED", "UNVERIFIED");
+  assert.equal(existsSync(join(game, "clock-driver-ran")), false);
+  assertAuthority(preflight(2, "--json"), "HOST_UNVERIFIED", "UNVERIFIED");
+  assert.equal(existsSync(join(game, "clock-driver-ran")), true);
+  for (const settings of [{ fault: "missing-observation" }, { skip: true }]) {
+    saveAuthorityCase(game, settings);
+    commit();
+    assertAuthority(preflight(2, "--json"), "UNVERIFIED", "UNVERIFIED");
+  }
+});
+
+test("the packed clock can verify Guard v2 and authoritative time in one scenario", BUILD, t => {
+  const { game, commit, preflight } = packedRoom(t);
+  saveAuthorityCase(game, { guard: true });
+  commit();
+  const report = preflight(0, "--json");
+  assertAuthority(report, "PASSED", "PASS");
+  guardCheck(report, "MANIFEST_PASSED", "PASS");
+  guardCheck(report, "CASES_PASSED", "PASS");
+  assertClockPassed(report, 15);
 });
 
 test("pack rejects missing, relative, and nonempty output directories", t => {
