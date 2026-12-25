@@ -51,7 +51,7 @@ const DEFAULT_FRONTEND_DIR = "dist";
 const SCENARIO_COVERAGE = {
   persistence: ["cold-start", "multi-room"],
   guardV2: ["clock"],
-  purchases: ["assets"],
+  purchases: ["payments"],
   statistics: ["assets"],
 };
 const RECHECK = "If you make changes, commit them and run randseed preflight again on the trusted revision.";
