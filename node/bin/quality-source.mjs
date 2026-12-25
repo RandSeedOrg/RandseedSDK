@@ -56,6 +56,10 @@ const ADVICE = {
     "This RoomClient handles both connection and snapshot events. Their delivery order can affect input and the displayed result.",
     "In multi-room, test both event orders for the current connection, late old-room events, and a final snapshot after close. Render the terminal state with input locked.",
   ],
+  SOURCE_ROOM_CLOCK_AUTHORITY_REVIEW: [
+    "This Room server path appears to use payload time or prefer an input timestamp for a clock decision. Review which time source controls eligibility.",
+    "Prefer ctx.serverTimeMs for authoritative decisions. Use a fallback only when the host verifies it and preserves it on replay. For calendar resets or cooldowns, consider an authoritativeClock scenario.",
+  ],
   SOURCE_ROOM_CLOCK_REVIEW: [
     "This server function computes deltas from both host time and elapsed time. Confirm a missing host sample is counted only once.",
     "In clock, test present, missing and recovered samples and verify the projected clock on an empty tick. Keep elapsed and persisted epoch time separate.",
