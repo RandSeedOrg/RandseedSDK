@@ -131,6 +131,38 @@ test("the extracted binary runs outside the SDK checkout and loads compiled vali
   assert.match(checker.stderr, /usage: randseed-room/);
 });
 
+test("the packed CLI rejects legacy registry dependencies before installation", BUILD, t => {
+  const { root, temp } = unpack(t);
+  const game = join(temp, "server-pins");
+  const server = "@randseed/server-sdk";
+  const code = "SERVER_SDK_NPM_DEPRECATED";
+  const gitSource = "git+https://github.com/RandSeedOrg/RandseedSDK.git#" + "a".repeat(40);
+  saveGame(game, ".github/workflows/randseed-deploy.yml", "# randseed-workflow-version: 19\n");
+  saveGame(game, "dist/index.html", "<html><head></head><body></body></html>");
+  const git = (...args) => run(game, "git", ["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
+    "-c", "user.name=CLI Pins Fixture", "-c", "user.email=fixture@example.invalid", ...args]);
+  const cli = join(root, BIN);
+  const accepted = { [server]: gitSource };
+  saveGame(game, "package.json", JSON.stringify({ name: "fixture", dependencies: accepted, scripts: { build: "exit 99" } }));
+  saveGame(game, "package-lock.json", JSON.stringify({
+    lockfileVersion: 3,
+    packages: { "": { dependencies: accepted }, [`node_modules/${server}`]: { resolved: gitSource } },
+  }));
+  const inspected = JSON.parse(run(game, cli, ["preflight", "--read-only", "--json"]).stdout);
+  assert.ok(!inspected.checks.some(item => item.code === code));
+  saveGame(game, "package.json", JSON.stringify({ name: "fixture", dependencies: { [server]: "0.2.0-beta.0" },
+    scripts: { preinstall: "exit 98", build: "exit 99" } }));
+  git("init", "--quiet");
+  git("add", "--all");
+  git("commit", "--quiet", "-m", "Commit local SDK pin fixture");
+  for (const flags of [[], ["--read-only"]]) {
+    const report = JSON.parse(run(game, cli, ["preflight", "--json", ...flags], 1).stdout);
+    assert.deepEqual(report.checks.filter(item => item.status === "FAIL").map(item => item.code), [code]);
+    assert.match(report.findings.find(item => item.code === code).repairSteps[0], /RandseedSDK\.git#<reviewed-full-sha>/);
+    assert.ok(!report.checks.some(item => item.code === "DEPENDENCY_INSTALL_FAILED"));
+  }
+});
+
 test("the packed CLI completes an opted-in local Room check using its bundled validators", BUILD, t => {
   const { root, temp } = unpack(t);
   const game = join(temp, "room");

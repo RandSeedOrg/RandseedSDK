@@ -29,8 +29,11 @@ Both modes check local RoomClient options against targetObservationProtocol
 (numeric 1 or 2) when declared in version 1 randseed.quality.json. With no
 target declared, missing, incompatible or unresolved options for a detected
 RoomClient leave Observation evidence unverified. Verify the host in Preview.
-Both modes report advisory source and dependency findings without a quality
-plan. Commit randseed.quality.json with version 1, capabilities, and scenarios
+Both modes reject direct use of the retired @randseed/server-sdk registry
+distribution before dependency installation, even without a quality plan.
+See https://github.com/RandSeedOrg/RandseedSDK/blob/main/node/README.md#install-from-github
+for a reviewed Git installation. Both modes also report advisory findings.
+Commit randseed.quality.json with version 1, capabilities, and scenarios
 to select local checks after packaging. Each test/randseed/<id>.test.mjs must
 export a default function and use its supplied assert context to pass.
 Select room for a synthetic local Room probe of a compatible Node package

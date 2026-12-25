@@ -247,8 +247,25 @@ test("Git SDK installation requires the exact reviewed source revision", () => {
   const prompt = readReadmePrompt().replace(/\s+/g, " ");
   assert.match(prompt, /Before npm installs or updates @randseed\/server-sdk, review the official Git commit, scripts, lockfile, and dependencies without executing them/);
   assert.match(prompt, /Install the reviewed full SHA and verify the lock/);
+  assert.match(prompt, /Migrate retired npm registry Server SDK dependencies to the official Git repository/);
+  assert.match(prompt, /Preflight fails confirmed direct use of the retired registry distribution even without a quality plan/);
   assert.match(prompt, /official SDK source and revision in Cargo\.lock, then run cargo build --locked/);
   assert.doesNotMatch(readReadmePrompt(), /npm (?:install|update) [^\n]*@randseed\/server-sdk|git clone/);
+});
+
+test("CLI documentation and the interface inventory describe the required Server SDK source", () => {
+  const read = path => readFileSync(new URL(path, repository), "utf8").replace(/\s+/g, " ");
+  const cli = read("cli/README.md");
+  assert.match(cli, /Both preflight modes report `SERVER_SDK_NPM_DEPRECATED`/);
+  assert.match(cli, /Git installation guide.*node\/README\.md#install-from-github/);
+  assert.match(cli, /even without a quality plan/);
+  const quality = read("protocol/quality/README.md");
+  assert.match(quality, /Both preflight modes fail with `SERVER_SDK_NPM_DEPRECATED`/);
+  assert.match(quality, /selected npm lockfile still resolves the retired registry archive/);
+  assert.match(quality, /Git installation guide.*node\/README\.md#install-from-github/);
+  const inventory = read("docs/sdk-interface-levels.md");
+  assert.match(inventory, /Direct Node Server SDK dependency source \| \*\*Required\*\*/);
+  assert.match(inventory, /SERVER_SDK_NPM_DEPRECATED.*even with no quality plan/);
 });
 
 test("the standalone self-check guides SDK upgrades, Guard v2 checks, and limited access", () => {

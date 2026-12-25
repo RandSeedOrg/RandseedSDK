@@ -179,3 +179,87 @@ test("an opted-in project without an SDK declaration stays unverified", t => {
   assert.equal(game.inspect().checks[0].status, "UNVERIFIED");
   assert.deepEqual(game.inspect({ selected: false }), { checks: [], fixes: [] });
 });
+
+test("a retired direct Server SDK registry dependency blocks without selected quality checks", t => {
+  const game = fixture(t, { [server]: "0.2.0-beta.0" });
+  const { checks, fixes } = game.inspect({ selected: false });
+  const expected = ["SERVER_SDK_NPM_DEPRECATED", "package.json", "dependencies.@randseed/server-sdk", 4];
+  assert.deepEqual(checks.map(({ code, file, field, line }) => [code, file, field, line]), [expected]);
+  assert.deepEqual(fixes.map(({ code, file, field, line }) => [code, file, field, line]), [expected]);
+  assert.equal(checks[0].status, "FAIL");
+  assert.equal(fixes[0].kind, "error");
+});
+
+test("the retired registry check recognizes direct selectors without reading npm metadata", t => {
+  const game = fixture(t);
+  const direct = [
+    "0.0.0-stage", "0.2.0-beta.0", "^0.2.0-beta.0", "~0.2.0", "0.2.x", "*",
+    ">= 0.1.0 < 1.0 || 2.x", "0.1.0 - 0.3.0", "", "latest", "next", "some-tag",
+    "npm:@randseed/server-sdk", "npm:@randseed/server-sdk@next", "npm:@randseed/server-sdk@^0.2.0",
+    "https://registry.npmjs.org/@randseed%2fserver-sdk/-/server-sdk-0.2.0-beta.0.tgz?secret-query",
+  ];
+  for (const selection of direct) {
+    game.manifest.dependencies[server] = selection;
+    game.save();
+    const { checks, fixes } = game.inspect({ plan: null, selected: false });
+    assert.deepEqual(checks.map(({ code }) => code), ["SERVER_SDK_NPM_DEPRECATED"], selection);
+    assert.deepEqual(fixes.map(({ code }) => code), ["SERVER_SDK_NPM_DEPRECATED"], selection);
+    assert.doesNotMatch(JSON.stringify({ checks, fixes }), /secret-query/);
+  }
+});
+
+test("a selected npm lock retaining the public tarball pin has its own precise fix", t => {
+  const game = fixture(t, { [server]: git });
+  const key = `node_modules/${server}`;
+  game.lock.packages[""].dependencies[server] = "0.2.0-beta.0";
+  game.lock.packages[key] = {
+    version: "0.2.0-beta.0",
+    resolved: "https://registry.npmjs.org/@randseed/server-sdk/-/server-sdk-0.2.0-beta.0.tgz?hidden-lock",
+  };
+  game.save();
+  for (const selected of [true, false]) {
+    const { checks, fixes } = game.inspect({ selected });
+    assert.deepEqual(checks.map(({ code, status }) => [code, status]), [["SERVER_SDK_NPM_DEPRECATED", "FAIL"]]);
+    assert.deepEqual(fixes.map(({ code, file, field, line }) => [code, file, field, line]),
+      [["SERVER_SDK_NPM_DEPRECATED", "package-lock.json", `packages["${key}"].resolved`, 12]]);
+    assert.doesNotMatch(JSON.stringify({ checks, fixes }), /hidden-lock/);
+    assert.match(fixes[0].reason, /lockfile still resolves/);
+  }
+  assert.deepEqual(game.inspect({ plan: { manager: "pnpm", frozen: true }, selected: false }).checks, []);
+});
+
+test("linked workspaces and known private or unrelated sources keep existing advisory behavior", t => {
+  const unknown = [
+    "npm:@other/server-sdk@latest", "workspace:*", "file:./sdk", "link:./sdk", "sdk.tgz",
+    "https://private.example.invalid/secret-sdk.tgz",
+    "https://registry.npmjs.org/@other/server-sdk/-/server-sdk-0.2.0-beta.0.tgz",
+    "git+https://example.invalid/RandseedSDK.git#main", "not an npm selector",
+  ];
+  const game = fixture(t);
+  const key = `node_modules/${server}`;
+  for (const selection of unknown) {
+    game.manifest.dependencies[server] = selection;
+    game.lock.packages[""].dependencies[server] = selection;
+    game.save();
+    assert.deepEqual(game.inspect({ selected: false }).checks, [], selection);
+  }
+  game.manifest.dependencies[server] = "^0.2.0";
+  game.lock.packages[""].dependencies[server] = "^0.2.0";
+  game.lock.packages[key] = { resolved: "https://private.example.invalid/secret-sdk.tgz" };
+  game.save();
+  assert.deepEqual(game.inspect({ selected: false }).checks, []);
+  game.manifest.workspaces = ["packages/*"];
+  game.lock.packages[key] = { link: true, resolved: "packages/server-sdk" };
+  game.save();
+  assert.deepEqual(game.inspect({ selected: false }).checks, []);
+});
+
+test("a legacy Server SDK finding does not replace independent browser pin failures", t => {
+  const game = fixture(t, { [browser]: "^0.19.0", [server]: "next" });
+  const { checks, fixes } = game.inspect();
+  assert.deepEqual(checks.map(({ code }) => code), ["SERVER_SDK_NPM_DEPRECATED", "SDK_PIN_MISMATCH"]);
+  assert.deepEqual(fixes.map(({ code, field }) => [code, field]), [
+    ["SERVER_SDK_NPM_DEPRECATED", `dependencies.${server}`],
+    ["SDK_PIN_REQUIRED", `dependencies.${browser}`],
+  ]);
+});

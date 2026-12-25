@@ -67,7 +67,8 @@ function finding(scope, checkIndexes, fixIndexes, check, fix) {
     ? "P0" : isBlocking || category === "CODE_RISK" ? "P1" : "P2";
   const file = check?.file ?? fix?.file;
   const line = check?.line ?? fix?.line;
-  const field = /^(?:SOURCE_SHELL_ORIGIN|SOURCE_PLAY_BASE_URL)_/.test(code) ? check?.field ?? fix?.field : undefined;
+  const hasField = code === "SERVER_SDK_NPM_DEPRECATED" || /^(?:SOURCE_SHELL_ORIGIN|SOURCE_PLAY_BASE_URL)_/.test(code);
+  const field = hasField ? check?.field ?? fix?.field : undefined;
   return {
     code, category, priority, blocking: isBlocking, checkIndexes, fixIndexes,
     ...(check?.paymentCase && { paymentCase: check.paymentCase }),

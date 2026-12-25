@@ -1,4 +1,5 @@
 import { scenarioReview } from "./quality-guidance.mjs";
+import { legacyServerGuidance } from "./quality-sdk.mjs";
 import { dataRecoveryGuidance } from "./quality-data-recovery.mjs";
 import { scenarioEvidenceGuidance } from "./quality-scenario-source.mjs";
 
@@ -29,6 +30,7 @@ const writeRead = {
 };
 
 const sourceGuidance = new Map([
+  legacyServerGuidance,
   ...dataRecoveryGuidance,
   ...scenarioEvidenceGuidance,
   ["SOURCE_ROOM_CLOCK_REVIEW", {

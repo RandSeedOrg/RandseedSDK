@@ -28,6 +28,21 @@ Run full preflight once those requirements are available in a trusted
 checkout of the committed game. Use a CLI release that supports the selected
 Node major.
 
+## Migrate the retired npm Server SDK
+
+Both preflight modes fail with `SERVER_SDK_NPM_DEPRECATED` when the game
+directly selects the retired npm registry distribution of
+`@randseed/server-sdk`, even without a quality plan. The check uses local
+source evidence and takes place before dependency installation. If the game
+already declares the official Git SDK and the selected npm lockfile still
+resolves the retired registry archive, the finding points to that entry.
+
+Use the [Git installation guide](../../node/README.md#install-from-github)
+to review the official commit, scripts, and dependencies before installing.
+Keep `@randseed/server-sdk` imports. Verify that `package.json` declares the
+official Git source and the lock resolves the same reviewed full commit.
+Run `npm ci`, commit the change, and rerun full preflight.
+
 ## Verify purchase fulfillment
 
 Select the `payments` scenario for the `purchases` capability.
