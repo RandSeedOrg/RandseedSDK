@@ -77,7 +77,7 @@ function selectRoomNode(major, root) {
 function stageAndRun(root, backend, room, gameplay, executable) {
   const { runtime, entrypoint, port } = backend;
   const source = defaultEntrypoint(root, entrypoint);
-  if (!source) return "unavailable";
+  if (!source) return { result: "unavailable" };
   const staged = mkdtempSync(join(dirname(root), ".randseed-room-"));
   try {
     const target = join(staged, entrypoint);
@@ -109,7 +109,7 @@ function runWorker(staged, target, port, room, gameplay, executable) {
       if (error.code !== "ESRCH") throw error;
     }
   }
-  return result.status === 0 ? result.stdout : "unavailable";
+  return result.status === 0 ? JSON.parse(result.stdout) : { result: "unavailable" };
 }
 
 function reportResult(report, result, version) {
@@ -162,8 +162,7 @@ function reportMissingRuntime(report, runtime, major) {
     `Run preflight using trusted Node.js ${major} on Linux, or provide it in a trusted system installation. Keep the declared backend runtime.`);
 }
 
-export function inspectRoom(root, plan, quality, report) {
-  if (!quality?.capabilities.includes("room")) return;
+function inspectSelectedRoom(root, plan, quality, report) {
   if (report.scope !== "build" || !report.checks.some(check => check.code === "PACKAGE_ARCHIVE_READY" && check.status === "PASS")) {
     unavailable(report, "QUALITY_ROOM_PACKAGE_UNAVAILABLE", "A verified backend package is required for local Room integration.",
       "Run the default preflight on trusted HEAD and resolve any backend packaging checks.");
@@ -181,11 +180,45 @@ export function inspectRoom(root, plan, quality, report) {
       "Build the reviewed SDK checkout or use its prepared Git package, then retry.");
     return;
   }
-  let result;
+  let evidence;
   try {
-    result = stageAndRun(root, plan.backend, quality.room, quality.gameplay, node.executable);
+    evidence = stageAndRun(root, plan.backend, quality.room, quality.gameplay, node.executable);
   } catch {
-    result = "unavailable";
+    evidence = { result: "unavailable" };
   }
-  reportResult(report, result, node.version);
+  reportResult(report, evidence.result, node.version);
+  return evidence.guard;
+}
+
+function reportGuardManifest(report, required, guard, selected) {
+  if (!required) {
+    if (guard === "legacy") report.fixes.push({
+      kind: "warning", code: "QUALITY_GUARD_LEGACY_REVIEW", group: "guardV2", file: "randseed.quality.json",
+      reason: "The staged server uses a versionless guarded action list and legacy tick admission.",
+      action: "Review the game's authoritative state checks and timeout ordering before migrating to Guard v2.",
+    });
+    return;
+  }
+  if (guard === "v2") {
+    qualityCheck(report, "guardV2", "PASS", "QUALITY_GUARD_V2_MANIFEST_PASSED",
+      "The staged server's GET /manifest declared Guard v2 with a valid guarded action list. Game-specific Guard enforcement requires separate tests.");
+    return;
+  }
+  if (guard === "legacy" || guard === "mismatch") {
+    qualityCheck(report, "guardV2", "FAIL", "QUALITY_GUARD_V2_MANIFEST_MISMATCH",
+      "The staged server's GET /manifest must declare guardedHumanActionsVersion: 2 and a valid guardedHumanActions list.",
+      "Align the served manifest with Guard v2 after verifying the guarded handlers. If the game still uses legacy admission, omit guardV2 from randseed.quality.json until it is migrated.");
+    return;
+  }
+  qualityCheck(report, "guardV2", "UNVERIFIED", "QUALITY_GUARD_V2_MANIFEST_UNVERIFIED",
+    "The staged server's Guard v2 manifest could not be verified.",
+    selected
+      ? "Run the default preflight on trusted HEAD and resolve any Room integration prerequisites."
+      : "Select the room capability in randseed.quality.json and run the default preflight on trusted HEAD.");
+}
+
+export function inspectRoom(root, plan, quality, report) {
+  const selected = quality?.capabilities.includes("room");
+  const guard = selected ? inspectSelectedRoom(root, plan, quality, report) : undefined;
+  reportGuardManifest(report, quality?.capabilities.includes("guardV2"), guard, selected);
 }

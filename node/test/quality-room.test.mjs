@@ -46,6 +46,7 @@ function server(privateRoster, guard = {}, expectedMajor = major, terminal = nul
     assert.equal(process.env.RANDSEED_QUALITY_FIXTURE_SECRET, undefined);
     assert.equal(process.env.PREFLIGHT_PLAYERS, undefined);
     assert.equal(process.argv.includes("--gameplay-profile-stdin"), false);
+    assert.equal(process.argv.includes("--preflight-stdin"), false);
     assert.equal(JSON.parse(readFileSync("manifest.json")).entrypoint, "game.mjs");
     if (import.meta.main !== undefined) assert.equal(import.meta.main, true);
     console.log("private-marker");
@@ -117,6 +118,75 @@ test("the selected Room probe compares the actual GET manifest with the gameplay
   const strict = fixture(t, server(1, expected)).run("build", ["room"], true, realtime);
   assert.equal(strict[0].status, "FAIL");
   assert.equal(strict[0].code, "QUALITY_ROOM_GAMEPLAY_MANIFEST_MISMATCH");
+});
+
+function checkGuard(game, status, code) {
+  const checks = game.lastReport.checks.filter(check => check.group === "guardV2");
+  assert.deepEqual(checks.map(check => [check.status, check.code]), [[status, `QUALITY_GUARD_V2_MANIFEST_${code}`]]);
+}
+
+test("Guard v2 requires the version and a valid list in the staged response", { skip: !locallySupported }, t => {
+  const list = { guardedHumanActions: ["move"] };
+  const cases = [
+    {},
+    list,
+    { ...list, guardedHumanActionsVersion: 1 },
+    { ...list, guardedHumanActionsVersion: "2" },
+    { guardedHumanActionsVersion: 2 },
+    { guardedHumanActionsVersion: 2, guardedHumanActions: [] },
+    { guardedHumanActionsVersion: 2, guardedHumanActions: ["move", "move"] },
+    { guardedHumanActionsVersion: 2, guardedHumanActions: ["private-marker!"] },
+  ];
+  for (const manifest of cases) {
+    const game = fixture(t, server(1, manifest));
+    game.run("build", ["room", "guardV2"]);
+    checkGuard(game, "FAIL", "MISMATCH");
+    assert.equal(game.lastReport.fixes.some(fix => fix.code === "QUALITY_GUARD_LEGACY_REVIEW"), false);
+  }
+});
+
+test("Guard v2 evidence and gameplay profile validation are independent", { skip: !locallySupported }, t => {
+  const valid = { guardedHumanActionsVersion: 2, guardedHumanActions: ["move"] };
+  const source = server(1, valid).replace('["move"]', '[...["move"]]');
+  const game = fixture(t, source);
+  for (const profile of [undefined, { gameplayMode: "state-based", actions: ["move"] }]) {
+    assert.equal(game.run("build", ["room", "guardV2"], true, profile)[0].status, "PASS");
+    checkGuard(game, "PASS", "PASSED");
+  }
+  const [mismatch] = game.run("build", ["room", "guardV2"], true, { gameplayMode: "real-time" });
+  assert.equal(mismatch.code, "QUALITY_ROOM_GAMEPLAY_MANIFEST_MISMATCH");
+  checkGuard(game, "PASS", "PASSED");
+});
+
+test("legacy manifests remain valid and receive a migration finding", { skip: !locallySupported }, t => {
+  const game = fixture(t, server(1, { guardedHumanActions: ["move"] }));
+  assert.equal(game.run()[0].status, "PASS");
+  assert.ok(!game.lastReport.checks.some(check => check.group === "guardV2"));
+  const finding = buildFindings(game.lastReport).find(item => item.code === "QUALITY_GUARD_LEGACY_REVIEW");
+  assert.equal(finding?.blocking, false);
+  assert.equal(finding.file, "randseed.quality.json");
+  for (const manifest of [{}, { guardedHumanActionsVersion: 2, guardedHumanActions: ["move"] }]) {
+    const other = fixture(t, server(1, manifest));
+    assert.equal(other.run()[0].status, "PASS");
+    assert.ok(!other.lastReport.fixes.some(fix => fix.code === finding.code));
+  }
+});
+
+test("unobserved Guard v2 manifests keep evidence unverified", t => {
+  const game = fixture(t, "throw new Error('private-marker');");
+  const selected = ["room", "guardV2"];
+  for (const args of [["build", ["guardV2"]], ["inspect", selected], ["build", selected, false]]) {
+    game.run(...args);
+    checkGuard(game, "UNVERIFIED", "UNVERIFIED");
+  }
+  if (locallySupported) {
+    const malformed = fixture(t, server(1).replace("response.end(JSON.stringify(body))",
+      'response.end(request.url === "/manifest" ? "not JSON" : JSON.stringify(body))'));
+    for (const target of [game, malformed]) {
+      target.run("build", selected);
+      checkGuard(target, "UNVERIFIED", "UNVERIFIED");
+    }
+  }
 });
 
 test("the staged probe reports terminal Result Unit roster failures with bounded guidance", { skip: !locallySupported }, t => {

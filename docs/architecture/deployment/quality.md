@@ -392,3 +392,27 @@ The paired Browser SDK work starts from Gamecreator dev `511f8940` and
 targets version 0.19.0. Record the final candidate SHAs, registry check
 and archive comparison in the PR before handoff. Release and hosted
 acceptance require separate evidence.
+
+## Guard v2 capability evidence
+
+This correction extends Q-04, Q-05, Q-06, Q-08 and Q-09 at
+`29f5b7e4c96a9dbfe769103cbed6f5764a17caa5`. A selected `clock` can pass
+without exercising the deployed manifest. The [Room contract](../../../protocol/room-host-v1.md)
+keeps versionless action lists valid for legacy games. An explicit
+`guardV2` claim requires stronger local evidence even without a gameplay
+profile. This changes the CLI report only. Host protocols, SDK exports,
+and game state stay unchanged.
+
+- [ ] **B1** Reuse the local Room integration request and SDK validators.
+  Check the served version and action list separately from optional profile
+  matching. Keep the checker and child result contract bounded. Cover
+  versionless, wrong, invalid, valid and unobserved manifests. Never run
+  unselected servers or run game code in read-only mode.
+- [ ] **B2** Verify committed fixtures, findings, guidance and exit codes
+  across build and inspection. Preserve legacy compatibility.
+- [ ] **B3** Explain the evidence in CLI help, the quality guide, the
+  consumer inventory and the copyable prompt. Keep local checks scoped
+  to the observations they actually verify.
+- [ ] **B4** Exercise the standalone archive, compare exact source commits,
+  verify the version against npm and run the Q-09 integration checks.
+  Record release evidence on the PR. No npm publication is included.

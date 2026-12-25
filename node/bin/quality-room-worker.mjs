@@ -47,15 +47,19 @@ function waitForListener(child) {
 }
 
 function checkRoom(port, fixtures, gameplay) {
-  const args = [CHECKER, "integration"];
-  if (gameplay) args.push("--gameplay-profile-stdin");
-  const result = spawnSync(process.execPath, args, {
+  const result = spawnSync(process.execPath, [CHECKER, "integration", "--preflight-stdin"], {
     env: { ...process.env, ...fixtures, PORT: String(port) },
-    input: gameplay ? JSON.stringify(gameplay) : undefined,
+    input: JSON.stringify({ gameplay }),
     encoding: "utf8", timeout: CHECKER_TIMEOUT_MS, maxBuffer: CHECKER_OUTPUT_LIMIT,
-    killSignal: "SIGKILL", stdio: [gameplay ? "pipe" : "ignore", "pipe", "pipe"],
+    killSignal: "SIGKILL", stdio: ["pipe", "pipe", "pipe"],
   });
-  if (result.status === 0 && result.stdout.startsWith("PASS LOCAL integration. Target host UNVERIFIED.")) return "pass";
+  const guard = /^GUARD MANIFEST (v2|legacy|mismatch)\r?\n/.exec(result.stdout ?? "");
+  const stdout = guard ? result.stdout.slice(guard[0].length) : result.stdout;
+  return { result: roomResult(result, stdout), guard: guard?.[1] };
+}
+
+function roomResult(result, stdout) {
+  if (result.status === 0 && stdout?.startsWith("PASS LOCAL integration. Target host UNVERIFIED.")) return "pass";
   if (result.status !== 1) return "unavailable";
   if (result.stderr.startsWith("FAIL LOCAL /manifest (gameplay profile mismatch).")) return "gameplay_manifest";
   const failure = ROUTE_FAILURE.exec(result.stderr);
@@ -81,7 +85,7 @@ async function probe(entrypoint, { fixtures, gameplay }) {
   });
   try {
     const port = await waitForListener(child);
-    return port ? checkRoom(port, fixtures, gameplay) : "startup";
+    return port ? checkRoom(port, fixtures, gameplay) : { result: "startup" };
   } finally {
     child.kill("SIGKILL");
     await exited;
@@ -90,7 +94,7 @@ async function probe(entrypoint, { fixtures, gameplay }) {
 
 if (process.argv[1] === WORKER) {
   const [, , entrypoint] = process.argv;
-  process.stdout.write(await probe(entrypoint, JSON.parse(readFileSync(0, "utf8"))));
+  process.stdout.write(JSON.stringify(await probe(entrypoint, JSON.parse(readFileSync(0, "utf8")))));
 } else if (typeof process.send === "function") {
   listenOnLoopback();
 }

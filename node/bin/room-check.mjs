@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { request } from "node:http";
 import { isRecord, validateGameManifest, validateMatchConfig } from "../dist/validators.js";
 import { validateGameResult, validateGameStateResult, validateGameTickResult } from "../dist/contract-validation.js";
+import { validateGuardedActions } from "../dist/room-authority.js";
 import { gameplayManifestMatches } from "./quality-gameplay.mjs";
 
 const TIMEOUT_MS = 15_000;
@@ -96,15 +97,37 @@ function requestLocal(port, route, body, signal) {
   });
 }
 
+function guardManifestEvidence(manifest) {
+  if (!isRecord(manifest)) return "unobserved";
+  try {
+    validateGuardedActions(manifest);
+  } catch {
+    return "mismatch";
+  }
+  if (manifest.guardedHumanActionsVersion === 2) return "v2";
+  return Object.hasOwn(manifest, "guardedHumanActions") ? "legacy" : "mismatch";
+}
+
+function checkManifest(manifest, preflight) {
+  const evidence = preflight && guardManifestEvidence(manifest);
+  if (evidence && evidence !== "v2") console.log(`GUARD MANIFEST ${evidence}`);
+  validateGameManifest(manifest);
+  if (evidence === "v2") console.log("GUARD MANIFEST v2");
+  requireCheck(!preflight?.gameplay || gameplayManifestMatches(preflight.gameplay, manifest), "gameplay profile mismatch");
+  const isPrivate = manifest.playerViewMode === "private";
+  requireCheck(!isPrivate || manifest.activeRosterVersion === 1, "private readiness requires activeRosterVersion: 1");
+  return isPrivate;
+}
+
 async function main() {
   const [, , command, ...args] = process.argv;
   let stage = "configuration";
   let reason = "invalid local configuration";
   try {
-    const internalProfile = command === "integration" && args.length === 1 && args[0] === "--gameplay-profile-stdin";
-    requireCheck(["doctor", "validate", "integration"].includes(command) && (!args.length || internalProfile),
+    const internalPreflight = command === "integration" && args.length === 1 && args[0] === "--preflight-stdin";
+    requireCheck(["doctor", "validate", "integration"].includes(command) && (!args.length || internalPreflight),
       "usage: randseed-room <doctor|validate|integration>");
-    const gameplay = internalProfile ? JSON.parse(readFileSync(0, "utf8")) : null;
+    const preflight = internalPreflight ? JSON.parse(readFileSync(0, "utf8")) : null;
     const { gameId, port } = readConfig();
     const signal = AbortSignal.timeout(TIMEOUT_MS);
     const call = async (route, body) => {
@@ -126,10 +149,7 @@ async function main() {
     requireCheck(isRecord(health) && health.status === "ok" && health.gameId === gameId, "health status or game identity mismatch");
     if (command !== "doctor") {
       const manifest = await call("/manifest");
-      validateGameManifest(manifest);
-      requireCheck(!gameplay || gameplayManifestMatches(gameplay, manifest), "gameplay profile mismatch");
-      const isPrivate = manifest.playerViewMode === "private";
-      requireCheck(!isPrivate || manifest.activeRosterVersion === 1, "private readiness requires activeRosterVersion: 1");
+      const isPrivate = checkManifest(manifest, preflight);
       if (command === "integration") {
         stage = "configuration";
         reason = "invalid PREFLIGHT_PLAYERS or PREFLIGHT_OPTIONS";
