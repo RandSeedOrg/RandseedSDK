@@ -392,3 +392,84 @@ The paired Browser SDK work starts from Gamecreator dev `511f8940` and
 targets version 0.19.0. Record the final candidate SHAs, registry check
 and archive comparison in the PR before handoff. Release and hosted
 acceptance require separate evidence.
+
+## In-game purchase evidence
+
+This supplements Q-04 and Q-07 at `29f5b7e4`. The existing assets example
+checks its own inventory model. A counted assertion can pass without
+running any game purchase code. In a committed full-stack example, the
+released 0.2.4 CLI accepted an arithmetic assertion while the game granted
+an item on `POSTED`. A real inventory assertion caught the early grant.
+
+### Evidence boundaries
+
+The game server owns the item, quote and inventory. The host owns payer
+identity, payment status and delivery of trusted commands. The authoritative
+input is a `PAYMENT_FULFILLED` command with the frozen order and event ID.
+The game must apply that event at most once. The browser notification and
+the purchase receipt do not authorize inventory changes.
+
+| Prior evidence | Event and guard | Result and observable effect |
+| --- | --- | --- |
+| None | No declaration or recognized purchase use | Preserve the existing preflight behavior. |
+| None | Selected purchases or recognized SDK purchase | Require independent payments evidence, even with an assets test. |
+| Required | Inspection, missing bindings or sample-only model | UNVERIFIED. Do not call the game in inspection mode. |
+| Required | Trusted build and supported production binding | Exercise game handlers using a synthetic transport and isolated storage. |
+| Running | Independent observation contradicts the contract | FAIL. Report the broken invariant without exposing request contents. |
+| Running | All checks verified | PASS for local evidence only. Hosted payment and game delivery remain separate checks. |
+
+### Implementation and acceptance
+
+- **P0-A** extends the existing command contract on the server. Node and
+  Rust decode the same synthetic message and reject malformed recognized
+  commands. Verify both public APIs, their documentation, the fixture and
+  the distinction between a purchase request ID and a durable delivery key.
+  Test retries, wrong scope, repeated events and inventory recovery.
+- **P0-B1** reuses the version 1 plan and bounded production-source scan.
+  Recognized calls with no plan, an unrelated plan or only assets evidence
+  must not pass payment verification. Keep statistics, unrelated shopping
+  code and games without purchases independent.
+- **P0-B2** runs the evidence collector in the existing isolated scenario
+  worker. Reject a self-reported pass, a sample and an assertion unrelated
+  to game handlers as proof. Compare recorded requests and inventory before
+  payment, after ambiguous replies, after fulfillment, on duplication and
+  across restart. Exercise successful, declined, cancelled, insufficient,
+  pending and retried orders. Use exact integer atomic units.
+- **P0-B3** checks actionable text and JSON output, inspection versus a
+  committed build, the installed package, examples and the AI prompt.
+  Exercise both the early-grant regression and a conforming handler using
+  the same verifier. Keep the deployment workflow unchanged.
+
+Use `npm run build`, `npm test`, `node scripts/check-fixtures.mjs`,
+`cargo test --locked -p randseed-game-sdk` and the clean base/candidate
+CLI archive check above. Record the tested commits and evidence in the PR.
+Use local synthetic data only. No production payment, account, inventory
+or entitlement is created. Release and deployment require separate approval.
+
+### Scope and rollout
+
+This change adds no inventory table or migration. A game binds its existing
+server-side purchase and command handlers, and injects an isolated purchase
+transport and data store. Tests observe writes to that store. The projection
+cannot attest to the game's production database, retention policy or actual
+hosted deployment. A new handler instance exercises recovery in the test
+process. A game promising cross-release items must separately test a new
+runtime version against its retained inventory and processed event IDs.
+
+The new payment checks can identify Rust source use. The current automated
+payment driver loads a JavaScript-compatible production module. The Rust
+build step does not expose the injection and observation points that driver
+needs. A Rust-only game stays unverified here. Exercise its real
+`GameServer::on_command` route with synthetic orders, write failures and
+recovered state in the game's native tests. A second implementation in a
+test fixture cannot substitute for that game code.
+
+- [x] Identity and money remain host-owned. Fulfillment storage is game-owned.
+- [x] Existing host messages and idempotency keys support both SDKs.
+- [x] The independent quantity check uses bounded integers. Atomic amounts
+  remain canonical decimal strings.
+- [x] New evidence code uses separate source, binding, transport and
+  scenario modules with focused test coverage. No new dependency is needed.
+- [x] The shared command fixture, native router tests and host payload
+  comparison cover the wire boundary. Production delivery requires a
+  separate rollout and game acceptance.
