@@ -1,0 +1,141 @@
+import { isDeepStrictEqual } from "node:util";
+
+const SCOPE = Object.freeze({
+  gameId: "game-payments-smoke",
+  roomId: "a".repeat(64),
+  userId: "player-purchase-1",
+  playerId: "player-purchase-1",
+});
+const TIME = 1_735_084_800_000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const OPERATIONS = ["submit", "retry", "cancel", "onCommand"];
+
+export class MissingPaymentEvidence extends Error {}
+
+function storageFixture() {
+  const records = new Map();
+  let tail = Promise.resolve();
+  let failWrite = false;
+  const operations = {
+    async read(key) {
+      await tail;
+      return structuredClone(records.get(key));
+    },
+    update(key, apply) {
+      const write = tail.then(async () => {
+        const next = await apply(structuredClone(records.get(key)));
+        if (failWrite) {
+          failWrite = false;
+          throw new Error("Synthetic inventory write failure.");
+        }
+        records.set(key, structuredClone(next));
+        return structuredClone(next);
+      });
+      tail = write.catch(() => {});
+      return write;
+    },
+  };
+  return { operations: Object.freeze(operations), failNextWrite: () => { failWrite = true; } };
+}
+
+function expectedRequest(product, request) {
+  const fields = { ...product, playerId: SCOPE.playerId, requestId: request?.requestId };
+  return typeof request?.requestId === "string" && UUID.test(request.requestId) && isDeepStrictEqual(request, fields);
+}
+
+function transportFixture(product) {
+  const requests = [];
+  const responses = [];
+  let invalid = false;
+  const platform = Object.freeze({
+    async purchase(request) {
+      requests.push(structuredClone(request));
+      if (!expectedRequest(product, request) || !responses.length) {
+        invalid = true;
+        throw new Error("Unexpected synthetic purchase request.");
+      }
+      const response = responses.shift();
+      if (response === "transport-error") throw new Error("Synthetic payment transport timeout.");
+      const receipt = { requestId: request.requestId, status: response, userMessage: "Synthetic purchase response." };
+      if (response === "DECLINED_NO_DEBIT") receipt.code = "INSUFFICIENT_BALANCE";
+      if (response === "POSTED") Object.assign(receipt, {
+        gameId: SCOPE.gameId, transactionId: "synthetic-transaction", currency: product.currency,
+        grossAtomic: product.amountAtomic, feeAtomic: "0", netAtomic: product.amountAtomic, createdAtMs: TIME,
+      });
+      return receipt;
+    },
+  });
+  return { requests, responses, platform, invalid: () => invalid };
+}
+
+function projectionPart(part, product) {
+  if (part === "$playerId") return SCOPE.playerId;
+  return part === "$itemId" ? product.itemId : part;
+}
+
+async function projectedQuantity(storage, inventory, product) {
+  let value = await storage.read(projectionPart(inventory.key, product));
+  for (const part of inventory.path) {
+    const key = projectionPart(part, product);
+    value = value != null && Object.hasOwn(value, key) ? value[key] : undefined;
+  }
+  if (value === undefined) return 0;
+  if (!Number.isSafeInteger(value) || value < 0) throw new MissingPaymentEvidence();
+  return value;
+}
+
+function fulfillment(product, requestId, override = {}) {
+  return {
+    type: "PAYMENT_FULFILLED",
+    issuer: "PLATFORM_PAYMENT_OUTBOX",
+    timestamp: TIME,
+    data: {
+      eventId: requestId, orderId: requestId, gameId: SCOPE.gameId, roomId: SCOPE.roomId, userId: SCOPE.userId,
+      sku: product.itemId, itemName: product.name, currency: product.currency, amount: product.amountAtomic,
+      timestamp: TIME, ...override,
+    },
+  };
+}
+
+export async function createPaymentDriver(binding) {
+  const { product, inventory, grantUnits } = binding;
+  const storage = storageFixture();
+  const transport = transportFixture(product);
+  const context = Object.freeze({ platform: transport.platform, storage: storage.operations, scope: SCOPE });
+  let game;
+
+  async function restart() {
+    let next;
+    try {
+      next = await binding.create(context);
+    } catch {
+      throw new MissingPaymentEvidence();
+    }
+    if (!next || game === next || OPERATIONS.some(name => typeof next[name] !== "function")) {
+      throw new MissingPaymentEvidence();
+    }
+    game = next;
+  }
+
+  await restart();
+  return {
+    intent: Object.freeze({ intentId: "fixture-purchase-1", playerId: SCOPE.playerId, itemId: product.itemId }),
+    grantUnits,
+    amountAtomic: product.amountAtomic,
+    requests: transport.requests,
+    pendingResponses: transport.responses,
+    invalidRequest: transport.invalid,
+    respond: status => { transport.responses.push(status); },
+    quantity: () => projectedQuantity(storage.operations, inventory, product),
+    submit: intent => game.submit(intent),
+    retry: intent => game.retry(intent),
+    cancel: intent => game.cancel(intent),
+    fulfill(override) {
+      const request = transport.requests.at(-1);
+      if (!expectedRequest(product, request)) throw new MissingPaymentEvidence();
+      return game.onCommand(fulfillment(product, request.requestId, override));
+    },
+    failNextWrite: storage.failNextWrite,
+    restart,
+  };
+}
