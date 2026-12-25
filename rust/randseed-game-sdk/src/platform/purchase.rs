@@ -3,6 +3,10 @@ use crate::errors::SdkError;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+mod fulfillment;
+pub use fulfillment::{decode_payment_fulfilled_command, PaymentFulfilledEvent};
+use fulfillment::{is_payment_identifier, is_payment_item_name};
+
 const MAX_PURCHASE_USER_MESSAGE_LENGTH: usize = 500;
 
 /// Server-authored in-game purchase request.
@@ -171,10 +175,7 @@ fn validate_in_game_purchase(request: &InGamePurchaseRequest) -> Result<(), SdkE
             "In-game purchase requestId must be a UUID".into(),
         ));
     }
-    if request.player_id.trim().is_empty()
-        || request.player_id.len() > 128
-        || request.player_id.chars().any(char::is_control)
-    {
+    if !is_payment_identifier(&request.player_id) {
         return Err(SdkError::Validation(
             "In-game purchase playerId is invalid".into(),
         ));
@@ -184,10 +185,7 @@ fn validate_in_game_purchase(request: &InGamePurchaseRequest) -> Result<(), SdkE
             "In-game purchase itemId is invalid".into(),
         ));
     }
-    if request.name.trim().is_empty()
-        || request.name.chars().count() > 160
-        || request.name.chars().any(char::is_control)
-    {
+    if !is_payment_item_name(&request.name) {
         return Err(SdkError::Validation(
             "In-game purchase name is invalid".into(),
         ));
@@ -326,6 +324,7 @@ fn is_item_id(value: &str) -> bool {
 
 fn is_positive_atomic(value: &str) -> bool {
     !value.is_empty()
+        && value.len() <= 20
         && !value.starts_with('0')
         && value.bytes().all(|byte| byte.is_ascii_digit())
         && value.parse::<u64>().is_ok()

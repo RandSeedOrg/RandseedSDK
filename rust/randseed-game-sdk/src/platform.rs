@@ -8,7 +8,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 mod purchase;
-pub use purchase::{InGamePurchaseRequest, InGamePurchaseResponse};
+pub use purchase::{
+    decode_payment_fulfilled_command, InGamePurchaseRequest, InGamePurchaseResponse,
+    PaymentFulfilledEvent,
+};
 
 /// Information about a player currently connected to the room.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
