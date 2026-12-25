@@ -46,6 +46,9 @@ test("the README prompt requires dedicated offline evidence for purchases", () =
   assert.match(prompt, /purchases capability and payments scenario/);
   assert.match(prompt, /production purchase and\s+fulfillment handlers/);
   assert.match(prompt, /committed/);
+  const qualityGuide = readFileSync(new URL("protocol/quality/README.md", repository), "utf8");
+  assert.match(qualityGuide, /For ordinary script scenarios, the SDK runner calls/);
+  assert.match(qualityGuide, /For `payments`, the CLI only parses the static descriptor/);
 });
 
 test("the README prompt selects gameplay profiles with verified prerequisites", () => {

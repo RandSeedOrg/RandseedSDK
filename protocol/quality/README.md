@@ -325,7 +325,8 @@ scenarios for a game with persistence.
 - `capabilities` is a unique list of applicable names. Use `[]` for none.
 - `scenarios` is a nonempty unique list of scenario IDs from the table below.
   Every selected scenario is required. Use regular files and directories at
-  `test/randseed/<id>.test.mjs`. Each file is limited to 1 MiB.
+  `test/randseed/<id>.test.mjs`. The payment descriptor is limited to 64 KiB.
+  Other scenario files are limited to 1 MiB.
 - `room` is optional and requires the `room` capability. Only `players` and
   `options` are accepted. `players` defaults to `["seat-a", "seat-b"]` and
   accepts 1 to 64 unique synthetic IDs of 1 to 64 ASCII letters, digits,
@@ -515,18 +516,20 @@ and reconnect separately in authorized Preview.
 | `slow-io` | Tick and join progress with a pending read and no stale private projection after membership changes. |
 | `clock` | Verify missing and recovered samples deduct time once and ordinary ticks refresh the projection. For Guard v2, verify expiry precedes validation, rejection adds no effects, and ambiguous requests reconcile before retry. |
 | `assets` | Read more than 100 records across pages, merge by stable ID, and preserve authoritative fields when an Archive entry is sparse. |
-| `payments` | Run the [independent payment checks](./payments.md) against the live game handler code with offline doubles. |
+| `payments` | Run the [independent payment checks](./payments.md) against production game handlers with offline doubles. |
 | `version-build` | Reconnect keeps the assigned Room version and full session URL. Test one retry on explicit scope change in the sample. Preflight checks build artifacts separately. |
 
-The SDK runner calls the default export of each selected ECMAScript module
-as a `node:test` scenario. Await the work you assert on. Use the supplied
+For ordinary script scenarios, the SDK runner calls the selected module's
+default export as a `node:test` scenario. Await the work you assert on. Use the supplied
 strict `assert.ok`, `assert.equal`, or `assert.deepEqual` so successful
 assertions count as evidence. `capabilities` is the declared list and
 `skip()` marks a scenario `UNVERIFIED`. A failed assertion or thrown callback
 fails the scenario, including an assertion that the callback catches.
 Do not call `process.exit`. Missing, skipped, timed-out, and assertion-free
 scenarios cannot pass. Run the SDK command to collect evidence from these
-default exports.
+default exports. For `payments`, the CLI only parses the static descriptor.
+The dedicated verifier drives the linked production code with offline
+collaborators and checks inventory independently.
 
 To try the sample, copy this guide's sibling `kit.mjs`, `adapter.mjs`,
 `randseed.quality.json`, and `test/randseed/` into a disposable repository.
