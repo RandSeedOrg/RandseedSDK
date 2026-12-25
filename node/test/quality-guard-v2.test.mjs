@@ -118,3 +118,115 @@ test("non-JSON projections and accessors produce bounded mismatch evidence", () 
     assert.deepEqual(collector.result(), { status: "mismatch" });
   }
 });
+
+function adaptiveDelayed(delayMs, policy) {
+  const sample = { ...delayed(delayMs), policy };
+  if (typeof policy.validForMs === "number" && delayMs >= policy.validForMs) sample.receipt.status = "rejected";
+  if (sample.receipt.status === "rejected" || policy.idempotent) sample.after = structuredClone(sample.before);
+  return sample;
+}
+
+function adaptiveDuplicate(delayMs, policy) {
+  const sample = adaptiveDelayed(delayMs, policy);
+  return { ...sample, before: structuredClone(sample.after) };
+}
+
+function finishAdaptive(collector, policy, selectedDelays = delays, replayDelay = selectedDelays[0]) {
+  const { checkCase } = collector.api;
+  assert.equal(checkCase("duplicate", adaptiveDuplicate(replayDelay, policy)), true);
+  assert.equal(checkCase("stale", { ...rejected("stale"), policy }), true);
+  for (const delay of selectedDelays) assert.equal(checkCase("delayed", adaptiveDelayed(delay, policy)), true);
+  if (policy.validForMs !== null) assert.equal(checkCase("expired", { ...rejected("expired"), policy }), true);
+}
+
+test("timed policies validate both sides of the window and reject at equality", () => {
+  for (const validForMs of [800, 500]) {
+    const collector = createGuardV2Evidence();
+    finishAdaptive(collector, { validForMs });
+    assert.deepEqual(collector.result(), { status: "passed", action: "move" });
+  }
+  const window = { validForMs: 500 };
+  const collector = createGuardV2Evidence();
+  assert.equal(collector.api.checkCase("delayed", { ...delayed(500), policy: window }), false);
+  assert.deepEqual(collector.result(), { status: "mismatch" });
+});
+
+test("a timed matrix requires an explicit expiry boundary beyond its rejected delay samples", () => {
+  const collector = createGuardV2Evidence();
+  const policy = { validForMs: 500 };
+  const { checkCase } = collector.api;
+  for (const delay of delays) assert.equal(checkCase("delayed", adaptiveDelayed(delay, policy)), true);
+  assert.equal(checkCase("duplicate", adaptiveDuplicate(100, policy)), true);
+  assert.equal(checkCase("stale", { ...rejected("stale"), policy }), true);
+  assert.deepEqual(collector.result(), { status: "missing" });
+  assert.equal(checkCase("expired", { ...rejected("expired"), policy }), true);
+  assert.deepEqual(collector.result(), { status: "passed", action: "move" });
+});
+
+test("very short validity requires an immediate applied sample even with all four expired samples", () => {
+  for (const validForMs of [1, 100]) {
+    const collector = createGuardV2Evidence();
+    const policy = { validForMs };
+    finishAdaptive(collector, policy, delays, 0);
+    assert.deepEqual(collector.result(), { status: "missing" });
+    assert.equal(collector.api.checkCase("delayed", adaptiveDelayed(0, policy)), true);
+    assert.deepEqual(collector.result(), { status: "passed", action: "move" });
+  }
+  const collector = createGuardV2Evidence();
+  assert.equal(collector.api.checkCase("delayed", adaptiveDelayed(0, { validForMs: 101 })), false);
+  assert.deepEqual(collector.result(), { status: "mismatch" });
+});
+
+test("a deadline-free policy skips only expiry and idempotent success may leave state unchanged", () => {
+  for (const policy of [{ validForMs: null }, { validForMs: null, idempotent: true }, { idempotent: true }]) {
+    const collector = createGuardV2Evidence();
+    finishAdaptive(collector, policy);
+    assert.deepEqual(collector.result(), { status: "passed", action: "move" });
+  }
+  const invalid = createGuardV2Evidence();
+  assert.equal(invalid.api.checkCase("expired", { ...rejected("expired"), policy: { validForMs: null } }), false);
+  assert.deepEqual(invalid.result(), { status: "mismatch" });
+});
+
+test("an applied receipt, expiry boundary and unchanged rejected effects remain required", () => {
+  const policy = { validForMs: 800, idempotent: true };
+  const cases = [
+    ["delayed", { ...adaptiveDelayed(100, policy), receipt: { actionId: "move-100", status: "rejected" } }],
+    ["delayed", { ...adaptiveDelayed(1000, policy), after: delayed(1000).after }],
+    ["expired", { ...rejected("expired"), policy, processedAtMs: 1499 }],
+    ["stale", { ...rejected("stale"), policy, currentGuard: "turn:one" }],
+    ["stale", { ...rejected("stale"), policy, after: delayed(100).after }],
+  ];
+  for (const [kind, sample] of cases) {
+    const collector = createGuardV2Evidence();
+    assert.equal(collector.api.checkCase(kind, sample), false);
+    assert.deepEqual(collector.result(), { status: "mismatch" });
+  }
+});
+
+test("duplicate evidence cannot replay a rejected delay", () => {
+  const collector = createGuardV2Evidence();
+  const policy = { validForMs: 800 };
+  assert.equal(collector.api.checkCase("duplicate", adaptiveDuplicate(1000, policy)), true);
+  assert.equal(collector.api.checkCase("delayed", adaptiveDelayed(1000, policy)), false);
+  assert.deepEqual(collector.result(), { status: "mismatch" });
+});
+
+test("adaptive policies allow equivalent defaults and reject drift, skipping and invalid shapes", () => {
+  const defaults = createGuardV2Evidence();
+  assert.equal(defaults.api.checkCase("delayed", delayed(100)), true);
+  finishAdaptive(defaults, { idempotent: false });
+  assert.deepEqual(defaults.result(), { status: "passed", action: "move" });
+  const bad = [{ validForMs: "800" }, { validForMs: 0 }, { validForMs: Infinity },
+    { validForMs: -20 }, { validForMs: 0.5 }, { validForMs: undefined }, { idempotent: undefined },
+    { idempotent: 1 }, { skip: true }, null, { get validForMs() { throw new Error("private"); } }];
+  for (const policy of bad) {
+    const collector = createGuardV2Evidence();
+    assert.equal(collector.api.checkCase("delayed", { ...delayed(100), policy }), false);
+    assert.deepEqual(collector.result(), { status: "mismatch" });
+  }
+  const drift = createGuardV2Evidence();
+  assert.equal(drift.api.checkCase("delayed", adaptiveDelayed(100, { validForMs: 800 })), true);
+  assert.equal(drift.api.checkCase("delayed", adaptiveDelayed(500, { validForMs: 700 })), false);
+  assert.deepEqual(drift.result(), { status: "mismatch" });
+});

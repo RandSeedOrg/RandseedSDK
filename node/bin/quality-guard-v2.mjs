@@ -55,14 +55,30 @@ function matchesGuard(action, data, expected) {
   return gameplay.matchesGameplayAction({ gameplayMode: "state-based", actions: [action] }, action, data, expected);
 }
 
-function caseDetails(kind, raw, action, guard) {
+function normalizePolicy(policy) {
+  const { validForMs, idempotent } = fields(policy, ["validForMs", "idempotent"]);
+  if (policy !== undefined) {
+    requireEvidence(Reflect.ownKeys(policy).every(key => key === "validForMs" || key === "idempotent"));
+    requireEvidence(!Object.hasOwn(policy, "validForMs") || validForMs === null
+      || (Number.isSafeInteger(validForMs) && validForMs > 0));
+    requireEvidence(!Object.hasOwn(policy, "idempotent") || typeof idempotent === "boolean");
+  }
+  return { validForMs, idempotent: idempotent ?? false };
+}
+
+function requiredDelays({ validForMs }) {
+  return typeof validForMs === "number" && validForMs <= DELAYS[0] ? [0, ...DELAYS] : DELAYS;
+}
+
+function caseDetails(kind, raw, action, guard, policy) {
   if (kind === "delayed") {
     const { delayMs } = fields(raw, ["delayMs"]);
     if (delayMs === undefined) return;
-    requireEvidence(DELAYS.includes(delayMs));
+    requireEvidence(requiredDelays(policy).includes(delayMs));
     return { delayMs };
   }
   if (kind === "expired") {
+    requireEvidence(policy.validForMs !== null);
     const { deadlineMs, processedAtMs } = fields(raw, ["deadlineMs", "processedAtMs"]);
     if (deadlineMs === undefined || processedAtMs === undefined) return;
     requireEvidence(Number.isSafeInteger(deadlineMs) && deadlineMs >= 0 && deadlineMs === processedAtMs);
@@ -77,7 +93,28 @@ function caseDetails(kind, raw, action, guard) {
   return {};
 }
 
-function readObservation(kind, raw) {
+function expectedStatus(kind, { validForMs }, details) {
+  if (kind === "duplicate") return;
+  if (kind !== "delayed") return "rejected";
+  if (typeof validForMs !== "number") return "applied";
+  if (details) return details.delayMs < validForMs ? "applied" : "rejected";
+}
+
+function validateOutcome(kind, policy, details, status, before, after) {
+  const expected = expectedStatus(kind, policy, details);
+  if (status !== undefined) {
+    requireEvidence((status === "applied" || status === "rejected") && (!expected || status === expected));
+  }
+  if (!before || !after) return;
+  const outcome = expected ?? status;
+  if (kind === "duplicate" || outcome === "rejected") {
+    requireEvidence(isDeepStrictEqual(before, after));
+  } else if (outcome === "applied" && !policy.idempotent) {
+    requireEvidence(!isDeepStrictEqual(before, after));
+  }
+}
+
+function readObservation(kind, raw, policy) {
   const supplied = fields(raw, ["data", "originalGuard", "actionId", "receipt", "before", "after"]);
   const { originalGuard, actionId } = supplied;
   const data = projection(supplied.data);
@@ -91,57 +128,61 @@ function readObservation(kind, raw) {
   if (receipt.actionId !== undefined) {
     requireEvidence(identifiers.isValidProtocolKey(receipt.actionId) && (actionId === undefined || actionId === receipt.actionId));
   }
-  if (status !== undefined) {
-    requireEvidence(kind === "duplicate" ? ["applied", "rejected"].includes(status)
-      : status === (kind === "delayed" ? "applied" : "rejected"));
-  }
   const before = projection(supplied.before);
   const after = projection(supplied.after);
-  if (before && after) requireEvidence(isDeepStrictEqual(before, after) === (kind !== "delayed"));
-  const details = caseDetails(kind, raw, action, originalGuard);
+  const details = caseDetails(kind, raw, action, originalGuard, policy);
+  validateOutcome(kind, policy, details, status, before, after);
   if ([action, originalGuard, actionGuard, actionId, receipt.actionId, status, before, after, details]
     .some(value => value === undefined)) return;
   return { action, actionId, data, originalGuard, status, before, after, ...details };
 }
 
-function verifyReplay(samples) {
+function verifyReplay(samples, delays) {
   const duplicate = samples.get("duplicate");
   if (!duplicate) return;
-  const matched = DELAYS.map(delay => samples.get(delay)).find(entry => entry?.actionId === duplicate.actionId);
+  const matched = delays.map(delay => samples.get(delay)).find(entry => entry?.actionId === duplicate.actionId);
   if (!matched) {
-    requireEvidence(!DELAYS.every(delay => samples.has(delay)));
+    requireEvidence(!delays.every(delay => samples.has(delay)));
     return;
   }
-  requireEvidence(duplicate.originalGuard === matched.originalGuard && isDeepStrictEqual(duplicate.data, matched.data)
+  requireEvidence(matched.status === "applied" && duplicate.originalGuard === matched.originalGuard
+    && isDeepStrictEqual(duplicate.data, matched.data)
     && isDeepStrictEqual(duplicate.before, matched.after));
 }
 
-function collect(samples, kind, observation) {
+function collect(samples, kind, observation, policy) {
   const key = kind === "delayed" ? observation.delayMs : kind;
   for (const [otherKey, other] of samples) {
     requireEvidence(other.action === observation.action);
     if (key === otherKey) {
       requireEvidence(isDeepStrictEqual(other, observation));
     } else if (other.actionId === observation.actionId) {
-      requireEvidence((kind === "duplicate" && DELAYS.includes(otherKey))
+      requireEvidence((kind === "duplicate" && typeof otherKey === "number")
         || (otherKey === "duplicate" && kind === "delayed"));
     }
   }
   samples.set(key, observation);
-  verifyReplay(samples);
+  verifyReplay(samples, requiredDelays(policy));
 }
 
 export function createGuardV2Evidence() {
   const samples = new Map();
+  let policy;
   let mismatch = false;
   const api = Object.freeze({
     checkCase(kind, evidence) {
       if (!gameplay || !identifiers || mismatch) return false;
       try {
         requireEvidence(KINDS.includes(kind));
-        const observation = readObservation(kind, evidence);
+        const { policy: declared } = fields(evidence, ["policy"]);
+        const observedPolicy = normalizePolicy(declared);
+        const observation = readObservation(kind, evidence, observedPolicy);
+        if (observation || declared !== undefined) {
+          requireEvidence(!policy || isDeepStrictEqual(policy, observedPolicy));
+          policy ??= observedPolicy;
+        }
         if (!observation) return false;
-        collect(samples, kind, observation);
+        collect(samples, kind, observation, policy);
         return true;
       } catch {
         mismatch = true;
@@ -151,8 +192,9 @@ export function createGuardV2Evidence() {
   });
   function result() {
     if (mismatch) return { status: "mismatch" };
-    if (!["stale", "expired", "duplicate", ...DELAYS].every(key => samples.has(key))) return { status: "missing" };
-    return { status: "passed", action: samples.get("expired").action };
+    if (!policy || !["stale", "duplicate", ...requiredDelays(policy)].every(key => samples.has(key))
+      || (policy.validForMs !== null && !samples.has("expired"))) return { status: "missing" };
+    return { status: "passed", action: samples.get("stale").action };
   }
   return { api, result };
 }
