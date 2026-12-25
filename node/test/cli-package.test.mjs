@@ -11,14 +11,16 @@ const PACK = fileURLToPath(new URL("../../scripts/pack-cli.mjs", import.meta.url
 const NAME = "@randseed/cli";
 const BIN = "node/bin/randseed.mjs";
 const LIMIT_MS = 30_000;
+const GUARD_PREFIX = "QUALITY_GUARD_V2_";
+const PRIVATE_GUARD_DATA = /private_move|private_id_|private_guard_|private_units/;
 const BUILD = { skip: !(process.platform === "linux" && /^(?:22|24)\./.test(process.versions.node)) };
-const ROOM = `
+const ROOM = (manifestFields = "") => `
 import { createServer } from "node:http";
 createServer(async (req, res) => {
   const send = value => res.end(JSON.stringify(value));
   if (req.url === "/health") return send({ status: "ok", gameId: process.env.RANDSEED_GAME_ID });
   if (req.url === "/manifest") return send({ title: "Fixture", version: "1", minPlayers: 1, maxPlayers: 1,
-    tickRateHz: 5, persistentTable: false, playerViewMode: "private", activeRosterVersion: 1 });
+    tickRateHz: 5, persistentTable: false, playerViewMode: "private", activeRosterVersion: 1${manifestFields} });
   if (req.url === "/isGameOver") return send({ over: false });
   const body = [];
   for await (const chunk of req) body.push(chunk);
@@ -28,7 +30,7 @@ createServer(async (req, res) => {
 
 function run(cwd, command, args, expected = 0) {
   const result = spawnSync(command, args, { cwd, encoding: "utf8", timeout: LIMIT_MS });
-  assert.equal(result.status, expected, result.error?.message ?? result.stderr);
+  assert.equal(result.status, expected, result.error?.message ?? (result.stderr || result.stdout));
   return result;
 }
 
@@ -78,7 +80,7 @@ test("the extracted CLI has separate public metadata and source provenance", t =
   assert.ok(paths.every(path => /^(?:package\.json|README\.md|LICENSE|node\/bin\/[\w-]+\.mjs|node\/dist\/[\w-]+\.js)$/.test(path)));
   for (const path of [BIN, "node/bin/room-check.mjs", "node/bin/quality-cargo.mjs", "node/dist/validators.js",
     "node/bin/deploy-room-membership.mjs", "node/bin/deploy-room-modules.mjs",
-    "node/bin/report-findings.mjs", "node/bin/report-guidance.mjs",
+    "node/bin/report-findings.mjs", "node/bin/report-guidance.mjs", "node/bin/quality-guard-v2.mjs",
     "node/bin/quality-shell-bindings.mjs", "node/bin/quality-shell-origin.mjs", "node/bin/quality-play-base.mjs",
     "node/dist/contract-validation.js", "README.md", "LICENSE"]) {
     assert.ok(paths.includes(path), path);
@@ -159,12 +161,12 @@ test("the packed CLI rejects legacy registry dependencies before installation", 
   }
 });
 
-test("the packed CLI completes an opted-in local Room check using its bundled validators", BUILD, t => {
+function packedRoom(t) {
   const { root, temp } = unpack(t);
   const game = join(temp, "room");
   saveGame(game, ".github/workflows/randseed-deploy.yml", "# randseed-workflow-version: 19\n");
   saveGame(game, "dist/index.html", "<html><head></head><body></body></html>");
-  saveGame(game, "build/server.mjs", ROOM);
+  saveGame(game, "build/server.mjs", ROOM());
   saveGame(game, "randseed.fullstack.json", JSON.stringify({
     backend: { runtime: `nodejs-${process.versions.node.split(".")[0]}`, entrypoint: "build/server.mjs" },
     room: { allocationPolicy: "matchmaking" },
@@ -175,11 +177,168 @@ test("the packed CLI completes an opted-in local Room check using its bundled va
   saveGame(game, "test/randseed/version-build.test.mjs", "export default ({assert}) => assert.ok(true);");
   const git = (...args) => run(game, "git", ["-c", "core.hooksPath=/dev/null", ...args]);
   git("init", "--quiet");
-  git("add", "--all");
-  git("-c", "user.name=CLI Room Fixture", "-c", "user.email=fixture@example.invalid",
-    "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Commit local Room fixture");
-  const actual = JSON.parse(run(game, join(root, BIN), ["preflight", "--json"]).stdout);
+  function commit() {
+    git("add", "--all");
+    git("-c", "user.name=CLI Room Fixture", "-c", "user.email=fixture@example.invalid",
+      "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Commit local Room fixture");
+  }
+  function preflight(status, ...args) {
+    const result = run(game, join(root, BIN), ["preflight", ...args], status);
+    assert.equal(result.stderr, "");
+    assert.doesNotMatch(result.stdout, PRIVATE_GUARD_DATA);
+    return args.includes("--json") ? JSON.parse(result.stdout) : result.stdout;
+  }
+  return { game, commit, preflight };
+}
+
+test("the packed CLI completes an opted-in local Room check using its bundled validators", BUILD, t => {
+  const { commit, preflight } = packedRoom(t);
+  commit();
+  const actual = preflight(0, "--json");
   assert.ok(actual.checks.some(check => check.status === "PASS" && check.code === "QUALITY_ROOM_PASSED"));
+});
+
+const guardDriver = fault => `
+const rooms = new Map();
+const projection = room => ({ private_units: room.units, open: room.open });
+const fault = ${JSON.stringify(fault)};
+
+function processInput(room, data, actionId, atMs) {
+  if (atMs >= room.deadlineMs) room.open = false;
+  if (room.receipts.has(actionId)) return room.receipts.get(actionId);
+  let status = "rejected";
+  if (data && room.open && data.action === "private_move" && data.actionGuard === room.currentGuard) {
+    room.units -= 1;
+    status = "applied";
+  } else if (data && !room.open && fault === "effects") {
+    room.units -= 1;
+  }
+  const receipt = { actionId: fault === "receipt" ? "private_id_wrong" : actionId, status };
+  room.receipts.set(actionId, receipt);
+  return receipt;
+}
+
+function observe(room, { data, actionId, originalGuard }, atMs, before = projection(room)) {
+  const receipt = processInput(room, data, actionId, atMs);
+  return { data, actionId, originalGuard, receipt, before, after: projection(room) };
+}
+
+export function runGuardCase(kind, { delayMs, replay }) {
+  if (replay) {
+    return observe(rooms.get(replay.actionId), replay, replay.delayMs);
+  }
+  const actionId = "private_id_" + kind + (delayMs ?? "");
+  const room = { units: 2, open: true, currentGuard: "private_guard_original", deadlineMs: 2000, receipts: new Map() };
+  rooms.set(actionId, room);
+  const originalGuard = room.currentGuard;
+  const intent = { data: { action: "private_move", actionGuard: originalGuard }, actionId, originalGuard };
+  if (kind === "stale") {
+    room.currentGuard = "private_guard_changed";
+    return { ...observe(room, intent, 100), currentGuard: room.currentGuard };
+  }
+  if (kind === "expired") {
+    const deadlineMs = room.deadlineMs;
+    const control = { ...room, receipts: new Map() };
+    processInput(control, undefined, actionId, deadlineMs);
+    return { ...observe(room, intent, deadlineMs, projection(control)), deadlineMs, processedAtMs: deadlineMs };
+  }
+  return { ...observe(room, intent, delayMs), delayMs, expectedAfter: { private_units: 1, open: true } };
+}
+`;
+
+function clockExample() {
+  const guide = readFileSync(join(ROOT, "protocol/quality/README.md"), "utf8");
+  const sample = /<!-- guard-v2-clock-example -->\r?\n```js\r?\n([\s\S]+?)\r?\n```/.exec(guide);
+  assert.ok(sample, "The migration guide marks its runnable clock example.");
+  return sample[1];
+}
+
+function saveGuardCase(game, { manifest, fault, clock = clockExample(), capabilities = ["room", "guardV2"] }) {
+  saveGame(game, "build/server.mjs", ROOM(manifest));
+  saveGame(game, "randseed.quality.json", JSON.stringify({
+    version: 1, capabilities, scenarios: ["clock"],
+    ...(capabilities.includes("room") && { room: { players: ["seat-test"] } }),
+  }));
+  saveGame(game, "test/randseed/clock.test.mjs", clock);
+  saveGame(game, "test/randseed/bind-guard-driver.mjs", guardDriver(fault));
+}
+
+function guardCheck(report, suffix, status) {
+  const code = GUARD_PREFIX + suffix;
+  const index = report.checks.findIndex(check => check.code === code && check.group === "guardV2");
+  assert.ok(index >= 0, code);
+  assert.equal(report.checks[index].status, status, code);
+  if (status === "PASS") return;
+  const finding = report.findings.find(item => item.code === code);
+  assert.deepEqual(finding.checkIndexes, [index], code);
+  assert.equal(finding.blocking, true, code);
+  assert.ok(finding.fixIndexes.some(fixIndex => report.fixes[fixIndex].code === code), code);
+  if (status === "FAIL") {
+    assert.equal(finding.category, "CODE_RISK", code);
+    assert.equal(finding.priority, "P0", code);
+  }
+  return finding;
+}
+
+const V2_MANIFEST = ', guardedHumanActionsVersion: 2, guardedHumanActions: [...["private_move"]]';
+const LEGACY_MANIFEST = ', guardedHumanActions: [...["private_move"]]';
+const COUNTED_ONLY = "export default ({ assert }) => assert.ok(true);";
+
+test("packed Guard v2 preflight binds the documented clock to staged manifest actions", BUILD, t => {
+  const { game, commit, preflight } = packedRoom(t);
+  saveGuardCase(game, { manifest: V2_MANIFEST });
+  commit();
+  const inspected = preflight(2, "--read-only", "--json");
+  assert.equal(guardCheck(inspected, "MANIFEST_UNVERIFIED", "UNVERIFIED").category, "READ_ONLY_SKIPPED");
+  guardCheck(inspected, "CASES_UNVERIFIED", "UNVERIFIED");
+  saveGuardCase(game, { manifest: V2_MANIFEST, fault: "receipt" });
+  const passed = preflight(0, "--json");
+  guardCheck(passed, "MANIFEST_PASSED", "PASS");
+  guardCheck(passed, "CASES_PASSED", "PASS");
+  assert.ok(passed.checks.some(check => check.group === "clock" && check.assertions === 7 && check.status === "PASS"));
+
+  const failures = [
+    { manifest: V2_MANIFEST, fault: "receipt" },
+    { manifest: V2_MANIFEST, fault: "effects" },
+    { manifest: V2_MANIFEST.replace("private_move", "private_move_other") },
+  ];
+  for (const options of failures) {
+    saveGuardCase(game, options);
+    commit();
+    const report = preflight(1, "--json");
+    guardCheck(report, "MANIFEST_PASSED", "PASS");
+    guardCheck(report, "CASES_MISMATCH", "FAIL");
+  }
+  assert.match(preflight(1), /CODE_RISK P0 \(blocking\) QUALITY_GUARD_V2_CASES_MISMATCH/);
+});
+
+test("packed Guard v2 preflight distinguishes missing evidence, a legacy manifest failure and a legacy advisory", BUILD, t => {
+  const { game, commit, preflight } = packedRoom(t);
+  saveGuardCase(game, { manifest: V2_MANIFEST, clock: COUNTED_ONLY });
+  commit();
+  const missing = preflight(2, "--json");
+  guardCheck(missing, "MANIFEST_PASSED", "PASS");
+  const finding = guardCheck(missing, "CASES_UNVERIFIED", "UNVERIFIED");
+  assert.match(finding.repairSteps.join(" "), /guardV2\.checkCase/);
+  assert.match(preflight(2), /UNVERIFIED.*QUALITY_GUARD_V2_CASES_UNVERIFIED/);
+  saveGuardCase(game, { manifest: LEGACY_MANIFEST, clock: COUNTED_ONLY });
+  commit();
+  const mismatch = preflight(1, "--json");
+  guardCheck(mismatch, "MANIFEST_MISMATCH", "FAIL");
+  guardCheck(mismatch, "CASES_UNVERIFIED", "UNVERIFIED");
+  assert.match(preflight(1), /guardedHumanActionsVersion: 2/);
+  saveGuardCase(game, { manifest: V2_MANIFEST, capabilities: ["guardV2"] });
+  commit();
+  const unavailable = preflight(2, "--json");
+  assert.equal(guardCheck(unavailable, "MANIFEST_UNVERIFIED", "UNVERIFIED").category, "VALIDATION_REQUIRED");
+  saveGuardCase(game, { manifest: LEGACY_MANIFEST, clock: COUNTED_ONLY, capabilities: ["room"] });
+  commit();
+  const legacy = preflight(0, "--json");
+  assert.ok(legacy.checks.some(check => check.group === "clock" && check.status === "PASS" && check.assertions === 1));
+  assert.ok(!legacy.checks.some(check => check.group === "guardV2"));
+  const review = legacy.findings.find(item => item.code === "QUALITY_GUARD_LEGACY_REVIEW");
+  assert.equal(review.blocking, false);
+  assert.match(preflight(0), /WARNING .*QUALITY_GUARD_LEGACY_REVIEW/);
 });
 
 test("pack rejects missing, relative, and nonempty output directories", t => {
