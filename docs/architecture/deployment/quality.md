@@ -494,3 +494,24 @@ with the original driver, 800 ms and 100 ms windows, an untimed action
 and an idempotent success. They also reject late application and extra
 effects after expiry. The CLI checks consistency with the supplied policy.
 Game authors still need to verify the policy against the game rules.
+
+### Check the authority behind time-based grants
+
+The optional `authoritativeClock` capability extends the counted clock
+scenario at `f0b527e`. It is independent of Guard evidence. Logical timers,
+real-time controls and display-only dates need no grant scenario. The CLI
+drives one local game adapter with synthetic timestamps. It checks supplied
+observations without calling a hosted service or reading player data.
+
+- [ ] **A1** Compare one grant with its matching receipt and business state.
+  Check calendar boundaries supplied by the fixture or compute a rolling
+  cooldown from the successful grant. Prefer the Room sample to conflicting
+  inputs. Exercise missing samples, changed client dates, restore and replay.
+- [ ] **A2** Wire the opt-in into clock execution and standalone packaging.
+  Check Room clock prerequisites for the default source. Preserve other
+  scenarios, including logical timers and independent Guard checks.
+- [ ] **A3** Review identifiable client calendar decisions conservatively.
+  Keep uncertain source findings advisory and exclude display-only uses.
+- [ ] **A4** Explain the contract and test its runnable example with
+  calendar and cooldown fixtures, unavailable evidence and contradictions.
+- [ ] **A5** Verify Q-09, packaging and CI for the exact integrated change.
