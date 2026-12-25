@@ -8,19 +8,28 @@ import { runScenario } from "../bin/quality-run.mjs";
 
 const action = "synthetic_private_action";
 
-function clock(extra = "assert.ok(true);") {
+function clock(extra = "assert.ok(true);", { policy, lateStatus = "rejected" } = {}) {
   return `export default ({ assert, guardV2, skip, gameplay }) => {
     const data = { action: ${JSON.stringify(action)}, actionGuard: "private-guard" };
-    const first = { counter: 0 }, applied = { counter: 1 };
+    const policy = ${JSON.stringify(policy)};
+    const validForMs = policy?.validForMs;
+    const first = { counter: 0 }, applied = { counter: policy?.idempotent ? 0 : 1 };
     const observation = (actionId, status, after) => ({
-      data, originalGuard: data.actionGuard, actionId, before: first, after, receipt: { actionId, status },
+      policy, data, originalGuard: data.actionGuard, actionId, before: first, after, receipt: { actionId, status },
     });
-    for (const delayMs of [100, 500, 1000, 1500]) {
-      guardV2.checkCase("delayed", { ...observation("move-" + delayMs, "applied", applied), delayMs });
+    const delays = [100, 500, 1000, 1500];
+    if (typeof validForMs === "number" && validForMs <= 100) delays.unshift(0);
+    for (const delayMs of delays) {
+      const expired = typeof validForMs === "number" && delayMs >= validForMs;
+      const status = expired ? ${JSON.stringify(lateStatus)} : "applied";
+      guardV2.checkCase("delayed", { ...observation("move-" + delayMs, status, expired ? first : applied), delayMs });
     }
-    guardV2.checkCase("expired", { ...observation("expired", "rejected", first), deadlineMs: 50, processedAtMs: 50 });
+    if (validForMs !== null) {
+      const deadlineMs = validForMs ?? 2000;
+      guardV2.checkCase("expired", { ...observation("expired", "rejected", first), deadlineMs, processedAtMs: deadlineMs });
+    }
     guardV2.checkCase("stale", { ...observation("stale", "rejected", first), currentGuard: "next" });
-    guardV2.checkCase("duplicate", { ...observation("move-100", "applied", applied), before: applied });
+    guardV2.checkCase("duplicate", { ...observation("move-" + delays[0], "applied", applied), before: applied });
     ${extra}
   }`;
 }
@@ -50,6 +59,7 @@ function expectGuard(report, code, status) {
     const fix = report.fixes.find(item => item.code === check.code);
     assert.equal(fix.file, check.file);
     assert.match(fix.action, /guardV2\.checkCase/);
+    return fix.action;
   }
 }
 
@@ -91,4 +101,50 @@ test("Guard and gameplay evidence share the clock without sharing results", t =>
   const report = run(t, source, { actions: [action], gameplay });
   expectGuard(report, "PASSED", "PASS");
   assert.ok(report.checks.some(check => check.code === "GAMEPLAY_LOCAL_MATCH" && check.status === "PASS"));
+});
+
+const RUNTIME_MANIFEST = { title: "Fixture", version: "1", minPlayers: 1, maxPlayers: 4,
+  tickRateHz: 5, persistentTable: true };
+const realTimeAction = "steer_fixture";
+
+test("a hybrid clock binds only its state-based action to adaptive Guard evidence", t => {
+  const gameplay = { gameplayMode: "hybrid", actions: { "state-based": [action], "real-time": [realTimeAction] } };
+  const manifest = { ...RUNTIME_MANIFEST, guardedHumanActionsVersion: 2, guardedHumanActions: [action] };
+  const source = clock(`
+    assert.ok(gameplay.checkManifest(${JSON.stringify(manifest)}));
+    assert.ok(gameplay.checkAction(data.action, data, data.actionGuard));
+    assert.ok(gameplay.checkAction("${realTimeAction}", { action: "${realTimeAction}" }));
+  `, { policy: { validForMs: 800 } });
+  const report = run(t, source, { actions: [action], gameplay });
+  expectGuard(report, "PASSED", "PASS");
+  assert.ok(report.checks.some(check => check.code === "GAMEPLAY_LOCAL_MATCH" && check.status === "PASS"));
+
+  const mismatch = run(t, source, { actions: [realTimeAction], gameplay });
+  expectGuard(mismatch, "MISMATCH", "FAIL");
+  assert.ok(mismatch.checks.some(check => check.code === "GAMEPLAY_LOCAL_MATCH" && check.status === "PASS"));
+});
+
+test("the real-time gameplay profile can run clock without opting into Guard v2", t => {
+  const source = `export default ({ assert, guardV2, gameplay }) => {
+    assert.equal(guardV2, undefined);
+    assert.ok(gameplay.checkManifest(${JSON.stringify(RUNTIME_MANIFEST)}));
+    assert.ok(gameplay.checkAction("${realTimeAction}", { action: "${realTimeAction}" }));
+  }`;
+  const report = run(t, source, { gameplay: { gameplayMode: "real-time" }, capabilities: [] });
+  assert.ok(!report.checks.some(check => check.group === "guardV2"));
+  assert.ok(report.checks.some(check => check.code === "GAMEPLAY_LOCAL_MATCH" && check.status === "PASS"));
+});
+
+test("worker results and repair messages preserve adaptive scope", t => {
+  const actions = [action];
+  expectGuard(run(t, clock(undefined, { policy: { validForMs: null, idempotent: true } }), { actions }), "PASSED", "PASS");
+  const missing = run(t, "export default ({assert}) => assert.ok(true);", { actions });
+  const missingRepair = expectGuard(missing, "UNVERIFIED", "UNVERIFIED");
+  assert.match(missingRepair, /same-tick expiry unless policy\.validForMs is null/);
+  assert.match(missingRepair, /0 ms case for a window of 100 ms or less/);
+
+  const source = clock(undefined, { policy: { validForMs: 800 }, lateStatus: "applied" });
+  const mismatchRepair = expectGuard(run(t, source, { actions }), "MISMATCH", "FAIL");
+  assert.match(mismatchRepair, /receipt, and before and after state projections/);
+  assert.match(mismatchRepair, /policy\.idempotent/);
 });

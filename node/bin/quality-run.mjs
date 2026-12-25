@@ -16,10 +16,13 @@ const GUARD_RESULTS = {
     "Counted local clock assertions and Guard v2 observations matched a served action. Target host UNVERIFIED."],
   missing: ["UNVERIFIED", "QUALITY_GUARD_V2_CASES_UNVERIFIED",
     "Complete Guard v2 clock evidence for an action in the served manifest is unavailable.",
-    "Run the default preflight with room and clock selected. Use guardV2.checkCase for 100, 500, 1000, and 1500 ms delays, stale state, same-tick expiry, and duplicate delivery with matching receipts and state projections."],
+    "Run default preflight with room and clock selected. Use guardV2.checkCase for one served state-based action. Cover 100, 500, 1000, and 1500 ms delays, stale state, and replay of an applied delivery. " +
+    "Include matching receipts and before and after state projections. Use one evidence.policy for all cases when declaring a validity window or idempotent effects. " +
+    "Cover same-tick expiry unless policy.validForMs is null. Add a 0 ms case for a window of 100 ms or less."],
   mismatch: ["FAIL", "QUALITY_GUARD_V2_CASES_MISMATCH",
     "Guard v2 clock evidence contradicts the expected outcomes or the served guarded action list.",
-    "Use guardV2.checkCase with a guarded action from the served manifest. Capture the original intent, authoritative state change, and terminal receipt for each case."],
+    "Use guardV2.checkCase with a guarded action from the served manifest. Compare the original intent, matching terminal receipt, and before and after state projections. " +
+    "Require rejection without extra effects once the declared window expires. Declare policy.idempotent only when a successful action may leave the projection unchanged."],
 };
 
 const OUTCOMES = {

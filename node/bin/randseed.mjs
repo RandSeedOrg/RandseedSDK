@@ -43,8 +43,10 @@ If randseed.gameplay.json is present, bind the clock scenario to the actual
 manifest and action data. Read-only checks leave this local evidence unverified.
 Selecting guardV2 requires room evidence for guardedHumanActionsVersion: 2
 and a valid guarded action list from the staged manifest. Use counted clock
-assertions and guardV2.checkCase for delays, stale state, expiry, and duplicate
-delivery. Verify game-specific behavior on the target separately.
+assertions and guardV2.checkCase for one representative state-based action.
+Cover delays, stale state, and replay of an applied delivery. Use evidence.policy
+to declare the action's validity window or idempotent effects. Cover same-tick
+expiry for actions with a deadline. Verify target behavior separately.
 Both modes require evidence when source links a declared guarded action to a
 payload missing data.action, or a pending write wait to an authoritative read.
 Verify the target host separately.
