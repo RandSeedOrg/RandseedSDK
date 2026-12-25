@@ -368,8 +368,10 @@ boundary.
 Handle [`PAYMENT_FULFILLED`](../../protocol/payment-fulfillment-v1.md) in
 your authenticated `on_command` or `on_command_ext` callback. Call
 `decode_payment_fulfilled_command(&command)?` to obtain the optional typed
-`PaymentFulfilledEvent`. Validate the active game and Room and compare the event
-to the saved purchase intent, including recipient, SKU, currency and amount.
+`PaymentFulfilledEvent`. Validate the active game and the saved Room-scoped
+purchase intent, including recipient, SKU, currency and amount. The host
+validates the original Room. Only compare `event.room_id` to a trusted host ID
+in the same Durable Object namespace. SDK `MatchConfig` does not supply it.
 Games with match-specific entitlements also check the saved match binding.
 Commit the exact event ID and entitlement atomically, then return committed
 state. On restart, use the saved event to keep replay from adding another item.

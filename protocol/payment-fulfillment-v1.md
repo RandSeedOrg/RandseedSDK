@@ -37,9 +37,9 @@ command is delivered later than the payment completed.
    and its frozen currency and price. Retry uncertainty with the same UUID and
    purchase fields.
 2. Decode the trusted `PAYMENT_FULFILLED` command and look up the durable intent
-   by order ID. Check the event against both the active game and Room and the
-   frozen intent. Withhold the grant and reconcile any missing or conflicting
-   binding. A historical receipt alone cannot authorize a grant.
+   by order ID. Verify the active game and frozen, Room-scoped intent. Withhold
+   the grant and reconcile any missing or conflicting binding. A historical
+   receipt alone cannot authorize a grant.
 3. In one durable transaction, compare the event ID against the recorded
    fulfillment and apply the authorized inventory change alongside the event
    record. If the same event has already been applied, return the committed
@@ -52,8 +52,14 @@ command is delivered later than the payment completed.
 
 Some games bind an item purchase to a particular match or hand. Save that
 binding with the original intent and enforce it when applying the command.
-The signed event identifies the game, original Room, player, order, and event.
-Its timestamps carry payment and delivery timing. The game supplies any
+The command identifies the game, original Room, player, order, and event.
+The host checks the original Room before dispatch. The current host uses an
+opaque Durable Object ID as `roomId`, which Server SDK `MatchConfig` does not
+expose. Compare it only when a trusted host context supplies an ID in the
+same namespace. Use the authenticated Room callback and stored intent for
+Room binding. Match IDs, public Room identifiers and browser input are
+independent of this host identity. The command's timestamps carry payment and
+delivery timing. The game supplies any
 match-level binding and decides which unresolved orders need reconciliation.
 
 `PROCESSING` and `POSTED` purchase responses report payment state. The optional

@@ -54,20 +54,23 @@ async function onCommand(command, state) {
 
   const updatedState = await inventory.transaction(async tx => {
     const intent = await tx.readPurchaseIntent(event.orderId);
-    verifyOriginalIntent(intent, event, activeRoom);
+    verifyOriginalIntent(intent, event, trustedContext);
     return tx.applyEntitlementOnce(event.eventId, intent);
   });
   return { state: updatedState };
 }
 ```
 
-`inventory`, `activeRoom`, `verifyOriginalIntent`, and `handleOtherCommand`
-stand for your game's existing storage, trusted Room context, and logic.
-Persist the authorized intent before calling `purchase`. Verify the active
-game and Room, intended player, SKU, item name, currency, and exact atomic amount against
-that frozen record. If your item is tied to a match or hand, also check the
-saved match binding. Withhold the grant and reconcile missing or conflicting
-records.
+`inventory`, `trustedContext`, `verifyOriginalIntent`, and
+`handleOtherCommand` stand for your game's existing storage, authenticated
+callback context, and logic. Persist the Room-scoped authorized intent before
+calling `purchase`. Verify the active game, intended player, SKU, item name,
+currency, and exact atomic amount against that frozen record. The host
+validates the original Room. `MatchConfig` does not expose the host's
+Durable Object ID. Compare the command's `roomId` only if trusted context
+supplies an ID in that same namespace. If your item is tied to a match or
+hand, also check the saved match binding. Withhold the grant and reconcile
+missing or conflicting records.
 
 `applyEntitlementOnce` updates the item and records the original `eventId`
 and order binding atomically. It returns the same committed state for an exact

@@ -147,10 +147,11 @@ the relevant service contracts.
 For purchases, enable the `purchases` profile and its `payments` scenario in
 `randseed.quality.json`. Trusted full preflight uses the declarative
 `test/randseed/payments.test.mjs` binding to exercise the real submit, retry,
-cancel, and command handlers with synthetic payments. It independently checks
-durable game inventory for separate payment and fulfillment, duplicate
-delivery, and recovery. Unavailable bindings remain `UNVERIFIED`. The
-`assets` scenario covers game statistics. Confirm the actual Room host,
+cancel, and command handlers with synthetic payments. It independently inspects
+the inventory stored through the supplied local adapter for separate payment
+and fulfillment, duplicate delivery, and recovery. Unavailable bindings remain
+`UNVERIFIED`. See the [offline payment evidence guide](../protocol/quality/payments.md).
+The `assets` scenario covers game statistics. Confirm the actual Room host,
 deployment, and authorized player flow separately.
 
 ## Timing and safe recovery
