@@ -3,6 +3,7 @@ import { readFileSync, writeSync } from "node:fs";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { createGameplayEvidence } from "./quality-gameplay.mjs";
+import { createGuardV2Evidence } from "./quality-guard-v2.mjs";
 
 const assertions = [strict.ok, strict.equal, strict.deepEqual];
 const names = ["ok", "equal", "deepEqual"];
@@ -33,7 +34,7 @@ async function loadScenario(path) {
   }
 }
 
-async function exercise(scenario, capabilities, gameplay) {
+async function exercise(scenario, capabilities, gameplay, guardV2) {
   const state = { count: 0, failed: false, skipped: false };
   await test("RandSeed quality scenario", async () => {
     try {
@@ -41,6 +42,7 @@ async function exercise(scenario, capabilities, gameplay) {
         assert: countedAssertions(state),
         capabilities: Object.freeze(capabilities),
         ...(gameplay ? { gameplay: gameplay.api } : {}),
+        ...(guardV2 ? { guardV2: guardV2.api } : {}),
         skip: () => { state.skipped = true; },
       });
     } catch {
@@ -53,11 +55,14 @@ async function exercise(scenario, capabilities, gameplay) {
   return [globalThis[sampleAdapter] === true ? "sample" : "pass", state.count];
 }
 
-const [, , path, capabilities, hasGameplay] = process.argv;
+const [, , path, capabilities, hasGameplay, hasGuard] = process.argv;
 globalThis[sampleAdapter] = false;
 const gameplay = hasGameplay === "gameplay" ? createGameplayEvidence(JSON.parse(readFileSync(0, "utf8"))) : null;
+const guardV2 = hasGuard === "guardV2" ? createGuardV2Evidence() : null;
 const scenario = await loadScenario(path);
-const [outcome, count] = scenario ? await exercise(scenario, JSON.parse(capabilities), gameplay) : ["unloadable", 0];
+const [outcome, count] = scenario ? await exercise(scenario, JSON.parse(capabilities), gameplay, guardV2) : ["unloadable", 0];
 const evidence = gameplay?.result();
 const result = evidence === "passed" && outcome !== "pass" ? "missing" : evidence;
-writeSync(RESULT_FD, `${outcome}:${count}${result ? `:${result}` : ""}\n`);
+const guard = guardV2?.result();
+const guardResult = guard?.status === "passed" ? `passed:${guard.action}` : guard?.status;
+writeSync(RESULT_FD, `${outcome}:${count}${result ? `:${result}` : ""}${guardResult ? `:guard=${guardResult}` : ""}\n`);

@@ -9,7 +9,7 @@ import { inspectGameplay, reportGameplay } from "./quality-gameplay.mjs";
 import { adviseUnverifiedRoom } from "./quality-guidance.mjs";
 import { inspectQuality, qualityCheck, scenarioReady } from "./quality-plan.mjs";
 import { inspectRoom } from "./quality-room.mjs";
-import { runScenario } from "./quality-run.mjs";
+import { reportGuardCases, runScenario } from "./quality-run.mjs";
 import { inspectSdk } from "./quality-sdk.mjs";
 import { inspectSource } from "./quality-source.mjs";
 import { buildFindings } from "./report-findings.mjs";
@@ -41,6 +41,10 @@ with built SDK validators. Select sdk to require pins matching the selected
 npm v2 or v3 lock. Use trusted tests, synthetic data, and offline fixtures.
 If randseed.gameplay.json is present, bind the clock scenario to the actual
 manifest and action data. Read-only checks leave this local evidence unverified.
+Selecting guardV2 requires room evidence for guardedHumanActionsVersion: 2
+and a valid guarded action list from the staged manifest. Use counted clock
+assertions and guardV2.checkCase for delays, stale state, expiry, and duplicate
+delivery. Verify game-specific behavior on the target separately.
 Both modes require evidence when source links a declared guarded action to a
 payload missing data.action, or a pending write wait to an authoritative read.
 Verify the target host separately.
@@ -274,6 +278,10 @@ function finishQuality(root, quality, report) {
         : "Resolve the build and package prerequisites before running this scenario.";
       qualityCheck(report, id, "UNVERIFIED", "QUALITY_SCENARIO_NOT_RUN", "The selected scenario has not run.", action);
     }
+  }
+  if (quality.capabilities.includes("guardV2")
+      && !report.checks.some(check => check.code.startsWith("QUALITY_GUARD_V2_CASES_"))) {
+    reportGuardCases(report);
   }
 }
 
