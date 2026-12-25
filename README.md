@@ -120,6 +120,14 @@ idempotent behavior. Null validForMs means no deadline. When the window is
 100 ms or shorter, also exercise immediate delivery. Test missing and
 incorrect guards separately. Use the quality guide's migration example.
 Treat missing local evidence as UNVERIFIED and conflicting evidence as FAIL.
+For daily rewards and other calendar or cooldown actions, optionally select
+authoritativeClock and clock. The server decides eligibility with ctx.serverTimeMs
+and stores the grant and next eligibility together. Use a replayable input or
+host fallback only after verifying its provenance and replay on the target.
+Send intent from the client. Derive display time from a server sample and
+resync when the app resumes. In clock, await authoritativeClock.checkAction
+with a game-bound driver, and check boundary behavior, ignored client dates,
+retry, restart, and any countdown. Follow the quality guide.
 For data-dependent actions, exercise a successful read that arrives after
 the callback budget. Advance normal recovery and keep concurrent reads
 bounded. Accept only the current scope and revision. Confirm guard and

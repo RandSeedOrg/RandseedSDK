@@ -265,6 +265,7 @@ the deployment rule for blocked browser references, including bundled code.
 | --- | --- |
 | `SOURCE_SHELL_ESCAPE` | Review direct window access and use the supported browser SDK host connection. Rebuild and validate the final assets. |
 | `SOURCE_ROOM_WALL_CLOCK` | Review wall-clock reads affecting replayable Room decisions. Use authoritative callback time where supported, such as `ctx.serverTimeMs` in compatible Guard v2 ticks. |
+| `SOURCE_ROOM_CLOCK_AUTHORITY_REVIEW` | Review reported eligibility logic and timestamp precedence. This advisory covers recognized source patterns. Use [game-bound clock evidence](#verify-authoritative-clocks) to verify the decision. |
 | `SOURCE_ROOM_AWAIT_IO` | Review awaited network or game data operations in Room callbacks, including supported TypeScript signatures and bounded helper chains. Keep slow I/O off callback paths and test revision checks and idempotent recovery. |
 | `SOURCE_ROOM_CLOCK_REVIEW` | When code mixes host samples with elapsed time, check for duplicate time deductions after a missing sample and refresh visible clock projections after ordinary ticks. |
 | `SOURCE_ROOM_SETTLEMENT_REVIEW` | When a final tick queues settlement, confirm the work survives restart without a later tick. Retry a failed write and verify each result and score effect applies once. |
@@ -344,6 +345,7 @@ scenarios for a game with persistence.
 | `sdk` | Verify each declared browser and Node SDK with the selected npm v2 or v3 lockfile, and verify supported Rust SDK declarations against Cargo.lock. Missing or unsupported evidence stays `UNVERIFIED`. |
 | `persistence` | Select `cold-start` or `multi-room` and assert the promised game behavior. |
 | `guardV2` | Select `room` and `clock`. Check numeric version `2` and a valid guarded action list on the staged server. Submit the game-bound case matrix from `clock`. |
+| `authoritativeClock` | Select `clock` and verify one calendar or cooldown action. Select `room` to stage the server and observe support for the default Room time source. An independently verified, replayable fallback can supply alternate local evidence. |
 | `purchases`, `statistics` | Select `assets` and verify each selected behavior. |
 
 Missing selections report `QUALITY_COVERAGE_MISSING`. A passing scenario
@@ -485,6 +487,121 @@ staged manifest directly and validates consistency of the observations that
 the game-bound scenario supplies. These observations cover the selected
 action under controlled conditions. Verify the rest of your game and host
 behavior in authorized Preview separately.
+
+### Verify authoritative clocks
+
+Use `authoritativeClock` for a server decision tied to calendar or cooldown
+time, such as a daily reward. Choose the rule for your game. A daily reward
+may reset each midnight in UTC or in a time zone chosen by the service
+or account. A rolling 24-hour cooldown instead starts at the last
+successful grant. Derive calendar boundaries with the chosen time zone,
+including daylight saving transitions where applicable.
+
+Base eligibility on a trusted Unix epoch sample in milliseconds. Room
+`elapsedSeconds` is the logical simulation clock. Use `ctx.serverTimeMs`
+whenever the host supplies it, including when other timestamps disagree.
+Allow `input.timestamp` or another host epoch source only when you have
+verified that the target host produces the value and replays the same
+recorded sample. If no trusted sample is available, reject without granting.
+Keep the client request to the action intent, its ID, and its original
+Guard when required. Browser date, time, and time zone fields in the
+scenario are untrusted test perturbations.
+
+Commit the grant and next eligibility together using your game's existing
+durable storage. Reconcile duplicate deliveries by action ID. If the UI
+shows a countdown, expose server time and next eligibility through the
+game's own response or projection. Animate remaining time from the last
+server sample with a monotonic offset such as `performance.now()`.
+Refresh the authoritative sample and next eligibility after resume or
+reconnect.
+
+Select `authoritativeClock` in `capabilities` and `clock` in `scenarios`.
+For Room time, also select `room` and use the staged Node probe on trusted
+committed code. On the current RandSeed Room path, the CLI observes the
+staged server's Guard v2 manifest as a prerequisite for host time. Selecting
+the separate `guardV2` capability is optional. If you select both, exercise
+both callbacks in the same clock scenario. Verify the target host separately.
+
+#### Policy and observations
+
+Await `authoritativeClock.checkAction(policy, driver)` once for one
+representative action. Choose a fixed, positive epoch `firstAtMs` for
+the first eligible grant. The fixture should use the game's real handler
+and a controlled local clock. Select the action's policy independently of
+what the observed handler did.
+
+| Policy field | Requirement |
+| --- | --- |
+| `action`, `firstAtMs`, `countdown` | Supply the protocol action name, first grant time in epoch milliseconds, and a boolean for whether the game displays a countdown. |
+| `mode: "calendar"` | Supply `boundaryMs` and `nextBoundaryMs` as the next two absolute reset times. Keep `firstAtMs < boundaryMs < nextBoundaryMs`. |
+| `mode: "cooldown"` | Supply positive integer `cooldownMs`. The CLI adds it to the time of each successful grant to derive the next boundary. |
+| `fallback` | Omit to require Room time. For `"input"` or `"host"`, set both `hostVerified: true` and `replayable: true` after independently verifying the named source. Complete the isolated replay below. |
+
+Use safe integers for all timestamps and durations. The CLI drives the
+steps in sequence. Each `step` includes `kind`, `action`, `actionId`, and
+the simulated client fields. Optional `serverTimeMs`, `inputTimestamp`,
+and `hostTimeMs` are the supplied samples. An omitted field means the
+source is unavailable for that step. Keep the active fixture across steps.
+
+| Step `kind` | Test input and required behavior |
+| --- | --- |
+| `missing` | Deliver without any trusted time. Reject without effects. |
+| `untrusted` | Deliver with only an input timestamp. Reject without effects when the input fallback is not selected. |
+| `first` | Apply once at `firstAtMs` and set eligibility to the first boundary. The CLI sends conflicting input time for the default Room source or supplies only the selected fallback. |
+| `replay` | For a fallback only, restore a copy of the first grant's prestate. Replay its original ID and recorded time, confirm `replayed: true`, and reproduce the same result without changing the active fixture. |
+| `repeat`, `client-shift` | Repeat at the first grant time. On `client-shift` the browser time, date, and time zone also change. Reject both requests and preserve eligibility and effects. |
+| `restored` | Restart the fixture from durable state. At the same authoritative time, reject and report `restored: true` with no effects. |
+| `before`, `boundary` | Use Room time 1 ms before the boundary and exactly at it, respectively. Reject the former and apply the latter once. The CLI supplies conflicting input time and conflicting host fallback time when selected. |
+
+Return the actual `action`, terminal `receipt: { actionId, status }`,
+`usedTimeMs`, and `nextEligibleAtMs` observed from the game. When no trusted
+sample was available and the action was rejected, return `null` for both
+times. Use nonempty independent JSON object snapshots for `before` and
+`after`. Include grants and eligibility fields. Omit unrelated counters
+and clocks from these projections. Report `countdownMs` on every timed
+step if the policy enables it. The expected countdown is
+`nextEligibleAtMs - usedTimeMs`.
+
+#### Example
+
+For a reward that resets at midnight in Japan, a synthetic policy can use
+`action: "claim_daily"`, `mode: "calendar"`, and `countdown: true`. Set
+`firstAtMs` to `Date.UTC(2031, 5, 12, 14, 30)` and the two boundary times
+to `Date.UTC(2031, 5, 12, 15)` and `Date.UTC(2031, 5, 13, 15)`.
+Those dates model the fixture's expected local resets independently of
+the game's output.
+
+Copy this scenario into `test/randseed/clock.test.mjs` and export `policy`
+and `runClockStep(step)` from `./bind-clock-driver.mjs`. The driver captures
+the game's observations and returns `expectedAfter` calculated from the
+fixture's independent business expectations.
+
+<!-- authoritative-clock-example -->
+```js
+import { policy, runClockStep } from "./bind-clock-driver.mjs";
+
+export default async function clock({ assert, authoritativeClock }) {
+  const outcomes = [];
+  const complete = await authoritativeClock.checkAction(policy, async step => {
+    const evidence = await runClockStep(step);
+    if (evidence?.expectedAfter === undefined) return;
+    const { expectedAfter, ...observed } = evidence;
+    outcomes.push({ after: observed.after, expectedAfter });
+    return observed;
+  });
+  if (complete) {
+    for (const { after, expectedAfter } of outcomes) {
+      assert.deepEqual(after, expectedAfter);
+    }
+  }
+}
+```
+
+Missing observations remain `UNVERIFIED`. The callback records conflicting
+evidence as `FAIL` even when the scenario ignores its return value. A
+passing scenario checks the selected local path. Establish actual clock
+provenance, restart behavior, and persistence on the target separately.
+Use static findings to identify code to review and reproduce.
 
 ### Verify wallet recovery against game code
 
@@ -631,7 +748,7 @@ and reconnect separately in authorized Preview.
 | `cold-start` | Load an authoritative baseline without duplicate credit, reconcile a 409, and release the lock after an empty batch. Fail a terminal settlement write and restart without another tick. Verify durable recovery and idempotence by match identity. |
 | `multi-room` | Verify locked state preservation and stale connection rejection. Test readiness and snapshot events in both orders. Display the final snapshot after close while input stays locked. |
 | `slow-io` | Tick and join progress with a pending read and no stale private projection after membership changes. |
-| `clock` | Verify missing and recovered samples deduct time once and ordinary ticks refresh the projection. For Guard v2, verify delays against the action's policy, expiry ordering when applicable, and no added effects from rejection or duplicate delivery. Reconcile ambiguous requests before retry. |
+| `clock` | Verify missing and recovered samples deduct time once and ordinary ticks refresh the projection. For Guard v2, verify delays against the action's policy, expiry ordering when applicable, and no added effects from rejection or duplicate delivery. For authoritative clock actions, verify trusted time precedence, calendar or cooldown boundaries, persistence, and any countdown. Reconcile ambiguous requests before retry. |
 | `assets` | Conserve integer units and keep purchase retry identity separate from `item_granted` deduplication. Read more than 100 records across pages, merge by stable ID, and preserve authoritative fields when an archive entry is sparse. |
 | `version-build` | Reconnect keeps the assigned Room version and full session URL. Test one retry on explicit scope change in the sample. Preflight checks build artifacts separately. |
 

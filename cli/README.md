@@ -86,6 +86,20 @@ discrepancies fail preflight. Use the
 [Guard v2 migration example](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/README.md#verify-guard-v2-in-clock)
 and verify the target host separately.
 
+For a daily claim or cooldown action, optionally select
+`authoritativeClock` and `clock` in `randseed.quality.json`. The scenario
+awaits `authoritativeClock.checkAction(policy, driver)` and uses counted
+assertions against the game. The CLI probes for Room clock support through
+the staged `room` manifest and tests one action with synthetic epoch times.
+`ctx.serverTimeMs` takes precedence. Use an input or host fallback only
+when its provenance and deterministic replay have been verified on the
+target. The capability is independent of the `guardV2` evidence claim.
+Missing evidence or unavailable host support leaves the check
+`UNVERIFIED`. Contradictory evidence fails. Read-only mode can surface
+advisories about clock selection in source. Reproduce them with local
+fixtures and verify the deployed game separately.
+See the [authoritative clock guide](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/README.md#verify-authoritative-clocks).
+
 Preflight reports `UNVERIFIED` when source links a declared guarded intent to
 a payload missing `data.action`, or a bounded pending-write wait to an
 authoritative read of the same record. Existing scenarios can still pass.
