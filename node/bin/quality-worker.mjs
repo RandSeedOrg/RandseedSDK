@@ -1,5 +1,8 @@
 import strict from "node:assert/strict";
 import { readFileSync, writeSync } from "node:fs";
+import { relative } from "node:path";
+import { readRegularFile } from "./quality-plan.mjs";
+import { verifyPaymentEvidence } from "./quality-payment-evidence.mjs";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { createGameplayEvidence } from "./quality-gameplay.mjs";
@@ -53,11 +56,35 @@ async function exercise(scenario, capabilities, gameplay) {
   return [globalThis[sampleAdapter] === true ? "sample" : "pass", state.count];
 }
 
-const [, , path, capabilities, hasGameplay] = process.argv;
-globalThis[sampleAdapter] = false;
-const gameplay = hasGameplay === "gameplay" ? createGameplayEvidence(JSON.parse(readFileSync(0, "utf8"))) : null;
-const scenario = await loadScenario(path);
-const [outcome, count] = scenario ? await exercise(scenario, JSON.parse(capabilities), gameplay) : ["unloadable", 0];
-const evidence = gameplay?.result();
-const result = evidence === "passed" && outcome !== "pass" ? "missing" : evidence;
-writeSync(RESULT_FD, `${outcome}:${count}${result ? `:${result}` : ""}\n`);
+function readPaymentDescriptor(root, path) {
+  try {
+    const { issue, contents } = readRegularFile(root, relative(root, path), 64 * 1024);
+    if (issue) return;
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(contents);
+    const exported = /^\s*export\s+default\s+(\{[\s\S]*\})\s*;?\s*$/.exec(text);
+    if (exported) return JSON.parse(exported[1]);
+  } catch {
+    // Never execute the descriptor or print its raw source.
+  }
+}
+
+async function run() {
+  const [, , path, capabilities, mode] = process.argv;
+  if (mode === "payments") {
+    const root = process.cwd();
+    const selected = readPaymentDescriptor(root, path);
+    const modules = JSON.parse(readFileSync(0, "utf8"));
+    globalThis.fetch = () => Promise.reject(new Error("Offline payment evidence uses the supplied purchase double."));
+    const { outcome, assertions, phase } = await verifyPaymentEvidence(root, selected, modules);
+    return `${outcome}:${assertions}${phase ? `:${phase}` : ""}\n`;
+  }
+  globalThis[sampleAdapter] = false;
+  const gameplay = mode === "gameplay" ? createGameplayEvidence(JSON.parse(readFileSync(0, "utf8"))) : null;
+  const scenario = await loadScenario(path);
+  const [outcome, count] = scenario ? await exercise(scenario, JSON.parse(capabilities), gameplay) : ["unloadable", 0];
+  const evidence = gameplay?.result();
+  const result = evidence === "passed" && outcome !== "pass" ? "missing" : evidence;
+  return `${outcome}:${count}${result ? `:${result}` : ""}\n`;
+}
+
+writeSync(RESULT_FD, await run());

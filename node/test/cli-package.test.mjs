@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { fixture as paymentFixture } from "./quality-payment-fixture.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const PACK = fileURLToPath(new URL("../../scripts/pack-cli.mjs", import.meta.url));
@@ -79,6 +80,8 @@ test("the extracted CLI has separate public metadata and source provenance", t =
   for (const path of [BIN, "node/bin/room-check.mjs", "node/bin/quality-cargo.mjs", "node/dist/validators.js",
     "node/bin/deploy-room-membership.mjs", "node/bin/deploy-room-modules.mjs",
     "node/bin/report-findings.mjs", "node/bin/report-guidance.mjs",
+    "node/bin/quality-payment-source.mjs", "node/bin/quality-payment-binding.mjs",
+    "node/bin/quality-payment-driver.mjs", "node/bin/quality-payment-evidence.mjs", "node/bin/quality-payment-grant.mjs",
     "node/bin/quality-shell-bindings.mjs", "node/bin/quality-shell-origin.mjs", "node/bin/quality-play-base.mjs",
     "node/dist/contract-validation.js", "README.md", "LICENSE"]) {
     assert.ok(paths.includes(path), path);
@@ -118,6 +121,7 @@ test("the extracted binary runs outside the SDK checkout and loads compiled vali
   writeFileSync(join(game, "dist/index.html"), "<html><head></head><body></body></html>");
   const cli = join(root, BIN);
   assert.match(run(game, cli, ["preflight", "--help"]).stdout, /Usage: randseed preflight/);
+  assert.match(run(game, cli, ["preflight", "--help"]).stdout, /protocol\/quality\/payments\.md/);
   const actual = JSON.parse(run(game, cli, ["preflight", "--read-only", "--json"]).stdout);
   assert.ok(actual.checks.some(check => check.status === "PASS" && check.code === "CONFIG_VALID"));
   saveGame(game, "src/main.mjs", 'import { RuntimeClient } from "@randseed/game-sdk";\nnew RuntimeClient({ hostOrigin: customHost });');
@@ -180,6 +184,21 @@ test("the packed CLI completes an opted-in local Room check using its bundled va
     "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "Commit local Room fixture");
   const actual = JSON.parse(run(game, join(root, BIN), ["preflight", "--json"]).stdout);
   assert.ok(actual.checks.some(check => check.status === "PASS" && check.code === "QUALITY_ROOM_PASSED"));
+});
+
+test("the packed CLI distinguishes production fulfillment from a POSTED grant", BUILD, t => {
+  const { root } = unpack(t);
+  const cli = join(root, BIN);
+  for (const [behavior, exit, status, paymentCase] of [
+    ["correct", 0, "PASS", undefined], ["wrong-posted", 1, "FAIL", "fulfillment"],
+  ]) {
+    const game = paymentFixture(t, { cli, behavior, durable: behavior === "correct" });
+    game.commit();
+    const report = game.preflight(exit);
+    const check = report.checks.find(row => row.group === "payments");
+    assert.equal(check?.status, status);
+    assert.equal(check.paymentCase, paymentCase);
+  }
 });
 
 test("pack rejects missing, relative, and nonempty output directories", t => {

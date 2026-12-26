@@ -71,6 +71,7 @@ function finding(scope, checkIndexes, fixIndexes, check, fix) {
   const field = hasField ? check?.field ?? fix?.field : undefined;
   return {
     code, category, priority, blocking: isBlocking, checkIndexes, fixIndexes,
+    ...(check?.paymentCase && { paymentCase: check.paymentCase }),
     ...(file && { file }), ...(line && { line }), ...(field && { field }), ...((check?.group ?? fix?.group) && { group: check?.group ?? fix.group }),
   };
 }

@@ -417,3 +417,119 @@ The Server SDK API, browser SDK, wire protocol and deployment remain unchanged.
 | SERVER-NPM-2 | Verify a single blocking finding, guided repair and exit 1 from the real CLI. Check that unrelated projects retain their previous behavior. |
 | SERVER-NPM-3 | Keep the help, copyable prompt, interface inventory and guides consistent with the required check. |
 | SERVER-NPM-4 | Verify the clean package against the base, the published version list and isolated positive and negative fixtures in both scopes. Record exact evidence in the PR. |
+
+## In-game purchase evidence
+
+This supplements Q-04 and Q-07 at `29f5b7e4`. The existing assets example
+checks its own inventory model. A counted assertion can pass without
+running any game purchase code. In a committed full-stack example, the
+released 0.2.4 CLI accepted an arithmetic assertion while the game granted
+an item on `POSTED`. A real inventory assertion caught the early grant.
+
+### Evidence boundaries
+
+The game server owns the item, quote and inventory. The host owns payer
+identity, payment status and delivery of trusted commands. The authoritative
+input is a `PAYMENT_FULFILLED` command with the frozen order and event ID.
+The game must apply that event at most once. The browser notification and
+the purchase receipt do not authorize inventory changes.
+
+| Prior evidence | Event and guard | Result and observable effect |
+| --- | --- | --- |
+| None | No declaration or recognized purchase use | Preserve the existing preflight behavior. |
+| None | Selected purchases or recognized SDK purchase | Require independent payments evidence, even with an assets test. |
+| Required | Inspection, missing bindings or sample-only model | UNVERIFIED. Do not call the game in inspection mode. |
+| Required | Trusted build and supported production binding | Exercise game handlers using a synthetic transport and isolated storage. |
+| Running | Independent observation contradicts the contract | FAIL. Report the broken invariant without exposing request contents. |
+| Running | All checks verified | PASS for local evidence only. Hosted payment and game delivery remain separate checks. |
+
+### Implementation and acceptance
+
+- **P0-A** extends the existing command contract on the server. Node and
+  Rust decode the same synthetic message and reject malformed recognized
+  commands. Verify both public APIs, their documentation, the fixture and
+  the distinction between a purchase request ID and a durable delivery key.
+  Test retries, wrong scope, repeated events and inventory recovery.
+- **P0-B1** reuses the version 1 plan and bounded production-source scan.
+  Recognized calls with no plan, an unrelated plan or only assets evidence
+  must not pass payment verification. Keep statistics, unrelated shopping
+  code and games without purchases independent.
+- **P0-B2** runs the evidence collector in the existing isolated scenario
+  worker. Reject a self-reported pass, a sample and an assertion unrelated
+  to game handlers as proof. Compare recorded requests and inventory before
+  payment, after ambiguous replies, after fulfillment, on duplication and
+  across restart. Exercise successful, declined, cancelled, insufficient,
+  pending and retried orders. Use exact integer atomic units.
+- **P0-B3** checks actionable text and JSON output, inspection versus a
+  committed build, the installed package, examples and the AI prompt.
+  Exercise both the early-grant regression and a conforming handler using
+  the same verifier. Keep the deployment workflow unchanged.
+
+Use `npm run build`, `npm test`, `node scripts/check-fixtures.mjs`,
+`cargo test --locked -p randseed-game-sdk` and the clean base/candidate
+CLI archive check above. Record the tested commits and evidence in the PR.
+Use local synthetic data only. No production payment, account, inventory
+or entitlement is created. Release and deployment require separate approval.
+
+### Scope and rollout
+
+This change adds no inventory table or migration. A game binds its existing
+server-side purchase and command handlers, and injects an isolated purchase
+transport and data store. Tests observe writes to that store. The projection
+cannot attest to the game's production database, retention policy or actual
+hosted deployment. A new handler instance exercises recovery in the test
+process. A game promising cross-release items must separately test a new
+runtime version against its retained inventory and processed event IDs.
+
+The new payment checks can identify Rust source use. The current automated
+payment driver loads a JavaScript-compatible production module. The Rust
+build step does not expose the injection and observation points that driver
+needs. A Rust-only game stays unverified here. Exercise its real
+`GameServer::on_command` route with synthetic orders, write failures and
+recovered state in the game's native tests. A second implementation in a
+test fixture cannot substitute for that game code.
+
+- [x] Identity and money remain host-owned. Fulfillment storage is game-owned.
+- [x] Existing host messages and idempotency keys support both SDKs.
+- [x] The independent quantity check uses bounded integers. Atomic amounts
+  remain canonical decimal strings.
+- [x] New evidence code uses separate source, binding, transport and
+  scenario modules with focused test coverage. No new dependency is needed.
+- [x] The shared command fixture, native router tests and host payload
+  comparison cover the wire boundary. Production delivery requires a
+  separate rollout and game acceptance.
+
+### P0-4 — persistent game grants
+
+This extends P0-A and P0-B2/B3 in PR #63 (`3e7d5c4` over main
+`29f5b7e4`). Paired Gamecreator work starts at dev `562cc06f` and imports
+the Room changes at tree `a57e6d83`. The game owns the inventory model.
+The platform owns payment confirmation and the durable commit receipt. A
+browser connection, generic write receipt, ordinary command return or test
+counter cannot establish that an order changed an owner's inventory.
+
+The SDK does not own the financial state machine or storage schema. The
+Archive records an authenticated frozen order as REGISTERED. A successful
+transaction stores player-bound game assets and transitions the order to
+COMMITTED. A failed batch leaves it REGISTERED. Only a verified terminal
+fault can seal an outstanding order for reconciliation. A late write cannot
+change SEALED. Replaying a COMMITTED order returns its first receipt even
+when current inventory has a different revision. The platform can confirm
+a committed order while its player is offline.
+
+| TODO and dependency | Implementation and source budget | Acceptance |
+| --- | --- | --- |
+| A4-S1 after Archive contract | Shared grant protocol and fixture, new files under 125 and 40 lines | Match the exact v1 event, scoped puts, original receipt and unsupported-host behavior. |
+| A4-S2 after S1 | Node Game Data client 141→165, payment decoder 73→82, dedicated adapter and test under 105 and 120 | Reject malformed receipts and generic responses. Never fall back to a generic write. |
+| A4-S3 after S1 | Rust Game Data 391→399, crate entry point 78→83, dedicated adapter and test under 145 and 132 | Verify the same fixture, wire fields and replay behavior in Rust. |
+| A4-S4 after S2 | New local grant emulator under 150, binding 105→127, CLI pack 87→88 and pack test 181→190 | Verify scope, CAS, actual inventory writes, proof and installed verifier. |
+| A4-S5 after S4 | Existing driver, evidence and runner under 170, 193 and 126. Keep fixtures and tests under 175 per file. | Observe failed writes, missing proof, dropped replies, retries and restarts. A successful legacy-only simulation leaves durable application unverified. |
+| A4-S6 after S2, S3 and S5 | Update root prompt, API inventory, payment and Game Data guides, examples and assertions. | Compare IDE declarations and rustdoc with interface levels and inspect both CLI report formats. |
+
+Run the Node build and payment, Game Data, CLI package and README tests,
+`node scripts/check-fixtures.mjs`, the Rust payment and data suites, the
+full SDK suites and the standalone CLI archive gate. Each atomic adapter,
+paired fixture and directly related test group stays within 300 changed
+lines. Game-specific SKU meaning still needs an independent inventory
+projection. An offline pass cannot establish production retention,
+host availability, or recovery of ambiguous historical grants.

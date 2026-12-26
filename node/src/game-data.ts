@@ -1,3 +1,6 @@
+import { readPaymentGrantReceipt, readPaymentGrantRequest, type GameDataPaymentGrantReceipt, type GameDataPaymentGrantRequest } from "./game-data-payment.js";
+export type { GameDataPaymentGrantItem, GameDataPaymentGrantReceipt, GameDataPaymentGrantRequest } from "./game-data-payment.js";
+
 export const GAME_DATA_PROTOCOL_VERSION = 1 as const;
 export type GameDataJsonValue = null | boolean | number | string | GameDataJsonValue[] | { [key: string]: GameDataJsonValue };
 export type GameDataFieldType = 'string' | 'number' | 'boolean';
@@ -63,7 +66,7 @@ export class PlatformDataClient {
     this.customFetch = options.fetch || globalThis.fetch;
     this.vhostMap = options.vhostMap || {};
   }
-  private async call<T>(operation: string, request: object): Promise<T> {
+  private async call<T>(operation: string, request: object, decode?: (value: unknown, status: number) => T): Promise<T> {
     assertJsonNumbers(request);
     const base = (this.vhostMap["platform.data"] || "http://platform.data").replace(/\/+$/, "");
     const url = base + '/' + operation;
@@ -86,7 +89,8 @@ export class PlatformDataClient {
       throw new PlatformDataError(response.status, code);
     }
     if (typeof payload !== 'object' || payload === null || (payload as Record<string, unknown>).success !== true || !('data' in payload)) throw new PlatformDataError(response.status, 'GAME_DATA_INVALID_RESPONSE');
-    return (payload as { data: T }).data;
+    const { data } = payload as { data: T };
+    return decode ? decode(data, response.status) : data;
   }
   async registerSchema(collection: string, schema: GameDataSchema): Promise<void> {
     this.assertName(collection, 'collection'); this.assertCompoundIndexes(schema); await this.call('schema', { collection, schema });
@@ -108,6 +112,20 @@ export class PlatformDataClient {
       if (!Number.isSafeInteger(mutation.expectedRevision) || mutation.expectedRevision < 0) throw new TypeError('expectedRevision must be a non-negative safe integer.');
     }
     return this.call('mutate', request);
+  }
+  /**
+   * Required to earn a durable receipt on an opted-in payment host. Use only the
+   * trusted fulfillment event and the authorized recipient's inventory puts.
+   * A matching replay returns the original receipt. Unsupported or uncertain
+   * outcomes reject without retrying. Preserve the paid order for recovery.
+   */
+  async commitPaymentGrant<T extends object>(input: GameDataPaymentGrantRequest<T>): Promise<GameDataPaymentGrantReceipt> {
+    const request = readPaymentGrantRequest(input);
+    return this.call('mutate', request, (data, status) => {
+      const receipt = readPaymentGrantReceipt(data, request.payment);
+      if (!receipt) throw new PlatformDataError(status, 'GAME_DATA_INVALID_RESPONSE');
+      return receipt;
+    });
   }
   async query<T = GameDataJsonValue>(request: GameDataQuery): Promise<GameDataQueryResult<T>> {
     this.assertName(request.collection, 'collection');

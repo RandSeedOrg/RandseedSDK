@@ -17,12 +17,14 @@ import { historyCoverage } from "./quality-history-source.mjs";
 import { resultCoverage } from "./quality-result-source.mjs";
 import { readScenarioSnapshots } from "./quality-scenario-files.mjs";
 import { scenarioEvidenceCoverage } from "./quality-scenario-source.mjs";
+import { inspectPaymentCoverage, paymentSourceSites } from "./quality-payment-source.mjs";
 
 const MAX_ENTRIES = 4_000;
 const MAX_DEPTH = 12;
 const MAX_PATH_LENGTH = 256;
 const MAX_FILE_BYTES = 256 * 1024;
 const MAX_TOTAL_BYTES = 8 * 1024 * 1024;
+const MAX_RUST_SOURCE_BYTES = 1024 * 1024;
 const MAX_LINE_LENGTH = 2_048;
 const MAX_FINDINGS = 40;
 const MAX_COVERAGE_PER_KIND = 12;
@@ -101,7 +103,7 @@ function* files(root, directory, output, depth, limits) {
     if (file.length > MAX_PATH_LENGTH || file === output) continue;
     if (entry.isDirectory() && depth < MAX_DEPTH && !IGNORED_DIRS.has(entry.name.toLowerCase())) {
       yield* files(root, file, output, depth + 1, limits);
-    } else if (entry.isFile() && SOURCE.test(entry.name) && !NON_SOURCE.test(entry.name)) {
+    } else if (entry.isFile() && (SOURCE.test(entry.name) || file.endsWith(".rs")) && !NON_SOURCE.test(entry.name)) {
       yield file;
     }
   }
@@ -511,16 +513,28 @@ function inspectRoomCoverage(snapshots, context, report, fixes, limit) {
   }
 }
 
-export function inspectSource(root, plan, report, targetObservationProtocol, { gameplay, quality } = {}) {
+function readSnapshots(root, output) {
   const limits = { entries: MAX_ENTRIES, bytes: MAX_TOTAL_BYTES };
-  const output = plan?.frontend && posix.normalize(plan.frontend).replace(/\/$/, "");
+  const rustLimits = { bytes: MAX_RUST_SOURCE_BYTES };
   const snapshots = [];
+  const rust = [];
   for (const file of files(root, "", output, 0, limits)) {
-    if (limits.bytes === 0) break;
-    const source = readSource(join(root, file), limits);
+    const isRust = file.endsWith(".rs");
+    const budget = isRust ? rustLimits : limits;
+    if (budget.bytes === 0) continue;
+    const source = readSource(join(root, file), budget);
     const snapshot = source !== null && sourceSnapshot(file, source);
-    if (snapshot) snapshots.push(snapshot);
+    if (snapshot) (isRust ? rust : snapshots).push(snapshot);
   }
+  return { snapshots, rust };
+}
+
+export function inspectSource(root, plan, report, targetObservationProtocol, { gameplay, quality } = {}) {
+  const output = plan?.frontend && posix.normalize(plan.frontend).replace(/\/$/, "");
+  const { snapshots, rust } = readSnapshots(root, output);
+  const sites = paymentSourceSites([...snapshots, ...rust]);
+  inspectPaymentCoverage(sites, quality, report, lineAt);
+  if (quality) quality.paymentModules = sites.map(({ snapshot }) => snapshot.file);
   const follow = createLinks(snapshots);
   const fixes = [];
   const origins = [...shellOriginReview(snapshots), ...playBaseReview(snapshots)];

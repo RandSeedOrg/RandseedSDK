@@ -1,0 +1,38 @@
+{
+  "request": {
+    "protocolVersion": 1,
+    "request": {
+      "payment": {
+        "eventId": "9d04c330-532d-4c44-92f8-07e5f426aa70",
+        "orderId": "9d04c330-532d-4c44-92f8-07e5f426aa70",
+        "gameId": "game-payments-smoke",
+        "roomId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "userId": "player-purchase-1",
+        "sku": "health-potion",
+        "itemName": "Health Potion",
+        "currency": "gcoin",
+        "amount": "250000",
+        "timestamp": 1735084800000
+      },
+      "mutations": [
+        {
+          "op": "put",
+          "collection": "inventory",
+          "id": "player-purchase-1:health-potion",
+          "expectedRevision": 0,
+          "value": { "userId": "player-purchase-1", "itemId": "health-potion", "quantity": 1 }
+        }
+      ]
+    }
+  },
+  "response": {
+    "success": true,
+    "data": {
+      "eventId": "9d04c330-532d-4c44-92f8-07e5f426aa70",
+      "orderId": "9d04c330-532d-4c44-92f8-07e5f426aa70",
+      "items": [
+        { "collection": "inventory", "id": "player-purchase-1:health-potion", "revision": 1, "deleted": false }
+      ]
+    }
+  }
+}
