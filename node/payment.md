@@ -37,6 +37,54 @@ fulfillment event from the durable room outbox/acknowledgment flow. Apply the
 item only when handling that fulfillment event, and deduplicate its stable
 event ID as required by the room protocol.
 
+## Apply trusted fulfillment to durable inventory
+
+Register your handler on the authenticated host command path. The optional
+`decodePaymentFulfilledCommand` helper checks the
+[v1 envelope and payload](../protocol/payment-fulfillment-v1.md). A malformed
+fulfillment throws `INVALID_REQUEST`. Other commands continue through your
+game's existing command handler.
+
+```js
+import { decodePaymentFulfilledCommand } from "@randseed/server-sdk";
+
+async function onCommand(command, state) {
+  const event = decodePaymentFulfilledCommand(command);
+  if (!event) return handleOtherCommand(command, state);
+
+  const intent = await readPurchaseIntent(event.orderId);
+  verifyOriginalIntent(intent, event, trustedContext);
+  const id = intent.inventoryId;
+  const previous = await platform.data.get("inventory", id);
+  const quantity = (previous?.value?.quantity ?? 0) + intent.grantUnits;
+  await platform.data.commitPaymentGrant({
+    payment: event,
+    mutations: [{ op: "put", collection: "inventory", id,
+      expectedRevision: previous?.revision ?? 0,
+      value: { userId: intent.playerId, itemId: intent.itemId, quantity } }],
+  });
+  return { state: projectInventory(state, await platform.data.get("inventory", id)) };
+}
+```
+
+Use your game's existing durable intent storage, authenticated callback
+context, and inventory projection. Register the `inventory` schema with its
+flat scalar fields. Persist the Room-scoped authorized intent before
+calling `purchase`. Verify the active game, intended player, SKU, item name,
+currency, and exact atomic amount against that frozen record. The host
+validates the original Room. `MatchConfig` does not expose the host's
+Durable Object ID. Compare the command's `roomId` only if trusted context
+supplies an ID in that same namespace. If your item is tied to a match or
+hand, also check the saved match binding. Withhold the grant and reconcile
+missing or conflicting records.
+
+`commitPaymentGrant` requires a compatible enabled host. It commits the
+game-owned asset update and platform proof together and returns the original
+receipt on authorized replay. If the outcome is uncertain or the host rejects
+the protocol, keep the original event and intent for reconciliation. There is
+no automatic retry. Use game inventory for authoritative UI state. Player
+presence and UI delivery are independent of [durable grant completion](../protocol/payment-grant-v1.md).
+
 ## Purchase errors and player feedback
 
 The platform owns purchase error codes. Codes are stable, open-ended strings;

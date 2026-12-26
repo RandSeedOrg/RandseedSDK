@@ -543,6 +543,12 @@ Trusted host commands use `POST /onCommand` with
 `{ "state": ..., "broadcasts": [], "resultUnits": [] }`. This endpoint is not
 a player input API. Include `players` when returning `playerViews`.
 
+On a Room host with payments enabled, the existing trusted command path also
+delivers [`PAYMENT_FULFILLED`](./payment-fulfillment-v1.md). The game validates
+the original purchase scope and durably applies the item and event ID in one
+transaction before reporting completion. The browser notification is optional
+UI feedback. Authoritative inventory comes from game state.
+
 The stateful WebSocket contract, roster lifecycle ordering, recovery, action
 receipts, and structured stream errors are specified in
 [`session-stream-v1.md`](./session-stream-v1.md).

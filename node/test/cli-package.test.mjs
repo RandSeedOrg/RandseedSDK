@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { fixture as paymentFixture } from "./quality-payment-fixture.mjs";
 import { saveClockFixture } from "./support/clock-fixture.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -82,6 +83,8 @@ test("the extracted CLI has separate public metadata and source provenance", t =
   for (const path of [BIN, "node/bin/room-check.mjs", "node/bin/quality-cargo.mjs", "node/dist/validators.js",
     "node/bin/deploy-room-membership.mjs", "node/bin/deploy-room-modules.mjs",
     "node/bin/report-findings.mjs", "node/bin/report-guidance.mjs", "node/bin/quality-guard-v2.mjs",
+    "node/bin/quality-payment-source.mjs", "node/bin/quality-payment-binding.mjs",
+    "node/bin/quality-payment-driver.mjs", "node/bin/quality-payment-evidence.mjs", "node/bin/quality-payment-grant.mjs",
     "node/bin/quality-shell-bindings.mjs", "node/bin/quality-shell-origin.mjs", "node/bin/quality-play-base.mjs",
     "node/dist/contract-validation.js", "README.md", "LICENSE"]) {
     assert.ok(paths.includes(path), path);
@@ -121,6 +124,7 @@ test("the extracted binary runs outside the SDK checkout and loads compiled vali
   writeFileSync(join(game, "dist/index.html"), "<html><head></head><body></body></html>");
   const cli = join(root, BIN);
   assert.match(run(game, cli, ["preflight", "--help"]).stdout, /Usage: randseed preflight/);
+  assert.match(run(game, cli, ["preflight", "--help"]).stdout, /protocol\/quality\/payments\.md/);
   const actual = JSON.parse(run(game, cli, ["preflight", "--read-only", "--json"]).stdout);
   assert.ok(actual.checks.some(check => check.status === "PASS" && check.code === "CONFIG_VALID"));
   saveGame(game, "src/main.mjs", 'import { RuntimeClient } from "@randseed/game-sdk";\nnew RuntimeClient({ hostOrigin: customHost });');
@@ -162,16 +166,20 @@ test("the packed CLI rejects legacy registry dependencies before installation", 
   }
 });
 
+function saveRoomConfiguration(game) {
+  saveGame(game, "randseed.fullstack.json", JSON.stringify({
+    backend: { runtime: `nodejs-${process.versions.node.split(".")[0]}`, entrypoint: "build/server.mjs" },
+    room: { allocationPolicy: "matchmaking" },
+  }));
+}
+
 function packedRoom(t) {
   const { root, temp } = unpack(t);
   const game = join(temp, "room");
   saveGame(game, ".github/workflows/randseed-deploy.yml", "# randseed-workflow-version: 19\n");
   saveGame(game, "dist/index.html", "<html><head></head><body></body></html>");
   saveGame(game, "build/server.mjs", ROOM());
-  saveGame(game, "randseed.fullstack.json", JSON.stringify({
-    backend: { runtime: `nodejs-${process.versions.node.split(".")[0]}`, entrypoint: "build/server.mjs" },
-    room: { allocationPolicy: "matchmaking" },
-  }));
+  saveRoomConfiguration(game);
   saveGame(game, "randseed.quality.json", JSON.stringify({
     version: 1, capabilities: ["room"], scenarios: ["version-build"], room: { players: ["seat-test"] },
   }));
@@ -483,6 +491,58 @@ test("the packed clock can verify Guard v2 and authoritative time in one scenari
   guardCheck(report, "MANIFEST_PASSED", "PASS");
   guardCheck(report, "CASES_PASSED", "PASS");
   assertClockPassed(report, 15);
+});
+
+test("the packed CLI distinguishes production fulfillment from a POSTED grant", BUILD, t => {
+  const { root } = unpack(t);
+  const cli = join(root, BIN);
+  for (const [behavior, exit, status, paymentCase] of [
+    ["correct", 0, "PASS", undefined], ["wrong-posted", 1, "FAIL", "fulfillment"],
+  ]) {
+    const game = paymentFixture(t, { cli, behavior, durable: behavior === "correct" });
+    game.commit();
+    const report = game.preflight(exit);
+    const check = report.checks.find(row => row.group === "payments");
+    assert.equal(check?.status, status);
+    assert.equal(check.paymentCase, paymentCase);
+  }
+});
+
+function saveJointCase(game, fault) {
+  saveRoomConfiguration(game.root);
+  saveAuthorityCase(game.root, { guard: true, fault });
+  const quality = JSON.parse(readFileSync(join(game.root, "randseed.quality.json"), "utf8"));
+  game.save("randseed.quality.json", {
+    ...quality, capabilities: [...quality.capabilities, "purchases"], scenarios: [...quality.scenarios, "payments"],
+  });
+  game.commit();
+}
+
+test("the packed CLI keeps Guard, authoritative time, and payment results independent", BUILD, t => {
+  const { root } = unpack(t);
+  const cli = join(root, BIN);
+  const cases = [
+    { durable: true, exit: 0, code: "QUALITY_SCENARIO_PASSED", status: "PASS" },
+    { behavior: "wrong-posted", exit: 1, code: "QUALITY_SCENARIO_FAILED", status: "FAIL", phase: "fulfillment" },
+    { fault: "client-clock", exit: 1, code: "PAYMENT_EVIDENCE_UNAVAILABLE", status: "UNVERIFIED", phase: "binding" },
+  ];
+  for (const { durable, behavior, fault, exit, code, status, phase } of cases) {
+    const game = paymentFixture(t, { cli, behavior, durable });
+    saveJointCase(game, fault);
+    if (durable) {
+      const inspected = game.preflight(2, "--read-only");
+      guardCheck(inspected, "MANIFEST_UNVERIFIED", "UNVERIFIED");
+      guardCheck(inspected, "CASES_UNVERIFIED", "UNVERIFIED");
+      assertAuthority(inspected, "UNVERIFIED", "UNVERIFIED");
+      assert.ok(inspected.checks.some(row => row.group === "payments" && row.code === "QUALITY_SCENARIO_NOT_RUN"));
+    }
+    const report = game.preflight(exit);
+    guardCheck(report, "MANIFEST_PASSED", "PASS");
+    guardCheck(report, "CASES_PASSED", "PASS");
+    assertAuthority(report, fault ? "MISMATCH" : "PASSED", fault ? "FAIL" : "PASS");
+    const payment = report.checks.find(row => row.group === "payments");
+    assert.deepEqual([payment?.code, payment?.status, payment?.paymentCase], [code, status, phase]);
+  }
 });
 
 test("pack rejects missing, relative, and nonempty output directories", t => {

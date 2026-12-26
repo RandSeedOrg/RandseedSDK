@@ -1,0 +1,17 @@
+{
+  "type": "PAYMENT_FULFILLED",
+  "issuer": "PLATFORM_PAYMENT_OUTBOX",
+  "timestamp": 1735084800000,
+  "data": {
+    "eventId": "9d04c330-532d-4c44-92f8-07e5f426aa70",
+    "orderId": "9d04c330-532d-4c44-92f8-07e5f426aa70",
+    "gameId": "game-payments-smoke",
+    "roomId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "userId": "player-purchase-1",
+    "sku": "health-potion",
+    "itemName": "Health Potion",
+    "currency": "gcoin",
+    "amount": "250000",
+    "timestamp": 1735084800000
+  }
+}

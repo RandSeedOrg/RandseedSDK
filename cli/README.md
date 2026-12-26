@@ -134,6 +134,16 @@ See the [deployment guide](https://github.com/RandSeedOrg/RandseedSDK#deployment
 for supported checks. Each packed artifact records its SDK commit in
 `randseedSourceCommit`.
 
+## Verify purchase fulfillment
+
+Declared purchases and recognized production purchase code require the
+`payments` scenario. Full preflight drives the production purchase and
+`onCommand` handlers with local doubles and independently reads inventory.
+`assets` still covers statistics. It cannot replace payment evidence.
+Unbound or unsupported native-only handlers leave the check `UNVERIFIED`.
+See the [payment evidence guide](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/payments.md)
+for the JSON descriptor, seven evidence groups, and native Rust tests.
+
 ## Publish the CLI
 
 The manual [npm publish workflow](https://github.com/RandSeedOrg/RandseedSDK/actions/workflows/npm-publish.yml)

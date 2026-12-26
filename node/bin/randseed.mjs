@@ -34,8 +34,8 @@ distribution before dependency installation, even without a quality plan.
 See https://github.com/RandSeedOrg/RandseedSDK/blob/main/node/README.md#install-from-github
 for a reviewed Git installation. Both modes also report advisory findings.
 Commit randseed.quality.json with version 1, capabilities, and scenarios
-to select local checks after packaging. Each test/randseed/<id>.test.mjs must
-export a default function and use its supplied assert context to pass.
+to select local checks after packaging. Ordinary scenarios must export a default
+function and use its supplied assert context. Payments uses a static descriptor.
 Select room for a synthetic local Room probe of a compatible Node package
 with built SDK validators. Select sdk to require pins matching the selected
 npm v2 or v3 lock. Use trusted tests, synthetic data, and offline fixtures.
@@ -51,6 +51,9 @@ Select authoritativeClock with the clock scenario for calendar or cooldown
 actions. Use authoritativeClock.checkAction with controlled Room time, matching
 receipts and state assertions. Select room to verify staged Room clock support,
 or supply a verified replayable fallback in the local scenario.
+Purchases require payments evidence when declared or discovered in production
+source. The full payments scenario verifies real handlers with local doubles.
+Review https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/payments.md.
 Both modes require evidence when source links a declared guarded action to a
 payload missing data.action, or a pending write wait to an authoritative read.
 Verify the target host separately.
@@ -65,7 +68,7 @@ const SCENARIO_COVERAGE = {
   persistence: ["cold-start", "multi-room"],
   guardV2: ["clock"],
   authoritativeClock: ["clock"],
-  purchases: ["assets"],
+  purchases: ["payments"],
   statistics: ["assets"],
 };
 const RECHECK = "If you make changes, commit them and run randseed preflight again on the trusted revision.";

@@ -10,7 +10,7 @@ const WORKER = fileURLToPath(new URL("./quality-worker.mjs", import.meta.url));
 const SCENARIO_TIMEOUT_MS = 15_000;
 const MAX_RESULT_BYTES = 1024;
 const RESULT = new RegExp(
-  "^(pass|sample|failed|skip|empty|unloadable):(0|[1-9]\\d{0,14})(?::(passed|missing|manifest|action))?" +
+  "^(pass|sample|failed|skip|empty|unloadable|unbound):(0|[1-9]\\d{0,14})(?::(passed|missing|manifest|action|binding|fulfillment|rejection|retry|pending|duplicate|recovery|persistence))?" +
   "(?::guard=(?:(missing|mismatch)|passed:([a-z0-9_]{1,64})))?(?::clock=(room|verified|missing|mismatch))?\\n$",
 );
 const CLOCK_FILE = "test/randseed/clock.test.mjs";
@@ -42,6 +42,8 @@ const CLOCK_RESULTS = {
 };
 
 const OUTCOMES = {
+  unbound: ["UNVERIFIED", "PAYMENT_EVIDENCE_UNAVAILABLE", "The offline payment scenario could not bind or exercise the production payment handlers and observable inventory.",
+    "Bind production payment handlers in test/randseed/payments.test.mjs with an inventory collection, id and path. Exercise the supplied platform.data.commitPaymentGrant adapter; legacy key/path evidence alone remains unverified."],
   sample: ["UNVERIFIED", "QUALITY_SCENARIO_SAMPLE_ONLY", "The assertions used the supplied synthetic game model.",
     "Bind this scenario to your game's implementation, use local doubles for external services, and rerun preflight."],
   failed: ["FAIL", "QUALITY_SCENARIO_FAILED", "The local scenario threw or failed an assertion.",
@@ -70,16 +72,16 @@ function stopProcessGroup(pid) {
   }
 }
 
-function execute(root, path, capabilities, timeout, { gameplay, guardV2, authoritativeClock }) {
+function execute(root, path, capabilities, timeout, context, { guardV2, authoritativeClock }) {
   const scratch = mkdtempSync(join(root, ".randseed-scenario-"));
   try {
-    const args = [WORKER, path, JSON.stringify(capabilities), gameplay ? "gameplay" : "",
+    const args = [WORKER, path, JSON.stringify(capabilities), context?.mode ?? "",
       guardV2 ? "guardV2" : "", authoritativeClock ? "authoritativeClock" : ""];
     const result = spawnSync(process.execPath, args, {
       cwd: root, env: { HOME: scratch, TMPDIR: scratch, CI: "true", RANDSEED_GAME_ID: "local-game" },
       encoding: "utf8", timeout, maxBuffer: MAX_RESULT_BYTES, killSignal: "SIGKILL",
-      input: gameplay ? JSON.stringify(gameplay) : undefined,
-      detached: true, stdio: [gameplay ? "pipe" : "ignore", "ignore", "ignore", "pipe"],
+      input: context ? JSON.stringify(context.value) : undefined,
+      detached: true, stdio: [context ? "pipe" : "ignore", "ignore", "ignore", "pipe"],
     });
     stopProcessGroup(result.pid);
     if (result.error?.code === "ETIMEDOUT") return { outcome: "timeout", assertions: 0 };
@@ -95,13 +97,30 @@ function execute(root, path, capabilities, timeout, { gameplay, guardV2, authori
   }
 }
 
-function note(report, id, file, outcome, assertions) {
+const PAYMENT_PHASES = {
+  binding: "Provide a static descriptor linked to the production Server SDK purchase module and observable inventory.",
+  fulfillment: "Keep POSTED separate from fulfillment. Reject a wrong player or SKU and apply the matching command once.",
+  rejection: "Verify cancellation submits no purchase and declined purchases do not change inventory.",
+  retry: "After an ambiguous timeout, keep the same request ID and product across a fresh game instance.",
+  pending: "Leave inventory unchanged while purchase outcomes are processing, uncertain or timed out.",
+  duplicate: "Deduplicate the same fulfillment event ID without submitting a second purchase.",
+  recovery: "After a failed inventory write, apply the same event once without a prior partial grant.",
+  persistence: "Preserve inventory and fulfillment deduplication after creating a new game instance.",
+};
+
+function note(report, id, file, outcome, assertions, match) {
   const result = outcome === "pass"
     ? ["PASS", "QUALITY_SCENARIO_PASSED", `The local scenario passed ${assertions} assertion(s).`]
     : OUTCOMES[outcome];
-  qualityCheck(report, id, ...result);
-  if (outcome === "failed" && scenarioReview(id)) report.fixes.at(-1).action += ` ${scenarioReview(id)}`;
-  Object.assign(report.checks.at(-1), { file, assertions });
+  const phase = id === "payments" && Object.hasOwn(PAYMENT_PHASES, match) ? match : undefined;
+  if (phase) {
+    const [status, code, message, action] = result;
+    qualityCheck(report, id, status, code, `${message} Evidence group: ${phase}.`, `${action} ${PAYMENT_PHASES[phase]}`);
+  } else {
+    qualityCheck(report, id, ...result);
+    if (outcome === "failed" && scenarioReview(id)) report.fixes.at(-1).action += ` ${scenarioReview(id)}`;
+  }
+  Object.assign(report.checks.at(-1), { file, assertions, ...(phase && { paymentCase: phase }) });
 }
 
 function gameplayOutcome({ match, outcome }) {
@@ -149,14 +168,16 @@ export function runScenario(root, quality, id, report, timeout = SCENARIO_TIMEOU
     return;
   }
   const gameplay = id === "clock" ? quality.gameplay : undefined;
+  const context = id === "payments" ? { mode: "payments", value: quality.paymentModules ?? [] }
+    : gameplay ? { mode: "gameplay", value: gameplay } : undefined;
   let evidence;
   try {
-    evidence = execute(root, resolve(root, file), quality.capabilities, timeout, { gameplay, guardV2, authoritativeClock });
+    evidence = execute(root, resolve(root, file), quality.capabilities, timeout, context, { guardV2, authoritativeClock });
   } catch {
     evidence = { outcome: "incomplete", assertions: 0 };
   }
   if (guardV2) reportGuardCases(report, guardOutcome(evidence, quality.guardV2Actions));
   if (authoritativeClock) reportAuthoritativeClock(report, clockOutcome(evidence, quality.roomClockSupported));
-  note(report, id, file, evidence.outcome, evidence.assertions);
+  note(report, id, file, evidence.outcome, evidence.assertions, evidence.match);
   if (gameplay) reportGameplay(report, gameplayOutcome(evidence));
 }

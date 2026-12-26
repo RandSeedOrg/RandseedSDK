@@ -5,6 +5,12 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 
+mod payment_grant;
+pub use payment_grant::{
+    GameDataPaymentGrantItem, GameDataPaymentGrantPut, GameDataPaymentGrantReceipt,
+    GameDataPaymentGrantRequest,
+};
+
 /// Version used by all requests sent to the Room host game-data protocol.
 pub const GAME_DATA_PROTOCOL_VERSION: u8 = 1;
 

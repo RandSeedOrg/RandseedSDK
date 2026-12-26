@@ -3,6 +3,9 @@ import {
   defaultPurchaseErrorMessage,
   defaultPurchaseResultMessage,
 } from "./platform-purchase-messages.js";
+import {
+  CONTROL_CHARACTERS, isPaymentIdentifier, isPaymentItemId, isPaymentItemName, isPositiveAtomicAmount, isUuid,
+} from "./payment-fields.js";
 import type {
   PlatformSqlResponse,
   PlatformBroadcastResponse,
@@ -53,11 +56,8 @@ const PURCHASE_RESPONSE_STRING_FIELDS = [
   "code", "userMessage", "gameId", "transactionId", "grossAtomic", "feeAtomic",
   "netAtomic", "businessState", "condition", "handoffState",
 ];
-const MAX_ATOMIC_AMOUNT = 18_446_744_073_709_551_615n;
 const PURCHASE_ERROR_CODE_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
 const MAX_PURCHASE_USER_MESSAGE_LENGTH = 500;
-const PURCHASE_TEXT_ENCODER = new TextEncoder();
-const CONTROL_CHARACTERS = /\p{Cc}/u;
 
 export class PlatformPurchaseError extends Error {
   readonly httpStatus: number;
@@ -316,29 +316,19 @@ function validatePurchaseSnapshot(
   if (!isUuid(request.requestId)) {
     throw new Error("In-game purchase requestId must be a UUID");
   }
-  if (
-    typeof request.playerId !== "string"
-    || request.playerId.trim().length === 0
-    || PURCHASE_TEXT_ENCODER.encode(request.playerId).byteLength > 128
-    || CONTROL_CHARACTERS.test(request.playerId)
-  ) {
+  if (!isPaymentIdentifier(request.playerId)) {
     throw new Error("In-game purchase playerId is invalid");
   }
-  if (!isItemId(request.itemId)) {
+  if (!isPaymentItemId(request.itemId)) {
     throw new Error("In-game purchase itemId is invalid");
   }
-  if (
-    typeof request.name !== "string"
-    || request.name.trim().length === 0
-    || [...request.name].length > 160
-    || CONTROL_CHARACTERS.test(request.name)
-  ) {
+  if (!isPaymentItemName(request.name)) {
     throw new Error("In-game purchase name is invalid");
   }
   if (request.currency !== "gcoin" && request.currency !== "bonus") {
     throw new Error("In-game purchase currency is invalid");
   }
-  if (!isAtomicAmount(request.amountAtomic)) {
+  if (!isPositiveAtomicAmount(request.amountAtomic)) {
     throw new Error("In-game purchase amountAtomic must be a positive canonical integer");
   }
 }
@@ -420,23 +410,4 @@ function isSafePurchaseUserMessage(value: unknown): value is string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isUuid(value: unknown): value is string {
-  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(value);
-}
-
-function isItemId(value: unknown): value is string {
-  return typeof value === "string" && value.length <= 128 && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/u.test(value);
-}
-
-function isAtomicAmount(value: unknown): value is string {
-  if (typeof value !== "string" || !/^[1-9][0-9]*$/u.test(value)) {
-    return false;
-  }
-  try {
-    return BigInt(value) <= MAX_ATOMIC_AMOUNT;
-  } catch {
-    return false;
-  }
 }
