@@ -140,13 +140,28 @@ export function createGuardedPhase(deadlineMs) {
   markSampleUse();
   let phase = "open";
   let accepted = 0;
+  let turn = 1;
+  const receipts = new Map();
+  const guard = () => `turn:${turn}`;
+
+  function apply(input, ctx) {
+    if (!Number.isSafeInteger(ctx.serverTimeMs)) return false;
+    if (ctx.serverTimeMs >= deadlineMs) phase = "expired";
+    if (phase !== "open" || input?.action !== "confirm_move" || input.actionGuard !== guard()) return false;
+    accepted += 1;
+    return true;
+  }
+
   return {
-    apply(input, ctx) {
-      if (!Number.isSafeInteger(ctx.serverTimeMs)) return false;
-      if (ctx.serverTimeMs >= deadlineMs) phase = "expired";
-      if (phase !== "open" || input.phase !== phase) return false;
-      accepted += 1;
-      return true;
+    apply,
+    guard,
+    advanceTurn: () => { turn += 1; },
+    submit({ actionId, data }, ctx) {
+      if (!receipts.has(actionId)) {
+        const status = apply(data, ctx) ? "applied" : "rejected";
+        receipts.set(actionId, { actionId, status });
+      }
+      return receipts.get(actionId);
     },
     state: () => ({ phase, accepted }),
   };

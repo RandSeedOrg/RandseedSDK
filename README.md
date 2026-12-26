@@ -109,6 +109,25 @@ For Open Room, verify the final browser build includes the official RoomClient
 membership transport in a module linked from root index.html as an entry or modulepreload.
 Bind randseed.quality.json scenarios to game code with counted
 assertions and synthetic data.
+For a guardV2 preflight claim, select room and clock. Verify numeric
+guardedHumanActionsVersion: 2 and the guarded action list on the staged server.
+In clock, use guardV2.checkCase with one listed state-based action. Capture its original
+guard, action ID, matching receipt, and before and after business effects.
+Exercise delays of 100, 500, 1000, and 1500 ms, stale game state, and duplicate
+delivery. For a timed action, verify rejection on the expiry tick. Use one
+consistent optional evidence.policy for the actual game's validForMs and
+idempotent behavior. Null validForMs means no deadline. When the window is
+100 ms or shorter, also exercise immediate delivery. Test missing and
+incorrect guards separately. Use the quality guide's migration example.
+Treat missing local evidence as UNVERIFIED and conflicting evidence as FAIL.
+For daily rewards and other calendar or cooldown actions, optionally select
+authoritativeClock and clock. The server decides eligibility with ctx.serverTimeMs
+and stores the grant and next eligibility together. Use a replayable input or
+host fallback only after verifying its provenance and replay on the target.
+Send intent from the client. Derive display time from a server sample and
+resync when the app resumes. In clock, await authoritativeClock.checkAction
+with a game-bound driver, and check boundary behavior, ignored client dates,
+retry, restart, and any countdown. Follow the quality guide.
 For data-dependent actions, exercise a successful read that arrives after
 the callback budget. Advance normal recovery and keep concurrent reads
 bounded. Accept only the current scope and revision. Confirm guard and

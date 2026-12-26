@@ -13,6 +13,34 @@ const BOUNDED_DATA_READ = /\bawait\s+[\w$.]*(?:timeout|deadline|budget)[\w$]*\s*
 const ASYNC_READ_TASK = /\b(?:const|let)\s+[\w$]+\s*=\s*\(\s*async\s*\(\s*\)/g;
 const MAX_READ_SCOPE = 8_192;
 
+// Recognize only short, local evidence chains in server functions.
+const CLOCK_NAME = String.raw`[a-zA-Z_$][\w$]*`;
+const CLOCK_PATH = String.raw`${CLOCK_NAME}(?:\s*\?\.\s*${CLOCK_NAME}|\s*\.\s*${CLOCK_NAME}){0,2}`;
+const DOT = String.raw`\s*\??\.\s*`;
+const INPUT_TIME = String.raw`(?:input|playerInput|tickInput)${DOT}timestamp\b`;
+const ROOM_TIME = String.raw`(?:ctx|context|roomContext|tickContext)${DOT}serverTimeMs\b`;
+const CHECK_CLOCK = String.raw`${CLOCK_PATH}\s*\(\s*`;
+const CLOCK_CHOICE = new RegExp(
+  String.raw`^[ \t]*(?:(?:const|let)\s+(${CLOCK_NAME})\s*=\s*|return\s+)(?:` +
+  String.raw`${INPUT_TIME}\s*(?:\?\?|\|\|)\s*${ROOM_TIME}|` +
+  String.raw`${CHECK_CLOCK}${INPUT_TIME}\s*\)\s*\?\s*${INPUT_TIME}\s*:\s*(?:${CHECK_CLOCK}${ROOM_TIME}\s*\)\s*\?\s*)?${ROOM_TIME})`, "gm",
+);
+const PRESENT_TIME = /^(?:[^\r\n;{}]*[;\r\n])\s*return\s+(?:[\w$]+\s*\.\s*)?(?:format|render|display)(?:Countdown|Calendar|Date|Time)\s*\(\s*([\w$]+)\s*(?:[,)]|$)/;
+const CLIENT_CALENDAR = String.raw`(?:data|payload|(?:input|request)${DOT}data)${DOT}(?:client(?:Day|Date|TimeMs|EpochMs)|(?:claim|reward|reset)(?:Day|Date)|day(?:Key)?|epochMs)\b`;
+const ELIGIBILITY_FIELD = String.raw`(?:last(?:Daily)?(?:Claim|Reward)(?:Day|Date|At(?:Ms)?)(?:ByPlayer)?|next(?:Eligible|Claim|Reward)(?:At(?:Ms)?|Day)|cooldown(?:Ends|Until)(?:At)?(?:Ms)?)\b`;
+const ELIGIBILITY_STATE = String.raw`(?:state|room|player|profile|account|wallet)${DOT}${ELIGIBILITY_FIELD}(?:\s*\[\s*${CLOCK_NAME}\s*\])?`;
+const STATE_OPERAND = String.raw`(?:${ELIGIBILITY_STATE}|\(\s*${ELIGIBILITY_STATE}(?:\s*(?:\|\||\?\?)\s*0?)?\s*\))`;
+const DAY_VALUE = String.raw`(?:${CLIENT_CALENDAR}|${CLOCK_NAME})`;
+const COMPARISON = String.raw`(?:===?|!==?|[<>]=?)`;
+const ELIGIBILITY = new RegExp(String.raw`^\s*(?:(${DAY_VALUE})\s*${COMPARISON}\s*${STATE_OPERAND}|${STATE_OPERAND}\s*${COMPARISON}\s*(${DAY_VALUE}))\s*$`);
+const CALENDAR_BINDING = new RegExp(
+  String.raw`\bconst\s+(${CLOCK_NAME})\s*=\s*(${CLIENT_CALENDAR}|` +
+  String.raw`(?:normalize|parse|coerce|resolve)[\w$]{0,40}(?:Day|Date)[\w$]{0,16}\s*\(\s*${CLIENT_CALENDAR}(?:\s*,\s*${CLOCK_PATH})?\s*\))[ \t]*(?=;|\r?$)`, "gm",
+);
+const IF_CONDITION = /\bif\s*\(/g;
+const RETURNS_FROM_GATE = /^\s*(?:\{\s*)?return\b/;
+const MAX_ELIGIBILITY_CONDITION = 1_024;
+
 function* candidates(code, pattern) {
   let count = 0;
   for (const match of code.matchAll(pattern)) {
@@ -57,6 +85,47 @@ function mixedClockLocation(code) {
     if (sample && [...candidates(body, ELAPSED_SAMPLE)].some(elapsed => elapsed[1] === sample[1])) {
       return block.start + sample.index;
     }
+  }
+}
+
+function clientEligibilityLocation(body) {
+  const bindings = [...candidates(body, CALENDAR_BINDING)];
+  for (const gate of candidates(body, IF_CONDITION)) {
+    const opening = gate.index + gate[0].length - 1;
+    const end = matchingEnd(body, opening, Math.min(body.length, opening + MAX_ELIGIBILITY_CONDITION));
+    if (end < 0 || !RETURNS_FROM_GATE.test(body.slice(end))) continue;
+    const comparison = ELIGIBILITY.exec(body.slice(opening + 1, end - 1));
+    if (!comparison) continue;
+    const value = comparison[1] ?? comparison[2];
+    // Only follow a const in the same uninterrupted lexical block.
+    if (value.includes(".")) return gate.index;
+    const binding = bindings.find(match => match[1] === value && match.index < gate.index
+      && !/[{}]/.test(body.slice(match.index + match[0].length, gate.index)));
+    if (binding) return binding.index;
+  }
+}
+
+function clockAuthorityInBody(body) {
+  if (body.length > MAX_READ_SCOPE) return;
+  for (const choice of candidates(body, CLOCK_CHOICE)) {
+    const tail = body.slice(choice.index + choice[0].length);
+    if (choice[1] && PRESENT_TIME.exec(tail)?.[1] === choice[1]) continue;
+    return choice.index;
+  }
+  return clientEligibilityLocation(body);
+}
+
+function clockAuthorityLocation(code) {
+  for (const { start, body } of roomBodies(code)) {
+    const index = clockAuthorityInBody(body);
+    if (index !== undefined) return start + index;
+  }
+  for (const match of candidates(code, CLOCK_FUNCTION)) {
+    const block = callableBody(code, match.index + match[0].length - 1);
+    if (!block || block.end - block.start > MAX_READ_SCOPE) continue;
+    const body = withoutNestedFunctions(code.slice(block.start, block.end - 1));
+    const index = clockAuthorityInBody(body);
+    if (index !== undefined) return block.start + index;
   }
 }
 
@@ -125,6 +194,8 @@ export function reviewRoomSource({ code, source }, server, emit) {
   const reconnect = reconnectLocation(code, source);
   if (reconnect !== undefined) emit("SOURCE_ROOM_RECONNECT_REVIEW", reconnect);
   if (!server) return;
+  const authority = clockAuthorityLocation(code);
+  if (authority !== undefined) emit("SOURCE_ROOM_CLOCK_AUTHORITY_REVIEW", authority);
   const clock = mixedClockLocation(code);
   if (clock !== undefined) emit("SOURCE_ROOM_CLOCK_REVIEW", clock);
   const settlement = settlementLocation(code);

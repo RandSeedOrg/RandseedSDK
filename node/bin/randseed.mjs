@@ -9,7 +9,7 @@ import { inspectGameplay, reportGameplay } from "./quality-gameplay.mjs";
 import { adviseUnverifiedRoom } from "./quality-guidance.mjs";
 import { inspectQuality, qualityCheck, scenarioReady } from "./quality-plan.mjs";
 import { inspectRoom } from "./quality-room.mjs";
-import { runScenario } from "./quality-run.mjs";
+import { reportAuthoritativeClock, reportGuardCases, runScenario } from "./quality-run.mjs";
 import { inspectSdk } from "./quality-sdk.mjs";
 import { inspectSource } from "./quality-source.mjs";
 import { buildFindings } from "./report-findings.mjs";
@@ -34,13 +34,23 @@ distribution before dependency installation, even without a quality plan.
 See https://github.com/RandSeedOrg/RandseedSDK/blob/main/node/README.md#install-from-github
 for a reviewed Git installation. Both modes also report advisory findings.
 Commit randseed.quality.json with version 1, capabilities, and scenarios
-to select local checks after packaging. Each test/randseed/<id>.test.mjs must
-export a default function and use its supplied assert context to pass.
+to select local checks after packaging. Ordinary scenarios must export a default
+function and use its supplied assert context. Payments uses a static descriptor.
 Select room for a synthetic local Room probe of a compatible Node package
 with built SDK validators. Select sdk to require pins matching the selected
 npm v2 or v3 lock. Use trusted tests, synthetic data, and offline fixtures.
 If randseed.gameplay.json is present, bind the clock scenario to the actual
 manifest and action data. Read-only checks leave this local evidence unverified.
+Selecting guardV2 requires room evidence for guardedHumanActionsVersion: 2
+and a valid guarded action list from the staged manifest. Use counted clock
+assertions and guardV2.checkCase for one representative state-based action.
+Cover delays, stale state, and replay of an applied delivery. Use evidence.policy
+to declare the action's validity window or idempotent effects. Cover same-tick
+expiry for actions with a deadline. Verify target behavior separately.
+Select authoritativeClock with the clock scenario for calendar or cooldown
+actions. Use authoritativeClock.checkAction with controlled Room time, matching
+receipts and state assertions. Select room to verify staged Room clock support,
+or supply a verified replayable fallback in the local scenario.
 Purchases require payments evidence when declared or discovered in production
 source. The full payments scenario verifies real handlers with local doubles.
 Review https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/payments.md.
@@ -57,6 +67,7 @@ const DEFAULT_FRONTEND_DIR = "dist";
 const SCENARIO_COVERAGE = {
   persistence: ["cold-start", "multi-room"],
   guardV2: ["clock"],
+  authoritativeClock: ["clock"],
   purchases: ["payments"],
   statistics: ["assets"],
 };
@@ -277,6 +288,14 @@ function finishQuality(root, quality, report) {
         : "Resolve the build and package prerequisites before running this scenario.";
       qualityCheck(report, id, "UNVERIFIED", "QUALITY_SCENARIO_NOT_RUN", "The selected scenario has not run.", action);
     }
+  }
+  if (quality.capabilities.includes("guardV2")
+      && !report.checks.some(check => check.code.startsWith("QUALITY_GUARD_V2_CASES_"))) {
+    reportGuardCases(report);
+  }
+  if (quality.capabilities.includes("authoritativeClock")
+      && !report.checks.some(check => check.code.startsWith("QUALITY_AUTHORITATIVE_CLOCK_"))) {
+    reportAuthoritativeClock(report);
   }
 }
 

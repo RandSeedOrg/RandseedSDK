@@ -533,3 +533,109 @@ paired fixture and directly related test group stays within 300 changed
 lines. Game-specific SKU meaning still needs an independent inventory
 projection. An offline pass cannot establish production retention,
 host availability, or recovery of ambiguous historical grants.
+
+## Guard v2 capability evidence
+
+This correction extends Q-04, Q-05, Q-06, Q-08 and Q-09 at
+`29f5b7e4c96a9dbfe769103cbed6f5764a17caa5`. A selected `clock` can pass
+without exercising the staged manifest. The [Room contract](../../../protocol/room-host-v1.md)
+keeps versionless action lists valid for legacy games. An explicit
+`guardV2` claim requires stronger local evidence even without a gameplay
+profile. This changes the CLI report and the local scenario contract for
+that capability. Host protocols, SDK exports and game state stay unchanged.
+
+- [x] **B1** Reuse the local Room integration request and SDK validators.
+  Check the served version and action list separately from optional profile
+  matching. Keep the checker and child result contract bounded. Cover
+  versionless, wrong, invalid, valid and unobserved manifests. Never run
+  unselected servers or run game code in read-only mode.
+- [x] **B2** Verify committed fixtures, findings, guidance and exit codes
+  across build and inspection. Preserve legacy compatibility.
+- [x] **B3** Explain the evidence in CLI help, the quality guide, the
+  consumer inventory and the copyable prompt. Keep local checks scoped
+  to the observations they actually verify.
+- [x] **B4** Exercise the standalone archive, compare exact source commits,
+  verify the version against npm and run the Q-09 integration checks.
+  Record release evidence on the PR. No npm publication is included.
+
+The B1 tracer at `436bdfd` passed 60 focused tests. The approved second
+gate requires original-Guard, receipt and state observations for a
+representative guarded action when the plan opts into `guardV2`.
+
+- [x] **G1** Verify the game-provided observations across four controlled
+  delivery delays, changed state, applicable same-tick expiry and a duplicate.
+- [x] **G2** Bind the evidence to a served action and a passing counted
+  clock scenario. Preserve the independent gameplay profile check and
+  leave missing evidence unverified.
+- [x] **G3** Extend B2 with a packed regression for both gates and check
+  failure precedence and privacy in both report formats.
+- [x] **G4** Extend B3 with a tested migration example and document the
+  opt-in's required observations, local scope and upgrade behavior.
+
+The integration at `96e3a7f` passed 108 focused checks and 34 package
+and documentation checks after incorporating upstream `5a691af`. The
+packed regression exercised the [migration example](../../../protocol/quality/README.md#verify-guard-v2-in-clock)
+on committed local fixtures. It checked exit 0 for a matching matrix,
+exit 1 for a false claim or a contradiction, and exit 2 for missing
+evidence. The CLI observes the manifest and checks consistency of the
+game-supplied local observations. Hosted behavior requires separate
+verification. See [PR #64](https://github.com/RandSeedOrg/RandseedSDK/pull/64)
+for the final source commits, integration checks and package comparison.
+
+### Adapt the evidence to the action
+
+The initial implementation at `76d420f` assumed every delayed action
+could still apply, had a deadline and would always change business state.
+The revised CLI uses one representative state-based action from the
+served list. Real-time controls are outside that claim. The game supplies
+one consistent `evidence.policy` with its local samples. Omission preserves
+the original seven-case contract.
+
+- [x] **F1** Test all four delays against the declared `validForMs`.
+  Delivery at or after a positive window must be rejected without added
+  effects. Check same-tick expiry for timed actions. An explicit `null`
+  means there is no deadline. A window of 100 ms or less also needs a
+  successful immediate delivery so the test can replay an applied action.
+  Only `idempotent: true` allows an applied action with unchanged state.
+  Always check original guards, stale-state rejection and duplicate safety.
+- [x] **F2** Align status guidance and consumer documentation with the
+  opt-in behavior and use the revised contract in the clock example.
+- [x] **F3** Run the documented scenario from the packed CLI with timed,
+  untimed and idempotent game fixtures. Verify mixed and real-time games.
+- [x] **F4** Repeat Q-09 and the package comparison for the updated PR.
+
+The integrated runner at `ad65b3c` passed 113 checks, including hybrid
+and pure real-time regression tests. The packed tests exercise the guide
+with the original driver, 800 ms and 100 ms windows, an untimed action
+and an idempotent success. They also reject late application and extra
+effects after expiry. The CLI checks consistency with the supplied policy.
+Game authors still need to verify the policy against the game rules.
+
+### Check the authority behind time-based grants
+
+The optional `authoritativeClock` capability extends the counted clock
+scenario at `f0b527e`. It is independent of Guard evidence. Logical timers,
+real-time controls and display-only dates need no grant scenario. The CLI
+drives one local game adapter with synthetic timestamps. It checks supplied
+observations without calling a hosted service or reading player data.
+
+- [x] **A1** Compare one grant with its matching receipt and business state.
+  Check calendar boundaries supplied by the fixture or compute a rolling
+  cooldown from the successful grant. Prefer the Room sample to conflicting
+  inputs. Exercise missing samples, changed client dates, restore and replay.
+- [x] **A2** Wire the opt-in into clock execution and standalone packaging.
+  Check Room clock prerequisites for the default source. Preserve other
+  scenarios, including logical timers and independent Guard checks.
+- [x] **A3** Review identifiable client calendar decisions conservatively.
+  Keep uncertain source findings advisory and exclude display-only uses.
+- [x] **A4** Explain the contract and test its runnable example with
+  calendar and cooldown fixtures, unavailable evidence and contradictions.
+- [x] **A5** Run Q-09 and the package comparison on the integrated change.
+  Record the source, archive and CI results on PR #64 before review.
+
+The integration at `8f4cacb` passed 88 focused checks. The packed
+[clock example](../../../protocol/quality/README.md#verify-authoritative-clocks)
+also exercises a midnight reset in Japan and a rolling 24-hour cooldown.
+Treating the cooldown as a midnight reset fails. The driver supplies the
+game observations and independent assertions on grant amounts. Verify
+the installed host's time source, replay and storage separately.

@@ -3,7 +3,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from "
 import { join } from "node:path";
 
 const CONFIG = "randseed.quality.json";
-const CAPABILITIES = ["room", "persistence", "guardV2", "purchases", "statistics", "sdk"];
+const CAPABILITIES = ["room", "persistence", "guardV2", "authoritativeClock", "purchases", "statistics", "sdk"];
 const SCENARIOS = ["cold-start", "multi-room", "slow-io", "clock", "assets", "payments", "version-build"];
 const CONFIG_KEYS = ["version", "capabilities", "scenarios", "room", "targetObservationProtocol"];
 const ROOM_KEYS = ["players", "options"];

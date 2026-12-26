@@ -264,3 +264,103 @@ test("unpaired or unrelated callback and clock names do not suggest Room coverag
   ].join("\n"));
   assert.deepEqual(game.scan({ backend: {} }), []);
 });
+
+test("Room clock authority review locates input-first selection and payload eligibility", t => {
+  const game = fixture(t);
+  game.write("server/callback.ts", [
+    "export const room = {",
+    "  tick(input, ctx) {",
+    "    const time = input.timestamp ?? ctx.serverTimeMs;",
+    "    return applyAction(time);",
+    "  },",
+    "};",
+  ].join("\n"));
+  game.write("server/validated.ts", [
+    "export function selectClock(input, ctx) {",
+    "  return isEpoch(input.timestamp) ? input.timestamp",
+    "    : isEpoch(ctx.serverTimeMs) ? ctx.serverTimeMs : undefined;",
+    "}",
+  ].join("\n"));
+  game.write("server/day.ts", [
+    "export function claim(state, playerId, data, receivedAtMs) {",
+    "  const day = normalizeDayKey(data.claimDay, receivedAtMs);",
+    '  if ((state.lastClaimDayByPlayer[playerId] || "") >= day) {',
+    "    return deny();",
+    "  }",
+    "  return grant();",
+    "}",
+  ].join("\n"));
+  game.write("server/epoch.ts", [
+    "export function claim(state, input) {",
+    "  if (input.data.epochMs < state.nextEligibleAtMs) return deny();",
+    "  return grant();",
+    "}",
+  ].join("\n"));
+  const expected = [["callback", 3], ["validated", 2], ["day", 2], ["epoch", 2]]
+    .map(([name, line]) => ["SOURCE_ROOM_CLOCK_AUTHORITY_REVIEW", `server/${name}.ts`, line]);
+  const authority = fixes => fixes.filter(([code]) => code === "SOURCE_ROOM_CLOCK_AUTHORITY_REVIEW");
+  assert.deepEqual(authority(game.scan({ backend: {} })), expected.sort((a, b) => a[1].localeCompare(b[1])));
+  assert.deepEqual(authority(game.scan({ backend: null })), []);
+});
+
+test("Room clock authority review omits display, Guard-only input, and host-first selection", t => {
+  const game = fixture(t);
+  game.write("src/ui/room.ts", "function tick(input, ctx) { return input.timestamp ?? ctx.serverTimeMs; }");
+  game.write("server/room.ts", [
+    "export function selectClock(input, ctx) { return ctx.serverTimeMs ?? input.timestamp; }",
+    "export function validatedClock(input, ctx) {",
+    "  return isEpoch(ctx.serverTimeMs) ? ctx.serverTimeMs",
+    "    : isEpoch(input.timestamp) ? input.timestamp : undefined;",
+    "}",
+    'const sample = "if (data.claimDay < state.nextEligibleAtMs) return deny();";',
+    "export function tick(input, ctx) {",
+    "  // return input.timestamp ?? ctx.serverTimeMs;",
+    "  console.log(input.timestamp ?? ctx.serverTimeMs, input.data.claimDay);",
+    "  if (input.data.claimDay === input.guard.token) return deny();",
+    "  if (input.data.claimDay === state.label) return deny();",
+    "  if (input.guard.timestamp < state.nextEligibleAtMs) return deny();",
+    "  if (ctx.elapsedSeconds < state.nextEligibleAtMs) return deny();",
+    "  if (input.data.claimDay < state.nextEligibleAtMs) updateTooltip();",
+    "  return renderCalendar(input.data.claimDay);",
+    "}",
+    "export function display(input, ctx) {",
+    "  const at = input.timestamp ?? ctx.serverTimeMs;",
+    "  return formatCountdown(at);",
+    "}",
+    "export function unrelated(input, state) {",
+    "  if (input) { const day = input.data.claimDay; }",
+    "  const day = deriveFromRoom();",
+    "  if (day > state.nextEligibleAtMs) return deny();",
+    "}",
+  ].join("\n"));
+  assert.deepEqual(game.scan({ backend: {} }), []);
+});
+
+test("preflight reports Room clock authority review without a quality declaration", t => {
+  const game = fixture(t);
+  game.write(".github/workflows/randseed-deploy.yml", "# randseed-workflow-version: 19\n");
+  game.write("index.html", "<html><head></head></html>");
+  game.write("randseed.fullstack.json", JSON.stringify({
+    backend: { runtime: "nodejs-24", entrypoint: "server.mjs" },
+    room: { allocationPolicy: "matchmaking" },
+  }));
+  game.write("server.mjs", [
+    "export function claim(data, state) {",
+    '  if (data.claimDay <= state.lastClaimDay) return "private-action-content";',
+    "  return grant();",
+    "}",
+  ].join("\n"));
+  const run = (...args) => spawnSync(process.execPath, [cli, "preflight", "--read-only", ...args],
+    { cwd: game.root, encoding: "utf8" });
+  const json = run("--json");
+  assert.equal(json.status, 0, json.stderr);
+  const report = JSON.parse(json.stdout);
+  const [fix] = report.fixes.filter(item => item.code === "SOURCE_ROOM_CLOCK_AUTHORITY_REVIEW");
+  assert.deepEqual([fix.kind, fix.file, fix.line], ["warning", "server.mjs", 2]);
+  assert.match(fix.action, /ctx\.serverTimeMs.*verifies.*replay.*authoritativeClock/);
+  assert.doesNotMatch(json.stdout, /private-action-content|data\.claimDay/);
+  const human = run();
+  assert.equal(human.status, 0, human.stderr);
+  assert.match(human.stdout, /WARNING server\.mjs:2 \(SOURCE_ROOM_CLOCK_AUTHORITY_REVIEW\)/);
+  assert.doesNotMatch(human.stdout, /private-action-content|data\.claimDay/);
+});
