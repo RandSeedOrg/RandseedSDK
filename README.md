@@ -92,6 +92,8 @@ Select only needed capabilities.
   Count only the current roster and clear stale profile UI on session changes.
 - If exact Lobby entry is enabled on a compatible Node Room host, implement
   the optional read-only GameServer.authorizeLobbyEntry(input, state) callback.
+  The callback is Required once enabled. A missing callback, timeout, invalid
+  decision, or false denies entry. Never fall back to a different Match.
   Decide from the committed game state and the host-verified entry context.
   Return only a boolean allowed field. Test listing and invitation entry,
   explicit denial, a repeated operation ID, and failure on the real HTTP route.
