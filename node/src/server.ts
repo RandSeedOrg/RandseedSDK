@@ -14,6 +14,7 @@ import {
   validateGameTickResult,
 } from "./contract-validation.js";
 import { validateAgentGameCapabilities } from "./agent-capabilities.js";
+import { requestLobbyEntryDecision } from "./lobby-entry.js";
 import {
   createAgentPlayerView,
   validateAgentPlayerContract,
@@ -317,6 +318,334 @@ function sendSdkError(
   });
 }
 
+async function respondToAgentCapabilities(res: http.ServerResponse, game: GameServer): Promise<void> {
+  if (!game.agentCapabilities) {
+    sendSdkError(res, 404, "NOT_FOUND", "Agent support is not enabled for this game.");
+    return;
+  }
+  const declaration = await callGame(() => game.agentCapabilities!());
+  if (declaration === null) {
+    sendSdkError(res, 404, "NOT_FOUND", "Agent support is not enabled for this game.");
+    return;
+  }
+  try {
+    sendJson(res, 200, validateAgentGameCapabilities(declaration));
+  } catch {
+    sendSdkError(res, 500, "INVALID_RESULT");
+  }
+}
+
+async function respondToAgentPlayerContract(res: http.ServerResponse, game: GameServer): Promise<void> {
+  if (!game.agentPlayerContract || !game.projectAgentPlayerView) {
+    sendSdkError(res, 404, "NOT_FOUND", "Authoritative Agent player views are not enabled for this game.");
+    return;
+  }
+  const declaration = await callGame(() => game.agentPlayerContract!());
+  if (declaration === null) {
+    sendSdkError(res, 404, "NOT_FOUND", "Authoritative Agent player views are not enabled for this game.");
+    return;
+  }
+  try {
+    const contract = validateAgentPlayerContract(declaration);
+    sendJson(res, 200, contract);
+  } catch {
+    sendSdkError(res, 500, "INVALID_RESULT");
+  }
+}
+
+async function respondToAgentPlayerView(
+  req: http.IncomingMessage, res: http.ServerResponse, game: GameServer, gameId: string | undefined,
+): Promise<void> {
+  let playerRequest: ReturnType<typeof validateAgentPlayerViewRequest>;
+  try {
+    playerRequest = validateAgentPlayerViewRequest(await readJsonBody(req));
+  } catch (error) {
+    const code = error instanceof RequestError ? error.code : "INVALID_REQUEST";
+    const status = error instanceof RequestError ? error.statusCode : 400;
+    sendSdkError(
+      res,
+      status,
+      code,
+      error instanceof Error ? error.message : "Invalid Agent player view request.",
+    );
+    return;
+  }
+  if (!gameId) {
+    sendSdkError(res, 503, "INTERNAL_ERROR", "The platform RANDSEED_GAME_ID is unavailable.");
+    return;
+  }
+  if (playerRequest.context.scope.gameId !== gameId) {
+    sendSdkError(res, 400, "INVALID_REQUEST", "Agent player view game scope does not match this server.");
+    return;
+  }
+  if (!game.agentPlayerContract || !game.projectAgentPlayerView) {
+    sendSdkError(res, 404, "NOT_FOUND", "Authoritative Agent player views are not enabled for this game.");
+    return;
+  }
+  const declaration = await callGame(() => game.agentPlayerContract!());
+  if (declaration === null) {
+    sendSdkError(res, 404, "NOT_FOUND", "Authoritative Agent player views are not enabled for this game.");
+    return;
+  }
+  let contract: ReturnType<typeof validateAgentPlayerContract>;
+  try {
+    contract = validateAgentPlayerContract(declaration);
+  } catch {
+    sendSdkError(res, 500, "INVALID_RESULT");
+    return;
+  }
+  const projection = await callGame(() =>
+    game.projectAgentPlayerView!(structuredClone(playerRequest)),
+  );
+  try {
+    sendJson(res, 200, createAgentPlayerView(contract, playerRequest, projection));
+  } catch {
+    sendSdkError(res, 500, "INVALID_RESULT");
+  }
+}
+
+async function dispatchAgentRoute(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  method: string,
+  pathname: string,
+  game: GameServer,
+  gameId: string | undefined,
+): Promise<boolean> {
+  switch (`${method} ${pathname}`) {
+    case "GET /agent/capabilities":
+      await respondToAgentCapabilities(res, game);
+      return true;
+    case "GET /agent/player-contract":
+      await respondToAgentPlayerContract(res, game);
+      return true;
+    case "POST /agent/player-view":
+      await respondToAgentPlayerView(req, res, game, gameId);
+      return true;
+    default:
+      return false;
+  }
+}
+
+async function respondToManifest(
+  res: http.ServerResponse, game: GameServer, getManifest: () => Promise<GameManifest>,
+): Promise<void> {
+  const manifest = await getManifest();
+  const durability = resolveStreamDurability(game);
+  const headers: Record<string, string> = {
+    "X-RandSeed-Stream-Protocol": STREAM_PROTOCOL_V1,
+  };
+  if (durability) {
+    headers["X-RandSeed-Stream-Durability"] = durability;
+  }
+  sendJson(res, 200, manifest, headers);
+}
+
+function respondToHealth(res: http.ServerResponse, gameId: string | undefined): void {
+  if (!gameId) {
+    sendSdkError(res, 503, "INTERNAL_ERROR", "The platform RANDSEED_GAME_ID is unavailable.");
+    return;
+  }
+  sendJson(res, 200, {
+    status: "ok",
+    gameId,
+    uptime: process.uptime(),
+  });
+}
+
+async function respondToInit(
+  req: http.IncomingMessage, res: http.ServerResponse, game: GameServer, getManifest: () => Promise<GameManifest>,
+): Promise<void> {
+  const config = validateRequest<MatchConfig>(await readJsonBody(req), validateMatchConfig);
+  const manifest = await getManifest();
+  assertManifestRoster(config, manifest);
+  const result = await callGame(() => game.init(config));
+  validateGameStateResult(
+    result,
+    config.players,
+    manifest.playerViewMode === "private",
+  );
+  sendJson(res, 200, result);
+}
+
+async function respondToTick(
+  req: http.IncomingMessage, res: http.ServerResponse, game: GameServer, getManifest: () => Promise<GameManifest>,
+): Promise<void> {
+  const body = validateTickRequest(await readJsonBody(req));
+  const manifest = await getManifest();
+  requireProjectionRoster(body.players, manifest, true);
+  if (body.players !== undefined
+    && body.ctx.inputs.some(input => !body.players!.includes(input.playerId))) {
+    throw new RequestError(400, "WRONG_ROSTER", "Every input playerId must belong to the active roster.");
+  }
+  const callbackPlayers = body.players === undefined ? undefined : [...body.players];
+  const result = await callGame(() => game.tick(body.ctx, body.state, callbackPlayers));
+  validateGameTickResult(
+    result,
+    body.ctx.inputs,
+    body.players,
+    manifest.playerViewMode === "private",
+  );
+  sendJson(res, 200, result);
+}
+
+async function respondToPlayerEvent(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  game: GameServer,
+  getManifest: () => Promise<GameManifest>,
+  joining: boolean,
+): Promise<void> {
+  const body = validatePlayerEventRequest(await readJsonBody(req));
+  const manifest = await getManifest();
+  requireProjectionRoster(body.players, manifest, true);
+  if (body.players !== undefined && body.players.includes(body.playerId) !== joining) {
+    const message = joining
+      ? "A joining player must be included in the resulting roster."
+      : "A leaving player must be absent from the resulting roster.";
+    throw new RequestError(400, "WRONG_ROSTER", message);
+  }
+  const callbackPlayers = body.players === undefined ? undefined : [...body.players];
+  const result = await callGame(() => joining
+    ? game.onPlayerJoin(body.playerId, body.state, callbackPlayers)
+    : game.onPlayerLeave(body.playerId, body.state, callbackPlayers));
+  validateGameStateResult(result, body.players, manifest.playerViewMode === "private");
+  sendJson(res, 200, result);
+}
+
+async function dispatchRoomRoute(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  method: string,
+  pathname: string,
+  game: GameServer,
+  gameId: string | undefined,
+  getManifest: () => Promise<GameManifest>,
+): Promise<boolean> {
+  switch (`${method} ${pathname}`) {
+    case "GET /manifest":
+      await respondToManifest(res, game, getManifest);
+      return true;
+    case "GET /health":
+      respondToHealth(res, gameId);
+      return true;
+    case "POST /init":
+      await respondToInit(req, res, game, getManifest);
+      return true;
+    case "POST /tick":
+      await respondToTick(req, res, game, getManifest);
+      return true;
+    case "POST /onPlayerJoin":
+      await respondToPlayerEvent(req, res, game, getManifest, true);
+      return true;
+    case "POST /onPlayerLeave":
+      await respondToPlayerEvent(req, res, game, getManifest, false);
+      return true;
+    default:
+      return false;
+  }
+}
+
+async function respondToGameOver(req: http.IncomingMessage, res: http.ServerResponse, game: GameServer): Promise<void> {
+  const { state } = validateStateRequest(await readJsonBody(req));
+  const result = await callGame(() => game.isGameOver(state));
+  validateGameResult(result);
+  sendJson(res, 200, result);
+}
+
+async function respondToGameCommand(
+  req: http.IncomingMessage, res: http.ServerResponse, game: GameServer, getManifest: () => Promise<GameManifest>,
+): Promise<void> {
+  if (typeof game.onCommand !== "function") {
+    sendJson(res, 501, {
+      code: "UNSUPPORTED_FEATURE",
+      retryable: false,
+      creatorAction: "Remove the unsupported feature or implement its required callback.",
+      error: "This game server does not implement onCommand.",
+    });
+    return;
+  }
+  const body = validateCommandRequest(await readJsonBody(req));
+  const manifest = await getManifest();
+  requireProjectionRoster(body.players, manifest, true);
+  const callbackPlayers = body.players === undefined ? undefined : [...body.players];
+  const result = await callGame(() => game.onCommand!(body.command, body.state, callbackPlayers));
+  validateGameStateResult(result, body.players, manifest.playerViewMode === "private");
+  sendJson(res, 200, result);
+}
+
+async function dispatchGameRoute(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  method: string,
+  pathname: string,
+  game: GameServer,
+  getManifest: () => Promise<GameManifest>,
+): Promise<boolean> {
+  if (method !== "POST") return false;
+  switch (pathname) {
+    case "/isGameOver":
+      await respondToGameOver(req, res, game);
+      return true;
+    case "/onCommand":
+      await respondToGameCommand(req, res, game, getManifest);
+      return true;
+    default:
+      return false;
+  }
+}
+
+function respondToRequestError(res: http.ServerResponse, error: unknown): void {
+  if (res.destroyed || res.writableEnded) return;
+  if (error instanceof RequestError) {
+    sendJson(res, error.statusCode, {
+      code: error.code,
+      retryable: error.retryable,
+      creatorAction: SDK_ERROR_METADATA[error.code].creatorAction,
+      error: error.message,
+    });
+    return;
+  }
+  if (error instanceof SdkProtocolError) {
+    sendJson(res, statusForError(error.code), {
+      code: error.code,
+      retryable: error.retryable,
+      creatorAction: SDK_ERROR_METADATA[error.code].creatorAction,
+      error: error.message,
+    });
+    return;
+  }
+  console.error("[server-sdk] Request handler failed.");
+  const internalError = new SdkProtocolError("INTERNAL_ERROR");
+  sendJson(res, 500, {
+    code: internalError.code,
+    retryable: internalError.retryable,
+    creatorAction: SDK_ERROR_METADATA[internalError.code].creatorAction,
+    error: internalError.message,
+  });
+}
+
+async function respondToRemainingRoute(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  method: string,
+  pathname: string,
+  game: Pick<GameServer, "authorizeLobbyEntry">,
+): Promise<void> {
+  if (method === "POST" && pathname === "/authorizeLobbyEntry") {
+    const decision = await requestLobbyEntryDecision(game, () => readJsonBody(req));
+    sendJson(res, 200, decision);
+    return;
+  }
+
+  sendJson(res, 404, {
+    code: "NOT_FOUND",
+    retryable: false,
+    creatorAction: "Correct the endpoint or resource identifier.",
+    error: `Endpoint not found: ${method} ${pathname}`,
+  });
+}
+
 export function createGameServer(
   game: GameServer,
   port = 8080,
@@ -335,243 +664,14 @@ export function createGameServer(
     try {
       const pathname = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`).pathname;
 
-      if (method === "GET" && pathname === "/agent/capabilities") {
-        if (!game.agentCapabilities) {
-          sendSdkError(res, 404, "NOT_FOUND", "Agent support is not enabled for this game.");
-          return;
-        }
-        const declaration = await callGame(() => game.agentCapabilities!());
-        if (declaration === null) {
-          sendSdkError(res, 404, "NOT_FOUND", "Agent support is not enabled for this game.");
-          return;
-        }
-        try {
-          sendJson(res, 200, validateAgentGameCapabilities(declaration));
-        } catch {
-          sendSdkError(res, 500, "INVALID_RESULT");
-        }
-        return;
-      }
+      if (await dispatchAgentRoute(req, res, method, pathname, game, gameId)) return;
 
-      if (method === "GET" && pathname === "/agent/player-contract") {
-        if (!game.agentPlayerContract || !game.projectAgentPlayerView) {
-          sendSdkError(res, 404, "NOT_FOUND", "Authoritative Agent player views are not enabled for this game.");
-          return;
-        }
-        const declaration = await callGame(() => game.agentPlayerContract!());
-        if (declaration === null) {
-          sendSdkError(res, 404, "NOT_FOUND", "Authoritative Agent player views are not enabled for this game.");
-          return;
-        }
-        try {
-          const contract = validateAgentPlayerContract(declaration);
-          sendJson(res, 200, contract);
-        } catch {
-          sendSdkError(res, 500, "INVALID_RESULT");
-        }
-        return;
-      }
+      if (await dispatchRoomRoute(req, res, method, pathname, game, gameId, getManifest)) return;
 
-      if (method === "POST" && pathname === "/agent/player-view") {
-        let playerRequest: ReturnType<typeof validateAgentPlayerViewRequest>;
-        try {
-          playerRequest = validateAgentPlayerViewRequest(await readJsonBody(req));
-        } catch (error) {
-          const code = error instanceof RequestError ? error.code : "INVALID_REQUEST";
-          const status = error instanceof RequestError ? error.statusCode : 400;
-          sendSdkError(
-            res,
-            status,
-            code,
-            error instanceof Error ? error.message : "Invalid Agent player view request.",
-          );
-          return;
-        }
-        if (!gameId) {
-          sendSdkError(res, 503, "INTERNAL_ERROR", "The platform RANDSEED_GAME_ID is unavailable.");
-          return;
-        }
-        if (playerRequest.context.scope.gameId !== gameId) {
-          sendSdkError(res, 400, "INVALID_REQUEST", "Agent player view game scope does not match this server.");
-          return;
-        }
-        if (!game.agentPlayerContract || !game.projectAgentPlayerView) {
-          sendSdkError(res, 404, "NOT_FOUND", "Authoritative Agent player views are not enabled for this game.");
-          return;
-        }
-        const declaration = await callGame(() => game.agentPlayerContract!());
-        if (declaration === null) {
-          sendSdkError(res, 404, "NOT_FOUND", "Authoritative Agent player views are not enabled for this game.");
-          return;
-        }
-        let contract: ReturnType<typeof validateAgentPlayerContract>;
-        try {
-          contract = validateAgentPlayerContract(declaration);
-        } catch {
-          sendSdkError(res, 500, "INVALID_RESULT");
-          return;
-        }
-        const projection = await callGame(() =>
-          game.projectAgentPlayerView!(structuredClone(playerRequest)),
-        );
-        try {
-          sendJson(res, 200, createAgentPlayerView(contract, playerRequest, projection));
-        } catch {
-          sendSdkError(res, 500, "INVALID_RESULT");
-        }
-        return;
-      }
-
-      if (method === "GET" && pathname === "/manifest") {
-        const manifest = await getManifest();
-        const durability = resolveStreamDurability(game);
-        const headers: Record<string, string> = {
-          "X-RandSeed-Stream-Protocol": STREAM_PROTOCOL_V1,
-        };
-        if (durability) {
-          headers["X-RandSeed-Stream-Durability"] = durability;
-        }
-        sendJson(res, 200, manifest, headers);
-        return;
-      }
-
-      if (method === "GET" && pathname === "/health") {
-        if (!gameId) {
-          sendSdkError(res, 503, "INTERNAL_ERROR", "The platform RANDSEED_GAME_ID is unavailable.");
-          return;
-        }
-        sendJson(res, 200, {
-          status: "ok",
-          gameId,
-          uptime: process.uptime(),
-        });
-        return;
-      }
-
-      if (method === "POST" && pathname === "/init") {
-        const config = validateRequest<MatchConfig>(await readJsonBody(req), validateMatchConfig);
-        const manifest = await getManifest();
-        assertManifestRoster(config, manifest);
-        const result = await callGame(() => game.init(config));
-        validateGameStateResult(
-          result,
-          config.players,
-          manifest.playerViewMode === "private",
-        );
-        sendJson(res, 200, result);
-        return;
-      }
-
-      if (method === "POST" && pathname === "/tick") {
-        const body = validateTickRequest(await readJsonBody(req));
-        const manifest = await getManifest();
-        requireProjectionRoster(body.players, manifest, true);
-        if (body.players !== undefined
-          && body.ctx.inputs.some(input => !body.players!.includes(input.playerId))) {
-          throw new RequestError(400, "WRONG_ROSTER", "Every input playerId must belong to the active roster.");
-        }
-        const callbackPlayers = body.players === undefined ? undefined : [...body.players];
-        const result = await callGame(() => game.tick(body.ctx, body.state, callbackPlayers));
-        validateGameTickResult(
-          result,
-          body.ctx.inputs,
-          body.players,
-          manifest.playerViewMode === "private",
-        );
-        sendJson(res, 200, result);
-        return;
-      }
-
-      if (method === "POST" && pathname === "/onPlayerJoin") {
-        const body = validatePlayerEventRequest(await readJsonBody(req));
-        const manifest = await getManifest();
-        requireProjectionRoster(body.players, manifest, true);
-        if (body.players !== undefined && !body.players.includes(body.playerId)) {
-          throw new RequestError(400, "WRONG_ROSTER", "A joining player must be included in the resulting roster.");
-        }
-        const callbackPlayers = body.players === undefined ? undefined : [...body.players];
-        const result = await callGame(() => game.onPlayerJoin(body.playerId, body.state, callbackPlayers));
-        validateGameStateResult(result, body.players, manifest.playerViewMode === "private");
-        sendJson(res, 200, result);
-        return;
-      }
-
-      if (method === "POST" && pathname === "/onPlayerLeave") {
-        const body = validatePlayerEventRequest(await readJsonBody(req));
-        const manifest = await getManifest();
-        requireProjectionRoster(body.players, manifest, true);
-        if (body.players !== undefined && body.players.includes(body.playerId)) {
-          throw new RequestError(400, "WRONG_ROSTER", "A leaving player must be absent from the resulting roster.");
-        }
-        const callbackPlayers = body.players === undefined ? undefined : [...body.players];
-        const result = await callGame(() => game.onPlayerLeave(body.playerId, body.state, callbackPlayers));
-        validateGameStateResult(result, body.players, manifest.playerViewMode === "private");
-        sendJson(res, 200, result);
-        return;
-      }
-
-      if (method === "POST" && pathname === "/isGameOver") {
-        const { state } = validateStateRequest(await readJsonBody(req));
-        const result = await callGame(() => game.isGameOver(state));
-        validateGameResult(result);
-        sendJson(res, 200, result);
-        return;
-      }
-
-      if (method === "POST" && pathname === "/onCommand") {
-        if (typeof game.onCommand !== "function") {
-          sendJson(res, 501, {
-            code: "UNSUPPORTED_FEATURE",
-            retryable: false,
-            creatorAction: "Remove the unsupported feature or implement its required callback.",
-            error: "This game server does not implement onCommand.",
-          });
-          return;
-        }
-        const body = validateCommandRequest(await readJsonBody(req));
-        const manifest = await getManifest();
-        requireProjectionRoster(body.players, manifest, true);
-        const callbackPlayers = body.players === undefined ? undefined : [...body.players];
-        const result = await callGame(() => game.onCommand!(body.command, body.state, callbackPlayers));
-        validateGameStateResult(result, body.players, manifest.playerViewMode === "private");
-        sendJson(res, 200, result);
-        return;
-      }
-
-      sendJson(res, 404, {
-        code: "NOT_FOUND",
-        retryable: false,
-        creatorAction: "Correct the endpoint or resource identifier.",
-        error: `Endpoint not found: ${method} ${pathname}`,
-      });
+      if (await dispatchGameRoute(req, res, method, pathname, game, getManifest)) return;
+      await respondToRemainingRoute(req, res, method, pathname, game);
     } catch (error) {
-      if (res.destroyed || res.writableEnded) return;
-      if (error instanceof RequestError) {
-        sendJson(res, error.statusCode, {
-          code: error.code,
-          retryable: error.retryable,
-          creatorAction: SDK_ERROR_METADATA[error.code].creatorAction,
-          error: error.message,
-        });
-        return;
-      }
-      if (error instanceof SdkProtocolError) {
-        sendJson(res, statusForError(error.code), {
-          code: error.code,
-          retryable: error.retryable,
-          creatorAction: SDK_ERROR_METADATA[error.code].creatorAction,
-          error: error.message,
-        });
-        return;
-      }
-      console.error("[server-sdk] Request handler failed.");
-      const internalError = new SdkProtocolError("INTERNAL_ERROR");
-      sendJson(res, 500, {
-        code: internalError.code,
-        retryable: internalError.retryable,
-        creatorAction: SDK_ERROR_METADATA[internalError.code].creatorAction,
-        error: internalError.message,
-      });
+      respondToRequestError(res, error);
     }
   });
 

@@ -1,0 +1,48 @@
+{
+  "cases": [
+    {
+      "name": "direct",
+      "request": {
+        "input": {
+          "playerId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "reference": "0123456789abcdef0123456789abcdef",
+          "operationId": "lobby-direct:1"
+        },
+        "state": { "round": 1, "acceptingPlayers": true }
+      },
+      "decision": { "allowed": true }
+    },
+    {
+      "name": "general-invitation",
+      "request": {
+        "input": {
+          "playerId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "reference": "0123456789abcdef0123456789abcdef",
+          "operationId": "lobby-invite:general",
+          "invitation": {
+            "issuerId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "targeted": false
+          }
+        },
+        "state": { "round": 1, "acceptingPlayers": true }
+      },
+      "decision": { "allowed": true }
+    },
+    {
+      "name": "targeted-invitation",
+      "request": {
+        "input": {
+          "playerId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "reference": "0123456789abcdef0123456789abcdef",
+          "operationId": "lobby-invite:targeted",
+          "invitation": {
+            "issuerId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "targeted": true
+          }
+        },
+        "state": { "round": 2, "acceptingPlayers": false }
+      },
+      "decision": { "allowed": false }
+    }
+  ]
+}

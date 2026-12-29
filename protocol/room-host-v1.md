@@ -22,6 +22,7 @@ verify compatibility for existing integrations.
 | `POST` | `/onPlayerLeave` | `PlayerEventRequest` | `PlayerEventResult` |
 | `POST` | `/isGameOver` | `IsGameOverRequest` | `GameResult` |
 | `POST` | `/onCommand` | `CommandRequest` | `CommandResult` |
+| `POST` | `/authorizeLobbyEntry` | Optional Node.js Lobby entry request | `{ "allowed": boolean }` |
 | `GET` | `/agent/player-contract` | None | Optional `AgentPlayerContract` |
 | `POST` | `/agent/player-view` | Trusted host `AgentPlayerViewRequest` | Recipient-only `AgentPlayerView` |
 
@@ -552,6 +553,45 @@ UI feedback. Authoritative inventory comes from game state.
 The stateful WebSocket contract, roster lifecycle ordering, recovery, action
 receipts, and structured stream errors are specified in
 [`session-stream-v1.md`](./session-stream-v1.md).
+
+### Optional Node.js Lobby entry authorization
+
+A compatible host with exact Lobby entry enabled calls
+`POST /authorizeLobbyEntry` after game initialization. The host supplies the
+current committed JSON state. This read-only decision runs before the host
+finalizes business Match entry and is independent of the physical Room’s
+`joinable` state. Waiting Matches continue to use the host’s configured
+pre-initialization policy.
+
+The request is exactly `{ "input": ..., "state": ... }`. Both fields are
+required. `input` has the following fields.
+
+| Field | Wire requirement |
+| --- | --- |
+| `playerId` | Required game-scoped actor ID of 64 lowercase hexadecimal characters. |
+| `reference` | Required opaque Lobby Match reference of 32 lowercase hexadecimal characters. |
+| `operationId` | Required stable identifier of 1–128 ASCII characters from `[A-Za-z0-9._:-]`. Keep the same ID when retrying the same operation. |
+| `invitation` | Optional verified context. When present it contains exactly `issuerId`, a game-scoped ID in the same format as `playerId`, and `targeted`, a boolean. Omit the field for entry from a listing. |
+
+The host verifies the target, actor and invitation before sending the
+request. The platform adds no invitation token, roster, cookie, raw principal
+or physical Room routing to the envelope or input. The game’s committed
+`state` can contain its own roster. Browsers use the host’s public admission
+flow.
+
+The SDK invokes `GameServer.authorizeLobbyEntry(input, state)` and returns
+exactly `{ "allowed": boolean }` with HTTP `200`. `false` is an ordinary game
+denial. The callback can be repeated and must perform no side effects. The
+host keeps its committed state and owns timeout, reservation and guarded
+finalization. Only a current affirmative decision can authorize a new entry.
+
+The optional callback returns HTTP `501 UNSUPPORTED_FEATURE` when absent.
+Malformed requests return `400 INVALID_REQUEST`, oversized bodies return
+`413 RESOURCE_LIMIT_EXCEEDED`, callback failures return `500 CALLBACK_FAILED`,
+and malformed decisions return `500 INVALID_RESULT`. These outcomes and
+timeouts permit no entry. Errors contain no callback exception or state.
+The other language runners and hosts without this opt-in retain their
+existing admission contracts. See the [paired request vectors](./fixtures/lobby-entry-v1.json).
 
 ## Room lifecycle and recovery
 

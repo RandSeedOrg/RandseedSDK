@@ -524,6 +524,39 @@ For TypeScript, import `type GameServer` from the same package and declare
 `const game: GameServer<State> = ...`. Set `"type": "module"` in a JavaScript
 project's `package.json`, or use an `.mjs` entry point.
 
+## Optional authorization for exact Lobby entry
+
+On a compatible host that enables exact Lobby entry, implement
+`GameServer.authorizeLobbyEntry(input, state)`. The host invokes the callback
+after game initialization. It sends the verified actor, opaque Match
+reference, stable operation ID, and any verified invitation context with the
+current committed game state. A request from a listing omits invitation
+context.
+
+For example, a game can store its own entry eligibility by Match reference:
+
+```js
+const game = {
+  ...existingGame,
+  authorizeLobbyEntry(input, state) {
+    const eligible = state?.matches?.[input.reference]?.eligiblePlayerIds;
+    return { allowed: Array.isArray(eligible) && eligible.includes(input.playerId) };
+  },
+};
+```
+
+Return only `{ allowed: true }` or `{ allowed: false }`. Keep the callback
+read-only and repeatable when the host retries the same operation ID.
+The host checks current identity, target and capacity before it finalizes an
+entry. Missing handlers, malformed responses and timeouts deny exact
+entry.
+
+Test listing and both invitation forms, an explicit denial, a repeated
+operation ID, and a failed callback on the real HTTP route. Use synthetic
+state for local tests and verify compatible host support separately. See
+the [Lobby entry wire contract](../protocol/room-host-v1.md#optional-nodejs-lobby-entry-authorization)
+and the [SDK interface levels](../docs/sdk-interface-levels.md#room-lifecycle-and-game-modes).
+
 ## Additional APIs
 
 For the in-game purchase request, receipt, and fulfillment boundary, see the
