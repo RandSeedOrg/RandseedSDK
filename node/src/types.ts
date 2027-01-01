@@ -206,6 +206,32 @@ export interface CommandResult<TState = unknown> {
 
 export type StreamDurability = "checkpoint" | "strict";
 
+/** Optional host-verified invitation context for a Lobby entry request. */
+export interface LobbyEntryInvitation {
+  /** Required when invitation context is present. The issuer's game-scoped ID, 64 lowercase hexadecimal characters. */
+  readonly issuerId: string;
+  /** Required when invitation context is present. True for a named invitation and false for a general invitation. */
+  readonly targeted: boolean;
+}
+
+/** Required decision input when an opted-in host asks about an exact Lobby entry. */
+export interface LobbyEntryInput {
+  /** Required game-scoped actor ID, 64 lowercase hexadecimal characters, verified by the host. */
+  readonly playerId: string;
+  /** Required opaque Lobby Match reference, 32 lowercase hexadecimal characters. */
+  readonly reference: string;
+  /** Required operation ID. Keep the same ID when the host retries the same entry. */
+  readonly operationId: string;
+  /** Optional verified invitation context. A request from a public listing omits it. */
+  readonly invitation?: LobbyEntryInvitation;
+}
+
+/** Required response when the game handles an opted-in Lobby entry request. */
+export interface LobbyEntryDecision {
+  /** Required boolean. True permits the host to continue checking entry. False denies entry. */
+  readonly allowed: boolean;
+}
+
 export interface GameServer<TState = unknown, TInput = unknown, TCommand = unknown> {
   agentCapabilities?(): Promise<AgentGameCapabilities | null> | AgentGameCapabilities | null;
   agentPlayerContract?(): Promise<AgentPlayerContract | null> | AgentPlayerContract | null;
@@ -230,6 +256,12 @@ export interface GameServer<TState = unknown, TInput = unknown, TCommand = unkno
     state: TState,
     players?: readonly string[],
   ): Promise<PlayerEventResult<TState>> | PlayerEventResult<TState>;
+  /**
+   * Optional read-only decision for exact Lobby entry. Required when a compatible host opts in.
+   * The host supplies committed state after initialization. Preserve state and use repeatable
+   * decisions. Omission denies exact entry on a host that requires the callback.
+   */
+  authorizeLobbyEntry?(input: LobbyEntryInput, state: TState): LobbyEntryDecision | Promise<LobbyEntryDecision>;
   isGameOver(state: TState): Promise<GameResult> | GameResult;
   onCommand?(
     cmd: GameCommand<TCommand>,

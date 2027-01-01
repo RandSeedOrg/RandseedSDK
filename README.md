@@ -90,6 +90,14 @@ Select only needed capabilities.
 - When showing Room players, prefer public roster displayName and avatarUrl.
   Match self by RoomClient allocation.playerId. Use fallbacks when unavailable.
   Count only the current roster and clear stale profile UI on session changes.
+- If exact Lobby entry is enabled on a compatible Node Room host, implement
+  the optional read-only GameServer.authorizeLobbyEntry(input, state) callback.
+  The callback is Required once enabled. A missing callback, timeout, invalid
+  decision, or false denies entry. Never fall back to a different Match.
+  Decide from the committed game state and the host-verified entry context.
+  Return only a boolean allowed field. Test listing and invitation entry,
+  explicit denial, a repeated operation ID, and failure on the real HTTP route.
+  Confirm host support before accepting this feature in Preview.
 
 Implement the requested changes and commit them when authorized. Verify
 the official CLI package and run from the trusted game root on Linux with
