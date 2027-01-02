@@ -558,7 +558,7 @@ state for local tests and verify compatible host support separately. A
 missing callback returns `501 UNSUPPORTED_FEATURE`. A malformed decision
 returns `500 INVALID_RESULT`. See
 the [Lobby entry wire contract](../protocol/room-host-v1.md#optional-nodejs-lobby-entry-authorization)
-and the [SDK interface levels](https://github.com/RandSeedOrg/RandseedSDK/blob/main/docs/sdk-interface-levels.md#room-lifecycle-and-game-modes).
+and the [SDK interface levels](../docs/sdk-interface-levels.md#room-lifecycle-and-game-modes).
 
 ## Additional APIs
 
