@@ -6,6 +6,7 @@ import { isRecord, validateGameManifest, validateMatchConfig } from "../dist/val
 import { validateGameResult, validateGameStateResult, validateGameTickResult } from "../dist/contract-validation.js";
 import { validateGuardedActions } from "../dist/room-authority.js";
 import { gameplayManifestMatches } from "./quality-gameplay.mjs";
+import { probeLobbyEntry } from "./quality-lobby-entry.mjs";
 
 const TIMEOUT_MS = 15_000;
 const TARGET = "Target host UNVERIFIED.";
@@ -65,6 +66,7 @@ async function integrate(call, config, isPrivate) {
   }
 
   let state = await transition("/init", config, players);
+  const initialized = state;
   const tick = (number, roster = isPrivate ? players : undefined) => transition("/tick", {
     ctx: { tick: number, inputs: [], elapsedSeconds: number / tickRateHz }, state, players: roster,
   }, roster);
@@ -83,6 +85,7 @@ async function integrate(call, config, isPrivate) {
     state = await membership("/onPlayerLeave", playerId, isPrivate ? active.slice(index + 1) : undefined);
   }
   if (isPrivate) await tick(2, []);
+  return initialized;
 }
 
 function requestLocal(port, route, body, signal) {
@@ -122,6 +125,12 @@ function checkManifest(manifest, preflight) {
   return isPrivate;
 }
 
+async function reportLobbyEntry(preflight, call, config, initialized) {
+  if (preflight?.lobbyEntry !== true) return;
+  const evidence = await probeLobbyEntry(call, config, initialized);
+  console.log(`LOBBY ENTRY ${evidence}`);
+}
+
 async function main() {
   const [, , command, ...args] = process.argv;
   let stage = "configuration";
@@ -156,7 +165,9 @@ async function main() {
       if (command === "integration") {
         stage = "configuration";
         reason = "invalid PREFLIGHT_PLAYERS or PREFLIGHT_OPTIONS";
-        await integrate(call, readFixture(gameId, manifest), isPrivate);
+        const config = readFixture(gameId, manifest);
+        const initialized = await integrate(call, config, isPrivate);
+        await reportLobbyEntry(preflight, (route, body) => requestLocal(port, route, body, signal), config, initialized);
       }
     }
     console.log(`PASS LOCAL ${command}. ${TARGET}`);

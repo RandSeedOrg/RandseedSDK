@@ -1,6 +1,6 @@
 {
   "name": "@randseed/cli",
-  "version": "0.2.7",
+  "version": "0.3.0",
   "description": "RandSeed deployment and local game preflight CLI",
   "type": "module",
   "license": "MIT",

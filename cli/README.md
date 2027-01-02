@@ -40,6 +40,18 @@ trusted `node22`, `node24`, or `node` in `/usr/bin` and `/usr/local/bin`.
 Supply the runtime locally. The CLI does not download it. If the probe stays
 `UNVERIFIED`, rerun with your trusted interpreter of the required major.
 
+For a Node.js game opting into exact Lobby entry, a compatible CLI can check
+`room` and `lobbyEntry` in a local fixture's `randseed.quality.json`. CLI
+0.2.7 rejects `lobbyEntry`. Keep this capability out of release configuration
+until the deployment workflow and hosted checks support it. Build preflight
+checks the staged server's read-only `POST /authorizeLobbyEntry` with synthetic input and
+initialized game state. Either boolean in the exact `allowed` result
+passes this local contract check. A missing callback or a proven contract
+failure fails it. Read-only mode or unavailable local execution leaves it
+`UNVERIFIED`. Games that omit `lobbyEntry` make no additional request.
+Verify game-specific authorization and the target host separately. See the
+[local Lobby callback checks](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/room-preflight.md#verify-an-opted-in-lobby-callback).
+
 Source findings can guide a Room connection review. Verify browser negotiation
 and readiness separately on the target host using the
 [Room connection guide](https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/quality/README.md#design-room-entry-and-readiness).

@@ -12,6 +12,7 @@
     "randseed-room": "node/bin/room-check.mjs"
   },
   "files": [
+    "docs/sdk-interface-levels.md",
     "node/bin",
     "node/README.md",
     "node/payment.md",

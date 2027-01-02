@@ -71,6 +71,28 @@ blocks release. If using Stream, verify
 the final empty private checkpoint. Reconcile a pending or uncertain action
 using its authoritative result before retrying.
 
+## Verify an opted-in Lobby callback
+
+For Node.js games that use exact Lobby entry, include `room` and `lobbyEntry`
+in a local fixture's `randseed.quality.json` capabilities array. Keep its
+scenarios and synthetic Room inputs. Run `randseed preflight --json` from
+the trusted committed fixture root with a reviewed CLI build that supports
+the selection. CLI 0.2.7 rejects this capability. Omit it from release
+configuration until the deployment workflow and hosted checks support it.
+The check uses the staged Node.js server and the state returned by `/init`.
+It sends one synthetic listing request to `POST /authorizeLobbyEntry` on
+loopback. Either `true` or `false` in the exact `{ "allowed": boolean }`
+response proves the local HTTP contract. A missing callback, callback error
+or invalid decision fails this check. Read-only preflight or unavailable
+local execution leaves it `UNVERIFIED`. Existing manual `randseed-room` commands
+continue to check the ordinary Room lifecycle.
+
+Leave `lobbyEntry` out when exact entry is outside the game's scope. The
+local selection does not activate the host capability. Verify listing,
+invitations, denials and repeatable game decisions in game-specific tests.
+Confirm the release's host capability and actual admission in authorized
+Preview. See the [Lobby entry wire contract](./room-host-v1.md#optional-nodejs-lobby-entry-authorization).
+
 ## SDK checkout checks
 
 Run these from the SDK repository root. They exercise the SDK checkout and its

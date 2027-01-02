@@ -77,6 +77,11 @@ The supported Node.js/TypeScript and Rust SDKs provide the following capabilitie
 
 - **Authoritative multiplayer lifecycle** for room startup, ticks, joins,
   leaves, and match completion.
+- **Exact Lobby entry authorization (Node.js only).** A compatible host can
+  call `POST /authorizeLobbyEntry` after initialization. The read-only game
+  callback returns a decision from committed state and verified entry
+  context. The host retains the final admission decision. See the
+  [wire contract](./room-host-v1.md#optional-nodejs-lobby-entry-authorization).
 - **Deterministic VRF root seed and `ChaCha20Rng`** (`options.randomSeed` +
   SHA-256 domain-separated `deriveSeed` + validated
   `{ seedHex, stream, wordPos }` JSON cursor snapshots), with `options.seed` and
@@ -122,6 +127,17 @@ consequence of omitting it. See [interface priorities](./sdk-integration-self-ch
 | Agent integration (Node.js, Rust) | Host-facing `GameServer` callbacks and `/agent/capabilities`, `/agent/player-contract`, and `/agent/player-view`. | `optional` when Agent assistance is an enhancement. It adds features such as Copilot while baseline gameplay remains intact without it. |
 | Room services (Node.js, Rust) | `PlatformClient` provides `sql`, `kvGet`/`kvPut`/`kvDelete`, `broadcast`, `send`, and `getPlayers`. Room storage scope is described below. | `required` when a core operation depends on a service. `recommended` when it supports secondary features, such as a status panel that would lose its live online-player list. |
 | In-game purchases (Node.js, Rust) | `PlatformClient.purchase` submits a server-authored, room-scoped purchase and preserves stable platform codes and safe display messages. The host derives or verifies identities, and item fulfillment follows a separate flow. | `required` if core gameplay depends on purchases. `recommended` for a secondary shop whose offers would be unavailable. |
+
+## Node.js exact Lobby entry availability
+
+[RandseedSDK #65](https://github.com/RandSeedOrg/RandseedSDK/pull/65) added
+`GameServer.authorizeLobbyEntry` at Git revision
+[`b09be937`](https://github.com/RandSeedOrg/RandseedSDK/commit/b09be937b2e60f3bb8250d53eb76fc091bd275be).
+Pin a reviewed revision containing that callback and verify the target
+host enables exact entry for the game release. The callback is required
+once enabled. A missing callback, timeout, or invalid decision denies
+entry. Run the [Node.js guide's contract checks](../node/README.md#optional-authorization-for-exact-lobby-entry)
+on the actual server package and verify host admission separately.
 
 ## Room-host protocol
 

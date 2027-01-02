@@ -183,7 +183,7 @@ function inspectSelectedRoom(root, plan, quality, report, guardV2) {
   }
   let evidence;
   try {
-    const preflight = { gameplay: quality.gameplay, guardV2 };
+    const preflight = { gameplay: quality.gameplay, guardV2, lobbyEntry: quality.capabilities.includes("lobbyEntry") };
     evidence = stageAndRun(root, plan.backend, quality.room, preflight, node.executable);
   } catch {
     evidence = { result: "unavailable" };
@@ -219,6 +219,30 @@ function reportGuardManifest(report, required, guard, selected) {
       : "Select the room capability in randseed.quality.json and run the default preflight on trusted HEAD.");
 }
 
+function reportLobbyEntry(report, evidence) {
+  const group = "lobbyEntry";
+  if (evidence === "verified") {
+    qualityCheck(report, group, "PASS", "QUALITY_LOBBY_ENTRY_PASSED",
+      "The staged Node.js server returned the exact Lobby entry decision on loopback. Target host and game rules UNVERIFIED.");
+    return;
+  }
+  if (evidence === "unsupported") {
+    qualityCheck(report, group, "FAIL", "QUALITY_LOBBY_ENTRY_UNSUPPORTED",
+      "The selected staged server does not serve the Node.js exact Lobby entry callback.",
+      "Use a reviewed Node SDK with authorizeLobbyEntry and verify the game callback on the staged server.");
+    return;
+  }
+  if (evidence === "invalid") {
+    qualityCheck(report, group, "FAIL", "QUALITY_LOBBY_ENTRY_CONTRACT_FAILED",
+      "The staged server rejected the synthetic callback request or returned an invalid Lobby decision.",
+      "Implement a read-only authorizeLobbyEntry callback that returns an object containing only a boolean allowed field.");
+    return;
+  }
+  qualityCheck(report, group, "UNVERIFIED", "QUALITY_LOBBY_ENTRY_UNVERIFIED",
+    "The local Lobby entry probe did not obtain a usable decision.",
+    "Select room and run build preflight on trusted HEAD with a supported local Node.js server and synthetic fixture.");
+}
+
 export function inspectRoom(root, plan, quality, report) {
   if (quality) {
     delete quality.guardV2Actions;
@@ -234,4 +258,5 @@ export function inspectRoom(root, plan, quality, report) {
     quality.roomClockSupported = true;
   }
   reportGuardManifest(report, guardV2, evidence?.guard, selected);
+  if (quality?.capabilities.includes("lobbyEntry")) reportLobbyEntry(report, evidence?.lobbyEntry);
 }

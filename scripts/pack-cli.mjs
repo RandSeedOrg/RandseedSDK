@@ -17,11 +17,12 @@ const BIN = [
   "quality-payment-binding", "quality-payment-driver", "quality-payment-evidence", "quality-payment-grant", "quality-guarded-source", "quality-history-source", "quality-result-source",
   "quality-write-gate",
   "quality-room-connection", "quality-room-lifecycle", "quality-room-worker", "quality-room", "quality-run", "quality-sdk",
+  "quality-lobby-entry",
   "quality-scenario-files", "quality-scenario-source", "quality-shell-bindings", "quality-shell-origin", "quality-source-links", "quality-source", "quality-worker",
   "randseed", "report-findings", "report-guidance", "room-check",
 ].map(name => `node/bin/${name}.mjs`);
 const DIST = [
-  "contract-validation", "errors", "gameplay-mode", "prng", "protocol-identifiers", "result-units",
+  "contract-validation", "errors", "gameplay-mode", "lobby-entry", "prng", "protocol-identifiers", "result-units",
   "room-authority", "validators",
 ].map(name => `node/dist/${name}.js`);
 const REGULAR_MODE = 0o644;
