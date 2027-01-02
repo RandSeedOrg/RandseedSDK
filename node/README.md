@@ -526,7 +526,8 @@ project's `package.json`, or use an `.mjs` entry point.
 
 ## Optional authorization for exact Lobby entry
 
-On a compatible host that enables exact Lobby entry, implement
+The callback is optional until a compatible host enables exact Lobby entry
+for the game release. Pin a reviewed Node.js SDK revision that provides
 `GameServer.authorizeLobbyEntry(input, state)`. The host invokes the callback
 after game initialization. It sends the verified actor, opaque Match
 reference, stable operation ID, and any verified invitation context with the
@@ -553,9 +554,11 @@ entry.
 
 Test listing and both invitation forms, an explicit denial, a repeated
 operation ID, and a failed callback on the real HTTP route. Use synthetic
-state for local tests and verify compatible host support separately. See
+state for local tests and verify compatible host support separately. A
+missing callback returns `501 UNSUPPORTED_FEATURE`. A malformed decision
+returns `500 INVALID_RESULT`. See
 the [Lobby entry wire contract](../protocol/room-host-v1.md#optional-nodejs-lobby-entry-authorization)
-and the [SDK interface levels](../docs/sdk-interface-levels.md#room-lifecycle-and-game-modes).
+and the [SDK interface levels](https://github.com/RandSeedOrg/RandseedSDK/blob/main/docs/sdk-interface-levels.md#room-lifecycle-and-game-modes).
 
 ## Additional APIs
 

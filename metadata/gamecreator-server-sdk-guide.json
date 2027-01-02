@@ -15,6 +15,10 @@
       "description": "A shared match lifecycle for initialization, ticks, player joins and leaves, trusted room commands, and terminal results."
     },
     {
+      "name": "Exact Lobby entry authorization (Node.js only)",
+      "description": "Implement the read-only authorizeLobbyEntry callback once a compatible host enables exact Lobby entry for the game release. A missing callback, timeout, or invalid decision denies entry. The host verifies and finalizes admission."
+    },
+    {
       "name": "Deterministic VRF & ChaCha20Rng",
       "description": "Each match receives one 256-bit random_oracle root seed (options.randomSeed). The Node.js and Rust SDKs provide ChaCha20Rng and SHA-256 domain-separated deriveSeed for deterministic simulation."
     },
@@ -75,6 +79,10 @@
         {
           "name": "POST /init",
           "description": "Initialize a match from host-provided players and options."
+        },
+        {
+          "name": "POST /authorizeLobbyEntry (Node.js only)",
+          "description": "Request a read-only game decision after initialization for opted-in exact Lobby entry. Returns an object containing only the boolean allowed field."
         },
         {
           "name": "POST /tick",
