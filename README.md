@@ -97,6 +97,13 @@ Select only needed capabilities.
   Decide from the committed game state and the host-verified entry context.
   Return only a boolean allowed field. Test listing and invitation entry,
   explicit denial, a repeated operation ID, and failure on the real HTTP route.
+  With a reviewed CLI build that supports lobbyEntry, select room and lobbyEntry
+  in a trusted local fixture's randseed.quality.json and run build preflight.
+  Older pinned CLI builds can reject this capability. Leave it out of release
+  configuration until the deployment workflow and hosted checks support it.
+  The local check verifies HTTP and the decision shape. A valid false passes it.
+  Keep game-specific authorization and host activation evidence separate.
+  See https://github.com/RandSeedOrg/RandseedSDK/blob/main/protocol/room-preflight.md#verify-an-opted-in-lobby-callback.
   Confirm host support before accepting this feature in Preview.
 
 Implement the requested changes and commit them when authorized. Verify

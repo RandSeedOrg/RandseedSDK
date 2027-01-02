@@ -11,6 +11,7 @@ const CHECKER_TIMEOUT_MS = 17_000;
 // Up to 64 validated action names (64 ASCII bytes each), plus JSON and status lines.
 const CHECKER_OUTPUT_LIMIT = 8_192;
 const GUARD_MARKER = /^GUARD MANIFEST (v2|legacy|mismatch)(?: (\[.*\]))?\r?\n/;
+const LOBBY_ENTRY_MARKER = /^LOBBY ENTRY (verified|unsupported|invalid|unavailable)\r?\n/;
 const ROUTE_FAILURE = /^FAIL LOCAL (\/(?:health|manifest|init|tick|isGameOver|onPlayerJoin|onPlayerLeave)) \((?!request failed, timed out, or returned invalid JSON)/;
 const MALFORMED_JSON = /^FAIL LOCAL (\/(?:health|manifest|init|tick|isGameOver|onPlayerJoin|onPlayerLeave)) \(request failed, timed out, or returned invalid JSON\)/;
 
@@ -57,11 +58,13 @@ function checkRoom(port, fixtures, preflight) {
   });
   if (result.error || ![0, 1].includes(result.status)) return { result: "unavailable" };
   const marker = GUARD_MARKER.exec(result.stdout);
-  const stdout = marker ? result.stdout.slice(marker[0].length) : result.stdout;
+  const afterGuard = marker ? result.stdout.slice(marker[0].length) : result.stdout;
+  const lobby = preflight.lobbyEntry ? LOBBY_ENTRY_MARKER.exec(afterGuard) : null;
+  const stdout = lobby ? afterGuard.slice(lobby[0].length) : afterGuard;
   const guard = marker?.[1];
   // The checker serializes this list only after validating the served manifest.
   const guardActions = guard === "v2" && marker[2] ? JSON.parse(marker[2]) : undefined;
-  return { result: roomResult(result, stdout), guard, guardActions };
+  return { result: roomResult(result, stdout), guard, guardActions, lobbyEntry: lobby?.[1] };
 }
 
 function roomResult(result, stdout) {
